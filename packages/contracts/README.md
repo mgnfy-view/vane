@@ -4,11 +4,17 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 
 | Contract | Responsibility |
 | --- | --- |
-| `ModelFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. The owner controls reporters and the per-update bound. |
-| `UnderwriterVault` | Holds USDC and tracks locked and deferred payouts. The owner funds the vault and sets per-index limits. The pricer posts and cancels offers inside those limits. |
+| `ModelFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
+| `UnderwriterVault` | Holds USDC and tracks locked and deferred payouts. The owner funds the vault and sets per-index limits. Enabling sales requires the index to declare the same USDC address as the vault. The pricer posts and cancels offers inside those limits. |
 | `CoverMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
 | `PolicyWallet` | Enforces the epoch premium budget, 120% usage cap, and per-call premium ceiling across a purchase batch. The owner submits purchases above the agent threshold and controls withdrawals, limits, and agent access. |
 | `PolicyWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
+
+## Reporting model prices
+
+`metadata().pricingUrl` points to the provider's USD price for API output tokens. For the demo, reporters use a fixed rate of **1 USDC per USD** for both the initial price and later updates. Take the USD price per million output tokens and multiply it by `1_000_000` to get the integer in USDC base units. For example, `$2.50` per million output tokens goes into `VANE_FIRST_MODEL_PRICE` or `reportPrice` as `2500000`.
+
+This keeps the index tied to changes in the provider's published API price. Premiums and payouts use the USDC token identified by `quoteToken()`. The dollar value of a payout can vary with USDC's market price.
 
 ## Purchase and settlement
 
@@ -25,12 +31,15 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 
 | Inputs | Meaning |
 | --- | --- |
-| `VANE_USDC` | Native USDC facade address for the selected Hedera network |
+| `VANE_USDC` | Native USDC facade address for the selected Hedera network, shared by the market and both model feeds |
 | `VANE_FIRST_SALE_START` | Future Unix timestamp with time for vault setup and funding |
 | `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Durations of the three epoch phases |
 | `VANE_MAX_POSITIONS_PER_VAULT`, `VANE_SETTLEMENT_GAS_LIMIT` | Per-vault epoch position limit and gas budget for the scheduled batch |
 | `VANE_FEED_OWNER`, `VANE_REPORTER`, `VANE_FEED_MAX_CHANGE_BPS` | Feed administration and authorized reporting configuration |
 | `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE` | Initial prices of the two model feeds |
+| `VANE_FIRST_MODEL_PROVIDER`, `VANE_SECOND_MODEL_PROVIDER` | Provider names |
+| `VANE_FIRST_MODEL_ID`, `VANE_SECOND_MODEL_ID` | Exact model IDs used by the providers' APIs |
+| `VANE_FIRST_MODEL_PRICING_URL`, `VANE_SECOND_MODEL_PRICING_URL` | Public pricing sources, such as a provider's pricing page |
 
 The underwriters then create their own vaults, configure supported model feeds, and fund them with USDC and HBAR. For the demo, one vault backs the frontier model and the other backs both models. Buyers create wallets through the factory and fund them with USDC. Reporter, pricer, and purchase logs supply the on-chain records for off-chain Hedera Consensus Service mirroring.
 
