@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {Ownable} from "@openzeppelin-contracts/access/Ownable.sol";
+import {Test} from "forge-std/src/Test.sol";
+
+import {ModelFeed} from "../src/ModelFeed.sol";
+
+contract ModelFeedTest is Test {
+    uint64 private constant START = 1_000_000;
+    uint192 private constant INITIAL_PRICE = 2_000_000;
+    uint32 private constant CHANGE_LIMIT = 5_000;
+
+    address private owner = makeAddr("owner");
+    address private reporter = makeAddr("reporter");
+    ModelFeed private feed;
+
+    function setUp() public {
+        vm.warp(START);
+        feed = new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT);
+    }
+
+    function testInitialObservation() public view {
+        assertEq(feed.currentPrice(), INITIAL_PRICE);
+        assertEq(feed.observationCount(), 1);
+        assertEq(feed.cumulativePriceAt(START), 0);
+    }
+
+    function testReportsEmitEffectivePriceAndCumulative() public {
+        vm.warp(START + 10);
+        vm.expectEmit(true, false, false, true, address(feed));
+        emit ModelFeed.PriceReported(START + 10, 3_000_000, INITIAL_PRICE * 10);
+
+        vm.prank(reporter);
+        feed.reportPrice(3_000_000);
+
+        (uint64 timestamp, uint192 price, uint256 cumulative) = feed.observations(1);
+        assertEq(timestamp, START + 10);
+        assertEq(price, 3_000_000);
+        assertEq(cumulative, INITIAL_PRICE * 10);
+    }
+
+    function testOnlyAuthorizedReportersCanReport() public {
+        vm.warp(START + 1);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.UnauthorizedReporter.selector, owner));
+        vm.prank(owner);
+        feed.reportPrice(INITIAL_PRICE);
+    }
+
+    function testOwnerCanAddAndRevokeReporters() public {
+        address nextReporter = makeAddr("next reporter");
+        vm.startPrank(owner);
+        vm.expectEmit(true, false, false, true, address(feed));
+        emit ModelFeed.ReporterSet(nextReporter, true);
+        feed.setReporter(nextReporter, true);
+        vm.expectEmit(true, false, false, true, address(feed));
+        emit ModelFeed.ReporterSet(reporter, false);
+        feed.setReporter(reporter, false);
+        vm.stopPrank();
+
+        vm.warp(START + 1);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.UnauthorizedReporter.selector, reporter));
+        vm.prank(reporter);
+        feed.reportPrice(INITIAL_PRICE);
+
+        vm.prank(nextReporter);
+        feed.reportPrice(2_500_000);
+        assertEq(feed.currentPrice(), 2_500_000);
+    }
+
+    function testReporterCannotGrantAccessOrRaiseLimit() public {
+        bytes memory errorData = abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, reporter);
+        vm.startPrank(reporter);
+        vm.expectRevert(errorData);
+        feed.setReporter(address(this), true);
+        vm.expectRevert(errorData);
+        feed.setMaxChangeBps(10_000);
+        vm.stopPrank();
+    }
+
+    function testOwnerCanChangeBoundForNextReport() public {
+        vm.prank(owner);
+        feed.setMaxChangeBps(10_000);
+
+        _report(START + 1, 4_000_000);
+        assertEq(feed.currentPrice(), 4_000_000);
+    }
+
+    function testPriceChangeBoundIncludesExactUpAndDownLimits() public {
+        _report(START + 1, 3_000_000);
+        _report(START + 2, 1_500_000);
+        assertEq(feed.currentPrice(), 1_500_000);
+    }
+
+    function testRejectsUpwardChangeAboveBound() public {
+        vm.warp(START + 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(ModelFeed.PriceChangeExceedsLimit.selector, INITIAL_PRICE, 3_000_001, CHANGE_LIMIT)
+        );
+        vm.prank(reporter);
+        feed.reportPrice(3_000_001);
+        assertEq(feed.observationCount(), 1);
+    }
+
+    function testRejectsDownwardChangeAboveBound() public {
+        vm.warp(START + 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(ModelFeed.PriceChangeExceedsLimit.selector, INITIAL_PRICE, 999_999, CHANGE_LIMIT)
+        );
+        vm.prank(reporter);
+        feed.reportPrice(999_999);
+        assertEq(feed.observationCount(), 1);
+    }
+
+    function testRejectsSecondReportAtSameTimestamp() public {
+        _report(START + 1, 3_000_000);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.TimestampAlreadyReported.selector, START + 1));
+        vm.prank(reporter);
+        feed.reportPrice(4_500_000);
+    }
+
+    function testRejectsZeroPrice() public {
+        vm.expectRevert(ModelFeed.InvalidPrice.selector);
+        new ModelFeed(owner, reporter, 0, CHANGE_LIMIT);
+
+        vm.warp(START + 1);
+        vm.expectRevert(ModelFeed.InvalidPrice.selector);
+        vm.prank(reporter);
+        feed.reportPrice(0);
+    }
+
+    function testRejectsZeroReporter() public {
+        vm.expectRevert(ModelFeed.InvalidReporter.selector);
+        new ModelFeed(owner, address(0), INITIAL_PRICE, CHANGE_LIMIT);
+
+        vm.expectRevert(ModelFeed.InvalidReporter.selector);
+        vm.prank(owner);
+        feed.setReporter(address(0), true);
+    }
+
+    function testAverageAcrossObservationsAndAfterLastReport() public {
+        _report(START + 10, 3_000_000);
+        _report(START + 20, 2_500_000);
+        vm.warp(START + 30);
+
+        assertEq(feed.cumulativePriceAt(START + 10), 20_000_000);
+        assertEq(feed.cumulativePriceAt(START + 15), 35_000_000);
+        assertEq(feed.averagePrice(START + 5, START + 25), 2_625_000);
+        assertEq(feed.averagePrice(START + 20, START + 30), 2_500_000);
+    }
+
+    function testLaterReportsPreserveClosedAverages() public {
+        _report(START + 10, 3_000_000);
+        vm.warp(START + 20);
+        uint256 closedAverage = feed.averagePrice(START + 5, START + 20);
+
+        _report(START + 20, 2_000_000);
+        _report(START + 30, 2_500_000);
+
+        assertEq(closedAverage, 2_666_666);
+        assertEq(feed.averagePrice(START + 5, START + 20), closedAverage);
+    }
+
+    function testRejectsInvalidIntervalsAndQueriesOutsideHistory() public {
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.InvalidInterval.selector, START, START));
+        feed.averagePrice(START, START);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.InvalidInterval.selector, START, START - 1));
+        feed.averagePrice(START, START - 1);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.TimestampBeforeFirstObservation.selector, START - 1));
+        feed.averagePrice(START - 1, START);
+        vm.expectRevert(abi.encodeWithSelector(ModelFeed.FutureTimestamp.selector, START + 1));
+        feed.averagePrice(START, START + 1);
+    }
+
+    function testFuzzAverageMatchesElapsedTime(uint64 beforeReport, uint64 afterReport, uint192 price) public {
+        beforeReport = uint64(bound(beforeReport, 1, 365 days));
+        afterReport = uint64(bound(afterReport, 1, 365 days));
+        price = uint192(bound(price, 1_000_000, 3_000_000));
+
+        _report(START + beforeReport, price);
+        uint64 end = START + beforeReport + afterReport;
+        vm.warp(end);
+
+        uint256 cumulative = uint256(INITIAL_PRICE) * beforeReport + uint256(price) * afterReport;
+        assertEq(feed.cumulativePriceAt(end), cumulative);
+        assertEq(feed.averagePrice(START, end), cumulative / (beforeReport + afterReport));
+    }
+
+    function _report(uint64 timestamp, uint192 price) private {
+        vm.warp(timestamp);
+        vm.prank(reporter);
+        feed.reportPrice(price);
+    }
+}
