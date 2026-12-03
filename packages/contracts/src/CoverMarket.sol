@@ -70,7 +70,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @param _config Epoch boundaries.
     constructor(IERC20 _token, EpochConfig memory _config) {
         if (
-            address(_token).code.length == 0 || IERC20Metadata(address(_token)).decimals() != 6
+            address(_token) == address(0) || IERC20Metadata(address(_token)).decimals() != 6
                 || _config.saleDuration == 0 || _config.coverDuration == 0 || _config.settlementDuration == 0
         ) revert CoverMarket__InvalidConfiguration();
 
