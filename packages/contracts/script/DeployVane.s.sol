@@ -96,9 +96,7 @@ contract DeployVane is Script {
             firstSaleStart: SafeCast.toUint64(vm.envUint("VANE_FIRST_SALE_START")),
             saleDuration: SafeCast.toUint64(vm.envUint("VANE_SALE_SECONDS")),
             coverDuration: SafeCast.toUint64(vm.envUint("VANE_COVER_SECONDS")),
-            settlementDuration: SafeCast.toUint64(vm.envUint("VANE_SETTLEMENT_SECONDS")),
-            maxPositionsPerVault: SafeCast.toUint32(vm.envUint("VANE_MAX_POSITIONS_PER_VAULT")),
-            settlementGasLimit: SafeCast.toUint32(vm.envUint("VANE_SETTLEMENT_GAS_LIMIT"))
+            settlementDuration: SafeCast.toUint64(vm.envUint("VANE_SETTLEMENT_SECONDS"))
         });
         config.feedOwner = vm.envAddress("VANE_FEED_OWNER");
         config.reporter = vm.envAddress("VANE_REPORTER");

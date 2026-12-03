@@ -96,10 +96,6 @@ interface IUnderwriterVault {
     /// @param _amount Amount recorded or transferred, in base units.
     event PayoutClaimed(address indexed _beneficiary, uint256 _amount);
 
-    /// @notice The owner withdrew unused HBAR.
-    /// @param _amount Amount in Hedera native base units.
-    event ScheduleFundingWithdrawn(uint256 _amount);
-
     // ==================== Errors ====================
 
     /// @notice The caller does not have the required role.
@@ -129,9 +125,6 @@ interface IUnderwriterVault {
     /// @notice The requested payout exceeds the reserved liability.
     error UnderwriterVault__InvalidSettlement();
 
-    /// @notice The HBAR transfer to the owner failed.
-    error UnderwriterVault__HbarTransferFailed();
-
     // ==================== Configuration ====================
 
     function associateToken() external;
@@ -142,7 +135,6 @@ interface IUnderwriterVault {
 
     function depositCapital(uint256 _amount) external;
     function withdrawUnlocked(uint256 _amount) external;
-    function withdrawScheduleFunding(uint256 _amount) external;
     function postPrice(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling, uint128 _premiumPerUnit)
         external;
     function pauseOffer(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling) external;
@@ -151,9 +143,6 @@ interface IUnderwriterVault {
         returns (uint256, uint256);
     function releaseExposure(address _index, address _beneficiary, uint256 _maximumPayout, uint256 _payout) external;
     function claimPayout(address _beneficiary) external;
-    function scheduleSettlement(uint256 _timestamp, uint256 _gasLimit, bytes calldata _data)
-        external
-        returns (int64, address);
 
     // ==================== Views ====================
 

@@ -12,7 +12,7 @@ import { IUnderwriterVault } from "src/interfaces/IUnderwriterVault.sol";
 interface ICoverMarket is IEpochClock {
     // ==================== Types ====================
 
-    /// @notice Deployment parameters for sales, cover, and Hedera settlement.
+    /// @notice Deployment parameters for sale, cover, and settlement windows.
     struct EpochConfig {
         /// @notice Unix timestamp of the first sale window.
         uint64 firstSaleStart;
@@ -22,10 +22,6 @@ interface ICoverMarket is IEpochClock {
         uint64 coverDuration;
         /// @notice Length of the settlement window in seconds.
         uint64 settlementDuration;
-        /// @notice Maximum number of positions sold per vault and epoch.
-        uint32 maxPositionsPerVault;
-        /// @notice Gas reserved for the scheduled settlement transaction.
-        uint32 settlementGasLimit;
     }
 
     /// @notice Purchase request and buyer's premium limit.
@@ -105,19 +101,6 @@ interface ICoverMarket is IEpochClock {
     /// @param _epoch Target cover epoch.
     event EpochSettled(address indexed _vault, uint256 indexed _epoch);
 
-    /// @notice Hedera accepted a settlement schedule.
-    /// @param _vault Registered underwriter vault.
-    /// @param _epoch Target cover epoch.
-    /// @param _schedule Address of the new Hedera schedule.
-    /// @param _expirySecond Earliest scheduled execution timestamp.
-    event SettlementScheduled(address indexed _vault, uint256 indexed _epoch, address _schedule, uint256 _expirySecond);
-
-    /// @notice The scheduled call could not be booked. Permissionless settlement remains available.
-    /// @param _vault Registered underwriter vault.
-    /// @param _epoch Target cover epoch.
-    /// @param _responseCode Native Hedera response code, or zero if no response was available.
-    event SettlementScheduleFailed(address indexed _vault, uint256 indexed _epoch, int64 _responseCode);
-
     // ==================== Errors ====================
 
     /// @notice A dependency or policy input does not satisfy the contract's configuration constraints.
@@ -132,9 +115,6 @@ interface ICoverMarket is IEpochClock {
     /// @notice The purchase has no orders or the settlement limit is zero.
     error CoverMarket__EmptyBatch();
 
-    /// @notice This vault has sold the maximum number of positions for the epoch.
-    error CoverMarket__EpochCapacityReached();
-
     /// @notice An order's premium exceeds its authorized maximum.
     /// @param _premium Total premium in USDC base units.
     /// @param _limit Configured bound for the operation.
@@ -143,25 +123,17 @@ interface ICoverMarket is IEpochClock {
     /// @notice The cover interval has not finished.
     error CoverMarket__CoverPeriodNotEnded();
 
-    /// @notice There are no positions, a schedule already exists, or cover has ended.
-    error CoverMarket__ScheduleUnavailable();
-
-    /// @notice The caller does not have the required role.
-    error CoverMarket__Unauthorized();
-
     // ==================== User actions ====================
 
     function createVault(address _pricer) external returns (IUnderwriterVault);
     function buyCover(Order[] calldata _orders) external returns (uint256[] memory);
-    function scheduleSettlement(address _vault, uint256 _epoch) external;
-    function settleEpoch(address _vault, uint256 _epoch) external;
     function settleBatch(address _vault, uint256 _epoch, uint256 _limit) external;
     function settlePosition(uint256 _id) external;
 
     // ==================== Views ====================
 
     function quote(Order calldata _order) external view returns (uint256, uint256);
-    function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256, address);
+    function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256);
     function epochPositionAt(address _vault, uint256 _epoch, uint256 _index) external view returns (uint256);
     function positionAt(uint256 _id) external view returns (Position memory);
     function usdc() external view returns (IERC20);
@@ -169,8 +141,6 @@ interface ICoverMarket is IEpochClock {
     function saleDuration() external view returns (uint64);
     function coverDuration() external view returns (uint64);
     function settlementDuration() external view returns (uint64);
-    function maxPositionsPerVault() external view returns (uint32);
-    function settlementGasLimit() external view returns (uint32);
     function vaultOf(address _owner) external view returns (address);
     function isVault(address _vault) external view returns (bool);
 }

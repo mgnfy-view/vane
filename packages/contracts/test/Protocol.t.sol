@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import { IHRC1215 } from "hiero-contracts/contracts/schedule-service/IHRC1215.sol";
-
 import { ERC20 } from "@openzeppelin-contracts/token/ERC20/ERC20.sol";
 import { Test } from "forge-std/src/Test.sol";
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
@@ -60,50 +58,6 @@ contract MockTokenService {
     }
 }
 
-contract MockScheduleService {
-    bool public fails;
-    uint256 public count;
-    address public payer;
-    address public target;
-    uint256 public expiresAt;
-    uint256 public gasLimit;
-    uint256 public busySecond;
-    bytes public data;
-
-    function setFails(bool _value) external {
-        fails = _value;
-    }
-
-    function setBusySecond(uint256 _timestamp) external {
-        busySecond = _timestamp;
-    }
-
-    function hasScheduleCapacity(uint256 _expiry, uint256) external view returns (bool) {
-        return _expiry != busySecond;
-    }
-
-    function scheduleCall(address _to, uint256 _expiry, uint256 _gas_, uint64 _value, bytes calldata _input)
-        external
-        returns (int64, address)
-    {
-        require(_value == 0);
-        if (fails) return (HederaResponseCodes.INVALID_SIGNATURE, address(0));
-
-        payer = msg.sender;
-        target = _to;
-        expiresAt = _expiry;
-        gasLimit = _gas_;
-        data = _input;
-        return (HederaResponseCodes.SUCCESS, address(uint160(++count)));
-    }
-
-    function execute() external {
-        require(block.timestamp >= expiresAt);
-        (bool ok,) = target.call(data);
-        require(ok);
-    }
-}
-
 contract UnresponsiveIndex is IPriceIndex {
     error UnresponsiveIndex__NoAverage();
 
@@ -143,7 +97,6 @@ contract ProtocolTest is Test {
     uint128 private constant CAPITAL = 100e6;
 
     MockTokenService private constant HTS = MockTokenService(address(0x167));
-    MockScheduleService private constant HSS = MockScheduleService(address(0x16b));
 
     address private immutable writer = makeAddr("underwriter");
     address private immutable secondWriter = makeAddr("other underwriter");
@@ -164,12 +117,11 @@ contract ProtocolTest is Test {
     function setUp() public {
         vm.warp(SALE_START - 10);
         vm.etch(address(HTS), address(new MockTokenService()).code);
-        vm.etch(address(HSS), address(new MockScheduleService()).code);
         usdc = new MockUsdc();
         market = new CoverMarket(
             usdc,
             ICoverMarket.EpochConfig(
-                SALE_START, COVER_START - SALE_START, COVER_END - COVER_START, SETTLEMENT_END - COVER_END, 3, 1_000_000
+                SALE_START, COVER_START - SALE_START, COVER_END - COVER_START, SETTLEMENT_END - COVER_END
             )
         );
         factory = new PolicyWalletFactory(market);
@@ -258,7 +210,7 @@ contract ProtocolTest is Test {
         market.createVault(pricer);
     }
 
-    function testSplitModelPurchaseUsesOneBudgetAndSchedulesEachVault() public {
+    function testSplitModelPurchaseUsesOneBudgetAndSettlesEachVault() public {
         ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
         orders[0] = _order(vault, 0, 4);
         orders[1] = _order(secondVault, 0, 6);
@@ -276,26 +228,19 @@ contract ProtocolTest is Test {
         (uint256 paid, uint256 units) = wallet.usageByEpoch(0);
         assertEq(paid, 2.6e6);
         assertEq(units, 10);
-        assertEq(HSS.count(), 2);
-        assertEq(HSS.payer(), address(secondVault));
-        assertEq(HSS.target(), address(market));
-        assertEq(HSS.expiresAt(), COVER_END);
-        assertEq(HSS.gasLimit(), market.settlementGasLimit());
-        assertEq(HSS.data(), abi.encodeCall(market.settleEpoch, (address(secondVault), 0)));
 
         vm.warp(COVER_END);
-        market.settleEpoch(address(vault), 0);
-        HSS.execute();
+        market.settleBatch(address(vault), 0, 1);
+        market.settleBatch(address(secondVault), 0, 1);
         assertEq(market.positionAt(ids[0]).payout, 4e6);
         assertEq(market.positionAt(ids[1]).payout, 12e6);
         assertEq(vault.totalLocked(), 0);
         assertEq(secondVault.totalLocked(), 0);
     }
 
-    function testScheduledSettlementPaysCappedAverageAndIsIdempotent() public {
+    function testSettlementPaysCappedAverageAndIsIdempotent() public {
         _buy(vault, 0, 6);
         _buy(vault, 0, 4);
-        assertEq(HSS.count(), 1);
 
         vm.warp(COVER_START);
         vm.prank(reporter);
@@ -305,9 +250,9 @@ contract ProtocolTest is Test {
         firstFeed.reportPrice(4e6);
 
         vm.expectRevert(ICoverMarket.CoverMarket__CoverPeriodNotEnded.selector);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 2);
         vm.warp(COVER_END);
-        HSS.execute();
+        market.settleBatch(address(vault), 0, 2);
 
         ICoverMarket.Position memory first = market.positionAt(0);
         assertTrue(first.settled);
@@ -317,7 +262,7 @@ contract ProtocolTest is Test {
         assertEq(vault.totalLocked(), 0);
         assertEq(vault.lockedByIndex(address(firstFeed)), 0);
 
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 2);
         market.settlePosition(0);
         assertEq(usdc.balanceOf(address(wallet)), 118e6);
         vm.prank(writer);
@@ -325,66 +270,11 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(vault)), 0);
     }
 
-    function testPermissionlessSettlementWhenSchedulingFails() public {
-        HSS.setFails(true);
-        _buy(vault, 0, 5);
-        (,, address schedule) = market.epochStatus(address(vault), 0);
-        assertEq(schedule, address(0));
-
-        vm.expectRevert(ICoverMarket.CoverMarket__Unauthorized.selector);
-        vm.prank(agent);
-        market.scheduleSettlement(address(vault), 0);
-
-        vm.warp(COVER_END);
-        vm.prank(makeAddr("anyone"));
-        market.settleBatch(address(vault), 0, 1);
-        assertEq(market.positionAt(0).payout, 5e6);
-        assertEq(vault.totalLocked(), 0);
-    }
-
-    function testPermissionlessSettlementWhenSchedulerReturnsEmptyData() public {
-        vm.mockCall(address(HSS), abi.encodeWithSelector(IHRC1215.scheduleCall.selector), bytes(""));
-
-        _buy(vault, 0, 5);
-        (,, address schedule) = market.epochStatus(address(vault), 0);
-        assertEq(schedule, address(0));
-
-        vm.warp(COVER_END);
-        market.settleEpoch(address(vault), 0);
-        assertEq(market.positionAt(0).payout, 5e6);
-        assertEq(vault.totalLocked(), 0);
-    }
-
-    function testVaultOwnerCanRetryFailedScheduleOnce() public {
-        HSS.setFails(true);
-        _buy(vault, 0, 5);
-        HSS.setFails(false);
-
-        vm.prank(writer);
-        market.scheduleSettlement(address(vault), 0);
-        (,, address schedule) = market.epochStatus(address(vault), 0);
-        assertNotEq(schedule, address(0));
-
-        vm.expectRevert(ICoverMarket.CoverMarket__ScheduleUnavailable.selector);
-        vm.prank(writer);
-        market.scheduleSettlement(address(vault), 0);
-    }
-
-    function testSchedulerChoosesLaterSecondWhenCoverEndIsBusy() public {
-        HSS.setBusySecond(COVER_END);
-        _buy(vault, 0, 5);
-        assertEq(HSS.expiresAt(), COVER_END + 1);
-
-        vm.warp(COVER_END + 1);
-        HSS.execute();
-        assertEq(market.positionAt(0).payout, 5e6);
-    }
-
     function testBlockedPayoutRemainsReservedAndCanBeRetried() public {
         _buy(vault, 0, 10);
         usdc.setBlocked(address(wallet), true);
         vm.warp(COVER_END);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 1);
         assertEq(vault.totalLocked(), 0);
         assertEq(vault.claimable(address(wallet)), 10e6);
         assertEq(vault.availableCapital(), 92e6);
@@ -403,11 +293,12 @@ contract ProtocolTest is Test {
         _buy(vault, 0, 5);
         _buy(vault, 0, 5);
         vm.warp(COVER_END);
+        vm.prank(makeAddr("anyone"));
         market.settlePosition(1);
         market.settleBatch(address(vault), 0, 1);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 1);
 
-        (uint256 sold, uint256 settled,) = market.epochStatus(address(vault), 0);
+        (uint256 sold, uint256 settled) = market.epochStatus(address(vault), 0);
         assertEq(sold, 2);
         assertEq(settled, 2);
         assertEq(usdc.balanceOf(address(wallet)), 108e6);
@@ -427,7 +318,7 @@ contract ProtocolTest is Test {
 
         vm.warp(COVER_END);
         vm.expectRevert(UnresponsiveIndex.UnresponsiveIndex__NoAverage.selector);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 2);
         market.settlePosition(1);
         assertEq(market.positionAt(1).payout, 5e6);
         assertFalse(market.positionAt(0).settled);
@@ -453,7 +344,7 @@ contract ProtocolTest is Test {
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__OutstandingCover.selector);
         vm.prank(writer);
         vault.withdrawUnlocked(1);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 1);
         vm.prank(writer);
         vault.withdrawUnlocked(1);
         vm.warp(SETTLEMENT_END - 1);
@@ -483,9 +374,6 @@ contract ProtocolTest is Test {
         vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(18e6, PREMIUM, 100, 100, 30));
 
         _buy(vault, 0, 5);
-        assertEq(HSS.expiresAt(), COVER_END);
-        (,, address firstSchedule) = market.epochStatus(address(vault), 0);
-        assertNotEq(firstSchedule, address(0));
 
         vm.warp(NEXT_SALE_START - 1);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
@@ -499,11 +387,6 @@ contract ProtocolTest is Test {
 
         assertEq(vault.totalLocked(), 18e6);
         assertEq(vault.lockedByIndex(address(firstFeed)), 18e6);
-        (,, address nextSchedule) = market.epochStatus(address(vault), 1);
-        assertNotEq(nextSchedule, address(0));
-        assertNotEq(nextSchedule, firstSchedule);
-        assertEq(HSS.expiresAt(), NEXT_COVER_END);
-        assertEq(HSS.data(), abi.encodeCall(market.settleEpoch, (address(vault), 1)));
 
         vm.warp(COVER_END);
         vm.prank(reporter);
@@ -511,7 +394,7 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
         market.quote(_order(vault, 1, 1));
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 1);
         assertTrue(market.positionAt(0).settled);
         assertEq(market.positionAt(0).payout, 5e6);
         assertFalse(market.positionAt(1).settled);
@@ -521,7 +404,7 @@ contract ProtocolTest is Test {
         market.settlePosition(1);
 
         vm.warp(NEXT_COVER_END);
-        HSS.execute();
+        market.settleBatch(address(vault), 1, 1);
         assertTrue(market.positionAt(1).settled);
         assertEq(market.positionAt(1).payout, 8e6);
         assertEq(vault.totalLocked(), 0);
@@ -539,7 +422,8 @@ contract ProtocolTest is Test {
 
         assertEq(vault.totalLocked(), 0);
         assertEq(usdc.balanceOf(address(wallet)), 100e6);
-        assertEq(HSS.count(), 0);
+        (uint256 sold,) = market.epochStatus(address(vault), 0);
+        assertEq(sold, 0);
         (uint256 paid, uint256 units) = wallet.usageByEpoch(0);
         assertEq(paid + units, 0);
     }
@@ -558,13 +442,31 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(unfunded)), 0);
     }
 
-    function testPositionLimitBoundsScheduledBatch() public {
-        _buy(vault, 0, 1);
-        _buy(vault, 0, 1);
-        _buy(vault, 0, 1);
-        vm.expectRevert(ICoverMarket.CoverMarket__EpochCapacityReached.selector);
-        vm.prank(agent);
-        wallet.buyCover(_single(_order(vault, 0, 1)));
+    function testPositionsSettleInCallerSizedBatches() public {
+        for (uint256 i = 0; i < 4; ++i) {
+            _buy(vault, 0, 1);
+        }
+        assertEq(vault.totalLocked(), 8e6);
+
+        vm.warp(COVER_END);
+        vm.expectRevert(ICoverMarket.CoverMarket__EmptyBatch.selector);
+        market.settleBatch(address(vault), 0, 0);
+
+        vm.prank(makeAddr("anyone"));
+        market.settleBatch(address(vault), 0, 2);
+        (uint256 sold, uint256 settled) = market.epochStatus(address(vault), 0);
+        assertEq(sold, 4);
+        assertEq(settled, 2);
+        assertEq(vault.totalLocked(), 4e6);
+
+        vm.warp(SETTLEMENT_END);
+        vm.prank(makeAddr("another caller"));
+        market.settleBatch(address(vault), 0, 3);
+        (sold, settled) = market.epochStatus(address(vault), 0);
+        assertEq(sold, 4);
+        assertEq(settled, 4);
+        assertEq(vault.totalLocked(), 0);
+        assertEq(usdc.balanceOf(address(wallet)), 103.2e6);
     }
 
     function testWalletAppliesPerCallAndEpochLimitsAndOwnerApproval() public {
@@ -678,7 +580,7 @@ contract ProtocolTest is Test {
         vm.prank(reporter);
         firstFeed.reportPrice(_price);
         vm.warp(COVER_END);
-        market.settleEpoch(address(vault), 0);
+        market.settleBatch(address(vault), 0, 1);
 
         uint256 expected =
             _price <= STRIKE ? 0 : uint256(_price >= CEILING ? CEILING - STRIKE : _price - STRIKE) * _units;
@@ -696,7 +598,6 @@ contract ProtocolTest is Test {
         vm.prank(agent);
         uint256[] memory ids = wallet.buyCover(orders);
 
-        assertEq(HSS.count(), 1);
         assertEq(secondVault.lockedByIndex(address(firstFeed)), 8e6);
         assertEq(secondVault.lockedByIndex(address(secondFeed)), 12e6);
 
@@ -704,7 +605,7 @@ contract ProtocolTest is Test {
         vm.prank(reporter);
         firstFeed.reportPrice(STRIKE);
         vm.warp(COVER_END);
-        HSS.execute();
+        market.settleBatch(address(secondVault), 0, 2);
 
         assertTrue(market.positionAt(ids[0]).settled);
         assertEq(market.positionAt(ids[0]).payout, 0);

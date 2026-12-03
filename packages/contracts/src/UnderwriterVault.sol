@@ -116,9 +116,6 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
 
     // ==================== User actions ====================
 
-    /// @notice Fund this vault's Hedera schedule fees in HBAR.
-    receive() external payable { }
-
     /// @notice Deposit USDC during initial funding or any epoch's settlement window.
     /// @dev Only the owner can deposit against its allowance.
     /// @param _amount Amount recorded or transferred, in base units.
@@ -140,18 +137,6 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         if (_amount > availableCapital()) revert UnderwriterVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
         emit CapitalWithdrawn(_amount);
-    }
-
-    /// @notice Return unused HBAR to the owner.
-    /// @dev Only the owner can withdraw during initial funding or settlement once all open exposure is released.
-    /// @param _amount Amount in Hedera native base units.
-    function withdrawScheduleFunding(uint256 _amount) external nonReentrant {
-        _requireOwner();
-
-        _requireWithdrawalWindow();
-        emit ScheduleFundingWithdrawn(_amount);
-        (bool ok,) = payable(owner).call{ value: _amount }("");
-        if (!ok) revert UnderwriterVault__HbarTransferFailed();
     }
 
     /// @notice Post or refresh the premium per unit and its index anchor.
@@ -261,22 +246,6 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         totalClaimable -= amount;
         emit PayoutClaimed(_beneficiary, amount);
         SafeERC20.safeTransfer(usdc, _beneficiary, amount);
-    }
-
-    /// @notice Book a future settlement call funded by the vault's HBAR.
-    /// @dev Only the market can call it.
-    /// @param _timestamp Earliest execution time in Unix seconds.
-    /// @param _gasLimit Gas budget of the scheduled transaction.
-    /// @param _data Encoded settlement call.
-    /// @return Native Hedera response code.
-    /// @return Schedule address, or zero if booking failed.
-    function scheduleSettlement(uint256 _timestamp, uint256 _gasLimit, bytes calldata _data)
-        external
-        returns (int64, address)
-    {
-        _requireMarket();
-
-        return Hedera.schedule(market, _timestamp, _gasLimit, _data);
     }
 
     // ==================== Internal functions ====================
