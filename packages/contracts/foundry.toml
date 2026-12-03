@@ -9,6 +9,12 @@ optimizer = true
 libs = ["dependencies"]
 auto_detect_remappings = false
 
+[fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = true
+sort_imports = true
+
 [soldeer]
 remappings_regenerate = true
 remappings_version = false

@@ -1,30 +1,51 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Clones} from "@openzeppelin-contracts/proxy/Clones.sol";
+import { Clones } from "@openzeppelin-contracts/proxy/Clones.sol";
 
-import {CoverMarket} from "./CoverMarket.sol";
-import {PolicyWallet} from "./PolicyWallet.sol";
+import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
+import { IPolicyWallet } from "src/interfaces/IPolicyWallet.sol";
+import { IPolicyWalletFactory } from "src/interfaces/IPolicyWalletFactory.sol";
 
-/// @notice Creates and associates one policy wallet for each owner.
-contract PolicyWalletFactory {
-    error WalletAlreadyExists();
+import { PolicyWallet } from "src/PolicyWallet.sol";
 
-    event WalletCreated(address indexed owner, address indexed wallet, address indexed agent);
+/// @title Policy wallet factory.
+/// @author Sahil Gujrati (@mgnfy-view).
+/// @notice Creates one native-USDC policy wallet per owner.
+/// @dev The factory initializes each clone and associates it with USDC in the same transaction.
+contract PolicyWalletFactory is IPolicyWalletFactory {
+    // ==================== Immutables ====================
 
-    PolicyWallet public immutable implementation;
+    /// @notice Locked wallet implementation used for new clones.
+    IPolicyWallet public immutable implementation;
+
+    // ==================== State ====================
+
+    /// @notice Registered wallet for each owner.
     mapping(address owner => address wallet) public walletOf;
 
-    constructor(CoverMarket market) {
-        implementation = new PolicyWallet(market);
+    // ==================== Initialization ====================
+
+    /// @notice Deploy a locked implementation for this market.
+    /// @param _market Shared cover market used for wallet purchases.
+    constructor(ICoverMarket _market) {
+        implementation = new PolicyWallet(_market);
     }
 
-    function createWallet(address agent, PolicyWallet.Limits calldata limits) external returns (PolicyWallet wallet) {
-        if (walletOf[msg.sender] != address(0)) revert WalletAlreadyExists();
+    // ==================== User actions ====================
 
-        wallet = PolicyWallet(Clones.clone(address(implementation)));
+    /// @notice Clone, register, and associate the caller's wallet with USDC.
+    /// @dev The caller becomes the owner. Initialization failure rolls back registration.
+    /// @param _agent Key authorized to buy within the owner's limits.
+    /// @param _limits Configured risk or purchase bounds.
+    /// @return Newly deployed policy wallet.
+    function createWallet(address _agent, IPolicyWallet.Limits calldata _limits) external returns (IPolicyWallet) {
+        if (walletOf[msg.sender] != address(0)) revert PolicyWalletFactory__WalletAlreadyExists();
+
+        PolicyWallet wallet = PolicyWallet(Clones.clone(address(implementation)));
         walletOf[msg.sender] = address(wallet);
-        emit WalletCreated(msg.sender, address(wallet), agent);
-        wallet.initialize(msg.sender, agent, limits);
+        emit WalletCreated(msg.sender, address(wallet), _agent);
+        wallet.initialize(msg.sender, _agent, _limits);
+        return wallet;
     }
 }

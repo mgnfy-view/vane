@@ -1,260 +1,236 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {IERC20} from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
-import {IERC20Metadata} from "@openzeppelin-contracts/token/ERC20/extensions/IERC20Metadata.sol";
-import {SafeERC20} from "@openzeppelin-contracts/token/ERC20/utils/SafeERC20.sol";
-import {Math} from "@openzeppelin-contracts/utils/math/Math.sol";
-import {ReentrancyGuard} from "@openzeppelin-contracts/utils/ReentrancyGuard.sol";
+import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
+import { IERC20Metadata } from "@openzeppelin-contracts/token/ERC20/extensions/IERC20Metadata.sol";
 
-import {IEpochClock} from "./interfaces/IEpochClock.sol";
-import {Hedera} from "./interfaces/IHedera.sol";
-import {IPriceIndex} from "./interfaces/IPriceIndex.sol";
-import {UnderwriterVault} from "./UnderwriterVault.sol";
+import { SafeERC20 } from "@openzeppelin-contracts/token/ERC20/utils/SafeERC20.sol";
+import { ReentrancyGuard } from "@openzeppelin-contracts/utils/ReentrancyGuard.sol";
+import { Math } from "@openzeppelin-contracts/utils/math/Math.sol";
 
-/// @notice Sells fully collateralized cover and settles it against a fixed historical interval.
-contract CoverMarket is IEpochClock, ReentrancyGuard {
-    using SafeERC20 for IERC20;
+import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
+import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
+import { IUnderwriterVault } from "src/interfaces/IUnderwriterVault.sol";
 
-    struct EpochConfig {
-        uint64 firstSaleStart;
-        uint64 saleDuration;
-        uint64 coverDuration;
-        uint64 settlementDuration;
-        uint32 maxPositionsPerVault;
-        uint32 settlementGasLimit;
-    }
+import { UnderwriterVault } from "src/UnderwriterVault.sol";
+import { Hedera } from "src/libraries/Hedera.sol";
 
-    struct Order {
-        address vault;
-        address index;
-        uint256 epoch;
-        uint128 strike;
-        uint128 ceiling;
-        uint128 units;
-        uint256 maxPremium;
-    }
+/// @title Cover market.
+/// @author Sahil Gujrati (@mgnfy-view).
+/// @notice Sells fully collateralized cover and settles the completed interval.
+/// @dev All vaults use one epoch clock. The purchasing address pays the premium and receives the payout.
+contract CoverMarket is ICoverMarket, ReentrancyGuard {
+    // ==================== Types ====================
 
-    struct Position {
-        address beneficiary;
-        address vault;
-        address index;
-        uint256 epoch;
-        uint128 strike;
-        uint128 ceiling;
-        uint128 units;
-        uint256 premium;
-        uint256 payout;
-        bool settled;
-    }
-
+    /// @notice Position registry and settlement progress for one vault and epoch.
     struct VaultEpoch {
+        /// @notice Global identifiers of positions in sale order.
         uint256[] positionIds;
+        /// @notice Next batch slot to examine.
         uint256 cursor;
+        /// @notice Number of positions settled through any entry point.
         uint256 settledCount;
+        /// @notice Address of the booked Hedera schedule.
         address schedule;
     }
 
-    error InvalidConfiguration();
-    error VaultAlreadyExists();
-    error UnknownVault();
-    error EmptyBatch();
-    error EpochCapacityReached();
-    error PremiumLimitExceeded(uint256 premium, uint256 limit);
-    error CoverPeriodNotEnded();
-    error ScheduleUnavailable();
-    error Unauthorized();
+    // ==================== Constants ====================
 
-    event VaultCreated(address indexed owner, address indexed vault, address indexed pricer);
-    event CoverPurchased(
-        uint256 indexed positionId,
-        address indexed beneficiary,
-        address indexed vault,
-        uint256 epoch,
-        uint256 premium,
-        uint256 maximumPayout
-    );
-    event CoverSettled(uint256 indexed positionId, uint256 averagePrice, uint256 payout);
-    event EpochSettled(address indexed vault, uint256 indexed epoch);
-    event SettlementScheduled(address indexed vault, uint256 indexed epoch, address schedule, uint256 expirySecond);
-    event SettlementScheduleFailed(address indexed vault, uint256 indexed epoch, int64 responseCode);
-
+    /// @notice Maximum number of candidate settlement seconds sent to Hedera.
     uint256 private constant MAX_SCHEDULE_PROBES = 8;
 
+    // ==================== Immutables ====================
+
+    /// @notice Native USDC token facade.
     IERC20 public immutable usdc;
+
+    /// @notice Start of the market's first sale window.
     uint64 public immutable firstSaleStart;
+
+    /// @notice Length of sales in seconds.
     uint64 public immutable saleDuration;
+
+    /// @notice Length of the averaging interval in seconds.
     uint64 public immutable coverDuration;
+
+    /// @notice Length of the settlement phase in seconds.
     uint64 public immutable settlementDuration;
+
+    /// @notice Maximum positions sold per vault in a single epoch.
     uint32 public immutable maxPositionsPerVault;
+
+    /// @notice Gas limit of each scheduled settlement.
     uint32 public immutable settlementGasLimit;
 
+    // ==================== State ====================
+
+    /// @notice Registered vault for an underwriter owner.
     mapping(address owner => address vault) public vaultOf;
+
+    /// @notice Whether the market deployed and associated the vault.
     mapping(address vault => bool registered) public isVault;
+
+    /// @notice The position list, cursor and schedule for each vault and epoch.
     mapping(address vault => mapping(uint256 epoch => VaultEpoch batch)) private _batches;
+
+    /// @notice Positions indexed by their market-wide identifiers.
     Position[] private _positions;
 
-    constructor(IERC20 token, EpochConfig memory config) {
-        if (
-            address(token).code.length == 0 || IERC20Metadata(address(token)).decimals() != 6
-                || config.saleDuration == 0 || config.coverDuration == 0 || config.settlementDuration == 0
-                || config.maxPositionsPerVault == 0 || config.settlementGasLimit == 0
-        ) revert InvalidConfiguration();
+    // ==================== Initialization ====================
 
-        usdc = token;
-        firstSaleStart = config.firstSaleStart;
-        saleDuration = config.saleDuration;
-        coverDuration = config.coverDuration;
-        settlementDuration = config.settlementDuration;
-        maxPositionsPerVault = config.maxPositionsPerVault;
-        settlementGasLimit = config.settlementGasLimit;
+    /// @notice Bind the market to six-decimal USDC and one repeating epoch clock.
+    /// @dev The schedule gas budget and per-vault position cap must both be positive.
+    /// @param _token Native USDC token facade.
+    /// @param _config Epoch boundaries and scheduled settlement limits.
+    constructor(IERC20 _token, EpochConfig memory _config) {
+        if (
+            address(_token).code.length == 0 || IERC20Metadata(address(_token)).decimals() != 6
+                || _config.saleDuration == 0 || _config.coverDuration == 0 || _config.settlementDuration == 0
+                || _config.maxPositionsPerVault == 0 || _config.settlementGasLimit == 0
+        ) revert CoverMarket__InvalidConfiguration();
+
+        usdc = _token;
+        firstSaleStart = _config.firstSaleStart;
+        saleDuration = _config.saleDuration;
+        coverDuration = _config.coverDuration;
+        settlementDuration = _config.settlementDuration;
+        maxPositionsPerVault = _config.maxPositionsPerVault;
+        settlementGasLimit = _config.settlementGasLimit;
     }
 
-    function createVault(address pricer) external nonReentrant returns (UnderwriterVault vault) {
-        if (vaultOf[msg.sender] != address(0)) revert VaultAlreadyExists();
+    // ==================== User actions ====================
 
-        vault = new UnderwriterVault(usdc, msg.sender, pricer);
+    /// @notice Create and associate one USDC vault for the caller.
+    /// @dev The caller is the vault owner. Failure to associate rolls back registration.
+    /// @param _pricer Account authorized to post offers.
+    /// @return Registered vault.
+    function createVault(address _pricer) external nonReentrant returns (IUnderwriterVault) {
+        if (vaultOf[msg.sender] != address(0)) revert CoverMarket__VaultAlreadyExists();
+
+        UnderwriterVault vault = new UnderwriterVault(usdc, msg.sender, _pricer);
         vaultOf[msg.sender] = address(vault);
         isVault[address(vault)] = true;
-        emit VaultCreated(msg.sender, address(vault), pricer);
+        emit VaultCreated(msg.sender, address(vault), _pricer);
         vault.associateToken();
+        return vault;
     }
 
-    function activeEpoch() external view returns (uint256 epoch, Phase phase) {
-        uint256 timestamp = block.timestamp;
-        if (timestamp < firstSaleStart) return (0, Phase.Funding);
+    /// @notice Buy several orders atomically using the caller's USDC.
+    /// @dev Each order locks collateral before transferring premium. The caller receives all payouts.
+    /// @param _orders Orders to execute atomically.
+    /// @return Identifiers of purchased positions, in order.
+    function buyCover(Order[] calldata _orders) external nonReentrant returns (uint256[] memory) {
+        if (_orders.length == 0) revert CoverMarket__EmptyBatch();
 
-        uint256 elapsed = timestamp - firstSaleStart;
-        uint256 duration = _epochDuration();
-        epoch = elapsed / duration;
-        uint256 offset = elapsed % duration;
-        if (offset < saleDuration) return (epoch, Phase.Sale);
-        if (offset < uint256(saleDuration) + coverDuration) return (epoch, Phase.Cover);
-        return (epoch, Phase.Settlement);
-    }
-
-    function epochTimes(uint256 epoch)
-        public
-        view
-        returns (uint256 saleStart, uint256 coverStart, uint256 coverEnd, uint256 epochEnd)
-    {
-        saleStart = firstSaleStart + epoch * _epochDuration();
-        coverStart = saleStart + saleDuration;
-        coverEnd = coverStart + coverDuration;
-        epochEnd = coverEnd + settlementDuration;
-    }
-
-    function quote(Order calldata order) external view returns (uint256 premium, uint256 maximumPayout) {
-        UnderwriterVault vault = _vault(order.vault);
-        _requireCapacity(_batches[order.vault][order.epoch]);
-        return vault.quote(order.epoch, order.index, order.strike, order.ceiling, order.units);
-    }
-
-    function epochStatus(address vault, uint256 epoch)
-        external
-        view
-        returns (uint256 sold, uint256 settled, address schedule)
-    {
-        VaultEpoch storage batch = _batches[vault][epoch];
-        return (batch.positionIds.length, batch.settledCount, batch.schedule);
-    }
-
-    function epochPositionAt(address vault, uint256 epoch, uint256 index) external view returns (uint256) {
-        return _batches[vault][epoch].positionIds[index];
-    }
-
-    function positionAt(uint256 id) external view returns (Position memory) {
-        return _positions[id];
-    }
-
-    /// @notice Charges and pays the caller. Policy wallets call this for their users.
-    function buyCover(Order[] calldata orders) external nonReentrant returns (uint256[] memory positionIds) {
-        if (orders.length == 0) revert EmptyBatch();
-
-        positionIds = new uint256[](orders.length);
-        for (uint256 i; i < orders.length; ++i) {
-            positionIds[i] = _buy(orders[i], msg.sender);
+        uint256[] memory positionIds = new uint256[](_orders.length);
+        for (uint256 i; i < _orders.length; ++i) {
+            positionIds[i] = _buy(_orders[i], msg.sender);
         }
+        return positionIds;
     }
 
-    /// @notice Allows the vault owner to retry a failed schedule before cover ends.
-    function scheduleSettlement(address vault, uint256 epoch) external nonReentrant {
-        UnderwriterVault underwriter = _vault(vault);
-        if (msg.sender != underwriter.owner()) revert Unauthorized();
+    /// @notice Retry a rejected schedule before cover ends.
+    /// @dev Only the vault owner can retry. A successful booking cannot be repeated.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    function scheduleSettlement(address _vault, uint256 _epoch) external nonReentrant {
+        UnderwriterVault underwriter = _registeredVault(_vault);
+        if (msg.sender != underwriter.owner()) revert CoverMarket__Unauthorized();
 
-        VaultEpoch storage batch = _batches[vault][epoch];
-        (,, uint256 coverEnd,) = epochTimes(epoch);
+        VaultEpoch storage batch = _batches[_vault][_epoch];
+        (,, uint256 coverEnd,) = epochTimes(_epoch);
         // Hedera schedules only future expirations.
         // forge-lint: disable-next-line(block-timestamp)
         if (batch.positionIds.length == 0 || batch.schedule != address(0) || block.timestamp >= coverEnd) {
-            revert ScheduleUnavailable();
+            revert CoverMarket__ScheduleUnavailable();
         }
-        _schedule(underwriter, epoch, coverEnd, batch);
+        _schedule(underwriter, _epoch, coverEnd, batch);
     }
 
-    /// @notice Entry point for the Hedera schedule. Anyone can also settle a matured epoch.
-    function settleEpoch(address vault, uint256 epoch) external nonReentrant {
-        _settle(vault, epoch, maxPositionsPerVault);
+    /// @notice Settle all remaining positions in a matured vault epoch.
+    /// @dev Anyone can call it, including Hedera's schedule. Already settled positions are skipped.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    function settleEpoch(address _vault, uint256 _epoch) external nonReentrant {
+        _settle(_vault, _epoch, maxPositionsPerVault);
     }
 
-    /// @notice Allows settlement in smaller transactions if the scheduled gas budget proves insufficient.
-    function settleBatch(address vault, uint256 epoch, uint256 limit) external nonReentrant {
-        if (limit == 0) revert EmptyBatch();
-        _settle(vault, epoch, limit);
+    /// @notice Settle part of a matured vault epoch with a caller-selected step limit.
+    /// @dev The cursor advances only when the transaction succeeds.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @param _limit Maximum number of position slots to examine.
+    function settleBatch(address _vault, uint256 _epoch, uint256 _limit) external nonReentrant {
+        if (_limit == 0) revert CoverMarket__EmptyBatch();
+        _settle(_vault, _epoch, _limit);
     }
 
-    /// @notice Settles one position independently of any other oracle or beneficiary in the batch.
-    function settlePosition(uint256 id) external nonReentrant {
-        Position storage position = _positions[id];
+    /// @notice Settle one matured position independently of its batch.
+    /// @dev Anyone can call it. Repeated settlement of the same position has no effect.
+    /// @param _id Global position identifier.
+    function settlePosition(uint256 _id) external nonReentrant {
+        Position storage position = _positions[_id];
         if (position.settled) return;
 
         (uint256 start, uint256 end) = _settlementInterval(position.epoch);
         VaultEpoch storage batch = _batches[position.vault][position.epoch];
-        _settlePosition(UnderwriterVault(payable(position.vault)), batch, id, start, end);
+        _settlePosition(UnderwriterVault(payable(position.vault)), batch, _id, start, end);
     }
 
-    function _buy(Order calldata order, address beneficiary) private returns (uint256 id) {
-        UnderwriterVault vault = _vault(order.vault);
-        VaultEpoch storage batch = _batches[order.vault][order.epoch];
+    // ==================== Internal functions ====================
+
+    /// @notice Lock collateral, record the position, and collect the premium.
+    /// @dev The first position attempts to book the epoch's settlement.
+    /// @param _order Purchase terms and the buyer's premium limit.
+    /// @param _beneficiary Original cover buyer and payout recipient.
+    /// @return Identifier of the new position.
+    function _buy(Order calldata _order, address _beneficiary) private returns (uint256) {
+        UnderwriterVault vault = _registeredVault(_order.vault);
+        VaultEpoch storage batch = _batches[_order.vault][_order.epoch];
         _requireCapacity(batch);
 
         (uint256 premium, uint256 maximumPayout) =
-            vault.lockExposure(order.epoch, order.index, order.strike, order.ceiling, order.units);
-        if (premium > order.maxPremium) revert PremiumLimitExceeded(premium, order.maxPremium);
+            vault.lockExposure(_order.epoch, _order.index, _order.strike, _order.ceiling, _order.units);
+        if (premium > _order.maxPremium) revert CoverMarket__PremiumLimitExceeded(premium, _order.maxPremium);
 
-        id = _positions.length;
+        uint256 id = _positions.length;
         _positions.push(
             Position(
-                beneficiary,
-                order.vault,
-                order.index,
-                order.epoch,
-                order.strike,
-                order.ceiling,
-                order.units,
+                _beneficiary,
+                _order.vault,
+                _order.index,
+                _order.epoch,
+                _order.strike,
+                _order.ceiling,
+                _order.units,
                 premium,
                 0,
                 false
             )
         );
         batch.positionIds.push(id);
-        emit CoverPurchased(id, beneficiary, order.vault, order.epoch, premium, maximumPayout);
-        usdc.safeTransferFrom(beneficiary, order.vault, premium);
+        emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
+        SafeERC20.safeTransferFrom(usdc, _beneficiary, _order.vault, premium);
 
         if (batch.positionIds.length == 1) {
-            (,, uint256 coverEnd,) = epochTimes(order.epoch);
-            _schedule(vault, order.epoch, coverEnd, batch);
+            (,, uint256 coverEnd,) = epochTimes(_order.epoch);
+            _schedule(vault, _order.epoch, coverEnd, batch);
         }
+        return id;
     }
 
-    function _settle(address vault, uint256 epoch, uint256 limit) private {
-        UnderwriterVault underwriter = _vault(vault);
-        (uint256 start, uint256 end) = _settlementInterval(epoch);
+    /// @notice Advance the batch cursor and settle the requested slice.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @param _limit Maximum number of position slots to examine.
+    function _settle(address _vault, uint256 _epoch, uint256 _limit) private {
+        UnderwriterVault underwriter = _registeredVault(_vault);
+        (uint256 start, uint256 end) = _settlementInterval(_epoch);
 
-        VaultEpoch storage batch = _batches[vault][epoch];
+        VaultEpoch storage batch = _batches[_vault][_epoch];
         uint256 cursor = batch.cursor;
         uint256 length = batch.positionIds.length;
-        uint256 stop = cursor + Math.min(limit, length - cursor);
+        uint256 stop = cursor + Math.min(_limit, length - cursor);
         if (cursor == stop) return;
         batch.cursor = stop;
 
@@ -264,62 +240,172 @@ contract CoverMarket is IEpochClock, ReentrancyGuard {
         }
     }
 
-    function _settlePosition(UnderwriterVault vault, VaultEpoch storage batch, uint256 id, uint256 start, uint256 end)
-        private
-    {
-        Position storage position = _positions[id];
-        uint256 average = IPriceIndex(position.index).averagePrice(start, end);
+    /// @notice Calculate the capped payout then release the position's reserve.
+    /// @dev Mark the position settled before sending USDC through the vault.
+    /// @param _vault Registered underwriter vault.
+    /// @param _batch Storage for the vault epoch's positions and settlement progress.
+    /// @param _id Global position identifier.
+    /// @param _start Inclusive interval or link start in Unix seconds.
+    /// @param _end Exclusive interval end in Unix seconds.
+    function _settlePosition(
+        UnderwriterVault _vault,
+        VaultEpoch storage _batch,
+        uint256 _id,
+        uint256 _start,
+        uint256 _end
+    ) private {
+        Position storage position = _positions[_id];
+        uint256 average = IPriceIndex(position.index).averagePrice(_start, _end);
         uint256 spread = position.ceiling - position.strike;
         uint256 payout = average > position.strike ? Math.min(average - position.strike, spread) * position.units : 0;
 
         position.settled = true;
         position.payout = payout;
-        ++batch.settledCount;
-        emit CoverSettled(id, average, payout);
-        if (batch.settledCount == batch.positionIds.length) emit EpochSettled(position.vault, position.epoch);
-        vault.releaseExposure(position.index, position.beneficiary, spread * position.units, payout);
+        ++_batch.settledCount;
+        emit CoverSettled(_id, average, payout);
+        if (_batch.settledCount == _batch.positionIds.length) emit EpochSettled(position.vault, position.epoch);
+        _vault.releaseExposure(position.index, position.beneficiary, spread * position.units, payout);
     }
 
-    function _settlementInterval(uint256 epoch) private view returns (uint256 start, uint256 end) {
-        (, start, end,) = epochTimes(epoch);
+    /// @notice Read the completed cover interval, rejecting early settlement.
+    /// @param _epoch Target cover epoch.
+    /// @return Inclusive start timestamp.
+    /// @return Exclusive end timestamp.
+    function _settlementInterval(uint256 _epoch) private view returns (uint256, uint256) {
+        uint256 start = 0;
+        uint256 end = 0;
+
+        (, start, end,) = epochTimes(_epoch);
         // Settlement requires a complete interval on the index clock.
         // forge-lint: disable-next-line(block-timestamp)
-        if (block.timestamp < end) revert CoverPeriodNotEnded();
+        if (block.timestamp < end) revert CoverMarket__CoverPeriodNotEnded();
+        return (start, end);
     }
 
-    function _schedule(UnderwriterVault vault, uint256 epoch, uint256 coverEnd, VaultEpoch storage batch) private {
-        uint256 stop = coverEnd + Math.min(settlementDuration, MAX_SCHEDULE_PROBES);
-        for (uint256 expiry = coverEnd; expiry < stop; ++expiry) {
+    /// @notice Probe for Hedera capacity during the opening seconds of settlement.
+    /// @dev A failed booking leaves permissionless settlement available.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @param _coverEnd End of the covered interval in Unix seconds.
+    /// @param _batch Storage for the vault epoch's positions and settlement progress.
+    function _schedule(UnderwriterVault _vault, uint256 _epoch, uint256 _coverEnd, VaultEpoch storage _batch) private {
+        uint256 stop = _coverEnd + Math.min(settlementDuration, MAX_SCHEDULE_PROBES);
+        for (uint256 expiry = _coverEnd; expiry < stop; ++expiry) {
             if (Hedera.hasScheduleCapacity(expiry, settlementGasLimit)) {
-                _book(vault, epoch, expiry, batch);
+                _book(_vault, _epoch, expiry, _batch);
                 return;
             }
         }
-        emit SettlementScheduleFailed(address(vault), epoch, 0);
+        emit SettlementScheduleFailed(address(_vault), _epoch, 0);
     }
 
-    function _book(UnderwriterVault vault, uint256 epoch, uint256 expiry, VaultEpoch storage batch) private {
-        (int64 code, address schedule) = vault.scheduleSettlement(
-            expiry, settlementGasLimit, abi.encodeCall(this.settleEpoch, (address(vault), epoch))
+    /// @notice Ask the vault to book settlement with its own HBAR.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @param _expiry Scheduled execution timestamp.
+    /// @param _batch Storage for the vault epoch's positions and settlement progress.
+    function _book(UnderwriterVault _vault, uint256 _epoch, uint256 _expiry, VaultEpoch storage _batch) private {
+        (int64 code, address schedule) = _vault.scheduleSettlement(
+            _expiry, settlementGasLimit, abi.encodeCall(this.settleEpoch, (address(_vault), _epoch))
         );
         if (code == Hedera.SUCCESS && schedule != address(0)) {
-            batch.schedule = schedule;
-            emit SettlementScheduled(address(vault), epoch, schedule, expiry);
+            _batch.schedule = schedule;
+            emit SettlementScheduled(address(_vault), _epoch, schedule, _expiry);
         } else {
-            emit SettlementScheduleFailed(address(vault), epoch, code);
+            emit SettlementScheduleFailed(address(_vault), _epoch, code);
         }
     }
 
-    function _requireCapacity(VaultEpoch storage batch) private view {
-        if (batch.positionIds.length >= maxPositionsPerVault) revert EpochCapacityReached();
+    /// @notice Reject purchases once the batch position cap is reached.
+    /// @param _batch Storage for the vault epoch's positions and settlement progress.
+    function _requireCapacity(VaultEpoch storage _batch) private view {
+        if (_batch.positionIds.length >= maxPositionsPerVault) revert CoverMarket__EpochCapacityReached();
     }
 
-    function _vault(address vault) private view returns (UnderwriterVault) {
-        if (!isVault[vault]) revert UnknownVault();
-        return UnderwriterVault(payable(vault));
+    /// @notice Resolve a vault that was deployed and associated by the market.
+    /// @param _vault Registered underwriter vault.
+    /// @return Registered vault.
+    function _registeredVault(address _vault) private view returns (UnderwriterVault) {
+        if (!isVault[_vault]) revert CoverMarket__UnknownVault();
+        return UnderwriterVault(payable(_vault));
     }
 
+    /// @notice Calculate the length of one complete epoch.
+    /// @return Length in seconds.
     function _epochDuration() private view returns (uint256) {
         return uint256(saleDuration) + coverDuration + settlementDuration;
+    }
+
+    // ==================== External views ====================
+
+    /// @notice Identify the current phase from the shared chain clock.
+    /// @return Active epoch number, or zero before the first sale.
+    /// @return Funding, sale, cover, or settlement phase.
+    function activeEpoch() external view returns (uint256, Phase) {
+        uint256 timestamp = block.timestamp;
+        if (timestamp < firstSaleStart) return (0, Phase.Funding);
+
+        uint256 elapsed = timestamp - firstSaleStart;
+        uint256 duration = _epochDuration();
+        uint256 epoch = elapsed / duration;
+        uint256 offset = elapsed % duration;
+        if (offset < saleDuration) return (epoch, Phase.Sale);
+        if (offset < uint256(saleDuration) + coverDuration) return (epoch, Phase.Cover);
+        return (epoch, Phase.Settlement);
+    }
+
+    /// @notice Read the premium and required collateral for a proposed order.
+    /// @dev Checks the vault's sellable capacity. Purchase also enforces the order's maximum premium.
+    /// @param _order Purchase terms and the buyer's premium limit.
+    /// @return Total premium in USDC base units.
+    /// @return Maximum payout in USDC base units.
+    function quote(Order calldata _order) external view returns (uint256, uint256) {
+        UnderwriterVault vault = _registeredVault(_order.vault);
+        _requireCapacity(_batches[_order.vault][_order.epoch]);
+        return vault.quote(_order.epoch, _order.index, _order.strike, _order.ceiling, _order.units);
+    }
+
+    /// @notice Read a vault's position counts and schedule for an epoch.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @return Number of positions sold.
+    /// @return Number of positions settled.
+    /// @return Schedule address, or zero if none was booked.
+    function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256, address) {
+        VaultEpoch storage batch = _batches[_vault][_epoch];
+        return (batch.positionIds.length, batch.settledCount, batch.schedule);
+    }
+
+    /// @notice Look up a sold position in a vault and epoch.
+    /// @param _vault Registered underwriter vault.
+    /// @param _epoch Target cover epoch.
+    /// @param _index Zero-based position offset within the vault epoch.
+    /// @return Global position identifier.
+    function epochPositionAt(address _vault, uint256 _epoch, uint256 _index) external view returns (uint256) {
+        return _batches[_vault][_epoch].positionIds[_index];
+    }
+
+    /// @notice Read a position's terms and settlement status.
+    /// @param _id Global position identifier.
+    /// @return Position data, including its actual payout after settlement.
+    function positionAt(uint256 _id) external view returns (Position memory) {
+        return _positions[_id];
+    }
+
+    // ==================== Public views ====================
+
+    /// @notice Read the boundaries of an epoch.
+    /// @dev Each phase includes its start and excludes the next phase boundary.
+    /// @param _epoch Target cover epoch.
+    /// @return Start of sales.
+    /// @return End of sales and start of cover.
+    /// @return End of cover and start of settlement.
+    /// @return End of settlement.
+    function epochTimes(uint256 _epoch) public view returns (uint256, uint256, uint256, uint256) {
+        uint256 saleStart = firstSaleStart + _epoch * _epochDuration();
+        uint256 coverStart = saleStart + saleDuration;
+        uint256 coverEnd = coverStart + coverDuration;
+        uint256 epochEnd = coverEnd + settlementDuration;
+        return (saleStart, coverStart, coverEnd, epochEnd);
     }
 }

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
+
+/// @title Model feed interface.
+/// @author Sahil Gujrati (@mgnfy-view).
+/// @notice Records a model's price in USDC base units per million output tokens.
+interface IModelFeed is IPriceIndex {
+    // ==================== Types ====================
+
+    /// @notice A price and cumulative integral anchored at its effective time.
+    struct Observation {
+        /// @notice Block timestamp from which the price applies.
+        uint64 timestamp;
+        /// @notice Price in USDC base units per million output tokens.
+        uint192 price;
+        /// @notice Price-time integral through this timestamp.
+        uint256 cumulativePrice;
+    }
+
+    // ==================== Events ====================
+
+    /// @notice A reporter's authorization was set.
+    /// @param _reporter Account whose reporting authorization is recorded.
+    /// @param _authorized Whether the account may publish reports.
+    event ReporterSet(address indexed _reporter, bool _authorized);
+
+    /// @notice The owner updated the relative report bound.
+    /// @param _maxChangeBps Maximum relative movement, in basis points.
+    event MaxChangeSet(uint32 _maxChangeBps);
+
+    /// @notice A price checkpoint was recorded.
+    /// @param _timestamp Unix timestamp in seconds.
+    /// @param _price Price in USDC base units per million output tokens.
+    /// @param _cumulativePrice Price-time integral through the checkpoint.
+    event PriceReported(uint64 indexed _timestamp, uint192 _price, uint256 _cumulativePrice);
+
+    /// @notice The feed was retired and its successor declared.
+    /// @param _successor Address of the successor feed.
+    event Retired(address indexed _successor);
+
+    // ==================== Errors ====================
+
+    /// @notice The reporter address is zero.
+    error ModelFeed__InvalidReporter();
+
+    /// @notice The caller lacks reporting authority.
+    /// @param _reporter Account whose reporting authorization is recorded.
+    error ModelFeed__UnauthorizedReporter(address _reporter);
+
+    /// @notice A report or initial checkpoint supplied a zero price.
+    error ModelFeed__InvalidPrice();
+
+    /// @notice The next observation timestamp is not strictly later than the last one.
+    /// @param _timestamp Unix timestamp in seconds.
+    error ModelFeed__TimestampAlreadyReported(uint256 _timestamp);
+
+    /// @notice The price change exceeds the configured relative bound.
+    /// @param _previousPrice Price in the preceding observation.
+    /// @param _newPrice Proposed new price.
+    /// @param _maxChangeBps Maximum relative movement, in basis points.
+    error ModelFeed__PriceChangeExceedsLimit(uint192 _previousPrice, uint192 _newPrice, uint32 _maxChangeBps);
+
+    /// @notice The requested timestamp predates the feed's initial observation.
+    /// @param _timestamp Unix timestamp in seconds.
+    error ModelFeed__TimestampBeforeFirstObservation(uint256 _timestamp);
+
+    /// @notice The requested timestamp is in the future.
+    /// @param _timestamp Unix timestamp in seconds.
+    error ModelFeed__FutureTimestamp(uint256 _timestamp);
+
+    /// @notice The requested averaging interval is empty, reversed, or outside observable history.
+    /// @param _start Inclusive interval or link start in Unix seconds.
+    /// @param _end Exclusive interval end in Unix seconds.
+    error ModelFeed__InvalidInterval(uint256 _start, uint256 _end);
+
+    /// @notice The chosen successor must be another active model feed.
+    error ModelFeed__InvalidSuccessor();
+
+    /// @notice The retired feed cannot accept reports or change its successor.
+    error ModelFeed__FeedRetired();
+
+    // ==================== Configuration ====================
+
+    function setReporter(address _reporter, bool _authorized) external;
+    function setMaxChangeBps(uint32 _newMaxChangeBps) external;
+    function retire(IModelFeed _next) external;
+
+    // ==================== User actions ====================
+
+    function reportPrice(uint192 _newPrice) external;
+
+    // ==================== Views ====================
+
+    function observationCount() external view returns (uint256);
+    function cumulativePriceAt(uint256 _timestamp) external view returns (uint256);
+    function isReporter(address _reporter) external view returns (bool);
+    function maxChangeBps() external view returns (uint32);
+    function successor() external view returns (IModelFeed);
+    function observations(uint256 _index) external view returns (uint64, uint192, uint256);
+}

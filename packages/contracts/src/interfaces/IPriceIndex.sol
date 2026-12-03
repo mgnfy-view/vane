@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-/// @notice Prices are quoted in USDC base units per million output tokens.
+/// @title Price index interface.
+/// @author Sahil Gujrati (@mgnfy-view).
+/// @notice A price series quoted in USDC base units per million output tokens.
 interface IPriceIndex {
+    // ==================== Views ====================
+
     function isActive() external view returns (bool);
     function currentPrice() external view returns (uint256);
-    function priceAt(uint256 timestamp) external view returns (uint256);
-    /// @notice Returns zero when no recorded update follows `timestamp`.
-    function nextUpdateAfter(uint256 timestamp) external view returns (uint256);
-    function averagePrice(uint256 start, uint256 end) external view returns (uint256);
+    function priceAt(uint256 _timestamp) external view returns (uint256);
+    function nextUpdateAfter(uint256 _timestamp) external view returns (uint256);
+    function averagePrice(uint256 _start, uint256 _end) external view returns (uint256);
 }

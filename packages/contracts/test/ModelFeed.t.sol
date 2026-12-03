@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {Ownable} from "@openzeppelin-contracts/access/Ownable.sol";
-import {Test} from "forge-std/src/Test.sol";
+import { Ownable } from "@openzeppelin-contracts/access/Ownable.sol";
+import { Test } from "forge-std/src/Test.sol";
 
-import {ModelFeed} from "../src/ModelFeed.sol";
+import { IModelFeed } from "src/interfaces/IModelFeed.sol";
+
+import { ModelFeed } from "src/ModelFeed.sol";
 
 contract ModelFeedTest is Test {
     uint64 private constant START = 1_000_000;
@@ -29,7 +31,7 @@ contract ModelFeedTest is Test {
     function testReportsEmitEffectivePriceAndCumulative() public {
         vm.warp(START + 10);
         vm.expectEmit(true, false, false, true, address(feed));
-        emit ModelFeed.PriceReported(START + 10, 3_000_000, INITIAL_PRICE * 10);
+        emit IModelFeed.PriceReported(START + 10, 3_000_000, INITIAL_PRICE * 10);
 
         vm.prank(reporter);
         feed.reportPrice(3_000_000);
@@ -42,7 +44,7 @@ contract ModelFeedTest is Test {
 
     function testOnlyAuthorizedReportersCanReport() public {
         vm.warp(START + 1);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.UnauthorizedReporter.selector, owner));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__UnauthorizedReporter.selector, owner));
         vm.prank(owner);
         feed.reportPrice(INITIAL_PRICE);
     }
@@ -51,15 +53,15 @@ contract ModelFeedTest is Test {
         address nextReporter = makeAddr("next reporter");
         vm.startPrank(owner);
         vm.expectEmit(true, false, false, true, address(feed));
-        emit ModelFeed.ReporterSet(nextReporter, true);
+        emit IModelFeed.ReporterSet(nextReporter, true);
         feed.setReporter(nextReporter, true);
         vm.expectEmit(true, false, false, true, address(feed));
-        emit ModelFeed.ReporterSet(reporter, false);
+        emit IModelFeed.ReporterSet(reporter, false);
         feed.setReporter(reporter, false);
         vm.stopPrank();
 
         vm.warp(START + 1);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.UnauthorizedReporter.selector, reporter));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__UnauthorizedReporter.selector, reporter));
         vm.prank(reporter);
         feed.reportPrice(INITIAL_PRICE);
 
@@ -95,7 +97,9 @@ contract ModelFeedTest is Test {
     function testRejectsUpwardChangeAboveBound() public {
         vm.warp(START + 1);
         vm.expectRevert(
-            abi.encodeWithSelector(ModelFeed.PriceChangeExceedsLimit.selector, INITIAL_PRICE, 3_000_001, CHANGE_LIMIT)
+            abi.encodeWithSelector(
+                IModelFeed.ModelFeed__PriceChangeExceedsLimit.selector, INITIAL_PRICE, 3_000_001, CHANGE_LIMIT
+            )
         );
         vm.prank(reporter);
         feed.reportPrice(3_000_001);
@@ -105,7 +109,9 @@ contract ModelFeedTest is Test {
     function testRejectsDownwardChangeAboveBound() public {
         vm.warp(START + 1);
         vm.expectRevert(
-            abi.encodeWithSelector(ModelFeed.PriceChangeExceedsLimit.selector, INITIAL_PRICE, 999_999, CHANGE_LIMIT)
+            abi.encodeWithSelector(
+                IModelFeed.ModelFeed__PriceChangeExceedsLimit.selector, INITIAL_PRICE, 999_999, CHANGE_LIMIT
+            )
         );
         vm.prank(reporter);
         feed.reportPrice(999_999);
@@ -114,26 +120,26 @@ contract ModelFeedTest is Test {
 
     function testRejectsSecondReportAtSameTimestamp() public {
         _report(START + 1, 3_000_000);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.TimestampAlreadyReported.selector, START + 1));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__TimestampAlreadyReported.selector, START + 1));
         vm.prank(reporter);
         feed.reportPrice(4_500_000);
     }
 
     function testRejectsZeroPrice() public {
-        vm.expectRevert(ModelFeed.InvalidPrice.selector);
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidPrice.selector);
         new ModelFeed(owner, reporter, 0, CHANGE_LIMIT);
 
         vm.warp(START + 1);
-        vm.expectRevert(ModelFeed.InvalidPrice.selector);
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidPrice.selector);
         vm.prank(reporter);
         feed.reportPrice(0);
     }
 
     function testRejectsZeroReporter() public {
-        vm.expectRevert(ModelFeed.InvalidReporter.selector);
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidReporter.selector);
         new ModelFeed(owner, address(0), INITIAL_PRICE, CHANGE_LIMIT);
 
-        vm.expectRevert(ModelFeed.InvalidReporter.selector);
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidReporter.selector);
         vm.prank(owner);
         feed.setReporter(address(0), true);
     }
@@ -162,33 +168,35 @@ contract ModelFeedTest is Test {
     }
 
     function testRejectsInvalidIntervalsAndQueriesOutsideHistory() public {
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.InvalidInterval.selector, START, START));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__InvalidInterval.selector, START, START));
         feed.averagePrice(START, START);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.InvalidInterval.selector, START, START - 1));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__InvalidInterval.selector, START, START - 1));
         feed.averagePrice(START, START - 1);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.TimestampBeforeFirstObservation.selector, START - 1));
+        vm.expectRevert(
+            abi.encodeWithSelector(IModelFeed.ModelFeed__TimestampBeforeFirstObservation.selector, START - 1)
+        );
         feed.averagePrice(START - 1, START);
-        vm.expectRevert(abi.encodeWithSelector(ModelFeed.FutureTimestamp.selector, START + 1));
+        vm.expectRevert(abi.encodeWithSelector(IModelFeed.ModelFeed__FutureTimestamp.selector, START + 1));
         feed.averagePrice(START, START + 1);
     }
 
-    function testFuzzAverageMatchesElapsedTime(uint64 beforeReport, uint64 afterReport, uint192 price) public {
-        beforeReport = uint64(bound(beforeReport, 1, 365 days));
-        afterReport = uint64(bound(afterReport, 1, 365 days));
-        price = uint192(bound(price, 1_000_000, 3_000_000));
+    function testFuzzAverageMatchesElapsedTime(uint64 _beforeReport, uint64 _afterReport, uint192 _price) public {
+        _beforeReport = uint64(bound(_beforeReport, 1, 365 days));
+        _afterReport = uint64(bound(_afterReport, 1, 365 days));
+        _price = uint192(bound(_price, 1_000_000, 3_000_000));
 
-        _report(START + beforeReport, price);
-        uint64 end = START + beforeReport + afterReport;
+        _report(START + _beforeReport, _price);
+        uint64 end = START + _beforeReport + _afterReport;
         vm.warp(end);
 
-        uint256 cumulative = uint256(INITIAL_PRICE) * beforeReport + uint256(price) * afterReport;
+        uint256 cumulative = uint256(INITIAL_PRICE) * _beforeReport + uint256(_price) * _afterReport;
         assertEq(feed.cumulativePriceAt(end), cumulative);
-        assertEq(feed.averagePrice(START, end), cumulative / (beforeReport + afterReport));
+        assertEq(feed.averagePrice(START, end), cumulative / (_beforeReport + _afterReport));
     }
 
-    function _report(uint64 timestamp, uint192 price) private {
-        vm.warp(timestamp);
+    function _report(uint64 _timestamp, uint192 _price) private {
+        vm.warp(_timestamp);
         vm.prank(reporter);
-        feed.reportPrice(price);
+        feed.reportPrice(_price);
     }
 }

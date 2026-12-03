@@ -22,7 +22,7 @@ Vault and wallet creation call the [HTS association interface](https://github.co
 
 ## Deployment and review
 
-`script/DeployVane.s.sol` creates the market, wallet factory, two model feeds, and a basket. Supply the following environment variables before simulating it with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
+`script/DeployVane.s.sol` creates the market, wallet factory, two model feeds, and a basket. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
 
 | Inputs | Meaning |
 | --- | --- |
