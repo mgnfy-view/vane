@@ -119,36 +119,36 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @notice Fund this vault's Hedera schedule fees in HBAR.
     receive() external payable { }
 
-    /// @notice Deposit USDC during the funding or settlement phase.
+    /// @notice Deposit USDC during initial funding or any epoch's settlement window.
     /// @dev Only the owner can deposit against its allowance.
     /// @param _amount Amount recorded or transferred, in base units.
     function depositCapital(uint256 _amount) external nonReentrant {
         _requireOwner();
 
-        _requireCapitalPhase();
+        _requireCapitalWindow();
         SafeERC20.safeTransferFrom(usdc, msg.sender, address(this), _amount);
         emit CapitalDeposited(_amount);
     }
 
     /// @notice Return unreserved USDC to the underwriter.
-    /// @dev Only the owner can withdraw in the capital phase once open exposure has been released.
+    /// @dev Only the owner can withdraw during initial funding or settlement once all open exposure is released.
     /// @param _amount Amount recorded or transferred, in base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {
         _requireOwner();
 
-        _requireWithdrawPhase();
+        _requireWithdrawalWindow();
         if (_amount > availableCapital()) revert UnderwriterVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
         emit CapitalWithdrawn(_amount);
     }
 
     /// @notice Return unused HBAR to the owner.
-    /// @dev Only the owner can withdraw in the capital phase once open exposure has been released.
+    /// @dev Only the owner can withdraw during initial funding or settlement once all open exposure is released.
     /// @param _amount Amount in Hedera native base units.
     function withdrawScheduleFunding(uint256 _amount) external nonReentrant {
         _requireOwner();
 
-        _requireWithdrawPhase();
+        _requireWithdrawalWindow();
         emit ScheduleFundingWithdrawn(_amount);
         (bool ok,) = payable(owner).call{ value: _amount }("");
         if (!ok) revert UnderwriterVault__HbarTransferFailed();
@@ -284,21 +284,19 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @notice Require the requested epoch to be in its sale window.
     /// @param _epoch Target cover epoch.
     function _requireSale(uint256 _epoch) private view {
-        (uint256 current, IEpochClock.Phase phase) = IEpochClock(market).activeEpoch();
-        if (current != _epoch || phase != IEpochClock.Phase.Sale) revert UnderwriterVault__InvalidPhase();
+        (uint256 saleStart, uint256 coverStart,,) = IEpochClock(market).epochTimes(_epoch);
+        uint256 timestamp = block.timestamp;
+        if (timestamp < saleStart || timestamp >= coverStart) revert UnderwriterVault__InvalidPhase();
     }
 
-    /// @notice Require the funding period or an epoch's settlement phase.
-    function _requireCapitalPhase() private view {
-        (, IEpochClock.Phase phase) = IEpochClock(market).activeEpoch();
-        if (phase != IEpochClock.Phase.Funding && phase != IEpochClock.Phase.Settlement) {
-            revert UnderwriterVault__InvalidPhase();
-        }
+    /// @notice Require the initial funding period or an epoch's settlement window.
+    function _requireCapitalWindow() private view {
+        if (!IEpochClock(market).isCapitalWindowOpen()) revert UnderwriterVault__InvalidPhase();
     }
 
-    /// @notice Require a capital phase and the release of all open exposure.
-    function _requireWithdrawPhase() private view {
-        _requireCapitalPhase();
+    /// @notice Require an open capital window and the release of all open exposure.
+    function _requireWithdrawalWindow() private view {
+        _requireCapitalWindow();
         if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
     }
 

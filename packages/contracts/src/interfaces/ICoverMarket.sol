@@ -18,7 +18,7 @@ interface ICoverMarket is IEpochClock {
         uint64 firstSaleStart;
         /// @notice Length of sales in seconds.
         uint64 saleDuration;
-        /// @notice Length of the averaging interval in seconds.
+        /// @notice Length of each averaging interval and the spacing between consecutive sales.
         uint64 coverDuration;
         /// @notice Length of the settlement window in seconds.
         uint64 settlementDuration;
@@ -160,7 +160,6 @@ interface ICoverMarket is IEpochClock {
 
     // ==================== Views ====================
 
-    function epochTimes(uint256 _epoch) external view returns (uint256, uint256, uint256, uint256);
     function quote(Order calldata _order) external view returns (uint256, uint256);
     function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256, address);
     function epochPositionAt(address _vault, uint256 _epoch, uint256 _index) external view returns (uint256);

@@ -8,7 +8,6 @@ import { Test } from "forge-std/src/Test.sol";
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
-import { IEpochClock } from "src/interfaces/IEpochClock.sol";
 import { IModelFeed } from "src/interfaces/IModelFeed.sol";
 import { IPolicyWallet } from "src/interfaces/IPolicyWallet.sol";
 import { IPolicyWalletFactory } from "src/interfaces/IPolicyWalletFactory.sol";
@@ -135,7 +134,9 @@ contract ProtocolTest is Test {
     uint64 private constant SALE_START = 1_000;
     uint64 private constant COVER_START = 1_100;
     uint64 private constant COVER_END = 1_300;
-    uint64 private constant NEXT_EPOCH = 1_400;
+    uint64 private constant SETTLEMENT_END = 1_400;
+    uint64 private constant NEXT_SALE_START = 1_200;
+    uint64 private constant NEXT_COVER_END = 1_500;
     uint128 private constant STRIKE = 2e6;
     uint128 private constant CEILING = 4e6;
     uint128 private constant PREMIUM = 0.2e6;
@@ -165,7 +166,12 @@ contract ProtocolTest is Test {
         vm.etch(address(HTS), address(new MockTokenService()).code);
         vm.etch(address(HSS), address(new MockScheduleService()).code);
         usdc = new MockUsdc();
-        market = new CoverMarket(usdc, ICoverMarket.EpochConfig(SALE_START, 100, 200, 100, 3, 1_000_000));
+        market = new CoverMarket(
+            usdc,
+            ICoverMarket.EpochConfig(
+                SALE_START, COVER_START - SALE_START, COVER_END - COVER_START, SETTLEMENT_END - COVER_END, 3, 1_000_000
+            )
+        );
         factory = new PolicyWalletFactory(market);
         vm.prank(buyer);
         wallet = factory.createWallet(agent, IPolicyWallet.Limits(10e6, 20, 5e6, 3e6));
@@ -430,9 +436,7 @@ contract ProtocolTest is Test {
 
     function testPhasesPreventLateSalesAndPrematureCapitalMovement() public {
         _buy(vault, 0, 3);
-        (uint256 epoch, IEpochClock.Phase phase) = market.activeEpoch();
-        assertEq(epoch, 0);
-        assertEq(uint256(phase), uint256(IEpochClock.Phase.Sale));
+        assertFalse(market.isCapitalWindowOpen());
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
         vm.prank(writer);
@@ -452,10 +456,75 @@ contract ProtocolTest is Test {
         market.settleEpoch(address(vault), 0);
         vm.prank(writer);
         vault.withdrawUnlocked(1);
-        vm.warp(NEXT_EPOCH);
-        (epoch, phase) = market.activeEpoch();
-        assertEq(epoch, 1);
-        assertEq(uint256(phase), uint256(IEpochClock.Phase.Sale));
+        vm.warp(SETTLEMENT_END - 1);
+        assertTrue(market.isCapitalWindowOpen());
+        vm.warp(SETTLEMENT_END);
+        assertFalse(market.isCapitalWindowOpen());
+    }
+
+    function testEpochBoundariesKeepCoverContinuous() public view {
+        (uint256 firstSale, uint256 firstStart, uint256 firstEnd, uint256 firstSettlementEnd) = market.epochTimes(0);
+        (uint256 nextSale, uint256 nextStart, uint256 nextEnd, uint256 nextSettlementEnd) = market.epochTimes(1);
+
+        assertEq(firstSale, SALE_START);
+        assertEq(firstStart, COVER_START);
+        assertEq(firstEnd, COVER_END);
+        assertEq(firstSettlementEnd, SETTLEMENT_END);
+        assertEq(nextSale, NEXT_SALE_START);
+        assertGt(nextSale, firstStart);
+        assertLt(nextSale, firstEnd);
+        assertEq(nextStart, firstEnd);
+        assertEq(nextEnd, NEXT_COVER_END);
+        assertEq(nextSettlementEnd, NEXT_COVER_END + market.settlementDuration());
+    }
+
+    function testRenewalDuringCoverReservesAndSettlesBothEpochsSeparately() public {
+        vm.prank(writer);
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(18e6, PREMIUM, 100, 100, 30));
+
+        _buy(vault, 0, 5);
+        assertEq(HSS.expiresAt(), COVER_END);
+        (,, address firstSchedule) = market.epochStatus(address(vault), 0);
+        assertNotEq(firstSchedule, address(0));
+
+        vm.warp(NEXT_SALE_START - 1);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
+        _post(vault, 1, firstFeed, PREMIUM);
+
+        vm.warp(NEXT_SALE_START);
+        _post(vault, 1, firstFeed, PREMIUM);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InsufficientCapacity.selector);
+        market.quote(_order(vault, 1, 5));
+        _buy(vault, 1, 4);
+
+        assertEq(vault.totalLocked(), 18e6);
+        assertEq(vault.lockedByIndex(address(firstFeed)), 18e6);
+        (,, address nextSchedule) = market.epochStatus(address(vault), 1);
+        assertNotEq(nextSchedule, address(0));
+        assertNotEq(nextSchedule, firstSchedule);
+        assertEq(HSS.expiresAt(), NEXT_COVER_END);
+        assertEq(HSS.data(), abi.encodeCall(market.settleEpoch, (address(vault), 1)));
+
+        vm.warp(COVER_END);
+        vm.prank(reporter);
+        firstFeed.reportPrice(4e6);
+
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
+        market.quote(_order(vault, 1, 1));
+        market.settleEpoch(address(vault), 0);
+        assertTrue(market.positionAt(0).settled);
+        assertEq(market.positionAt(0).payout, 5e6);
+        assertFalse(market.positionAt(1).settled);
+        assertEq(vault.totalLocked(), 8e6);
+
+        vm.expectRevert(ICoverMarket.CoverMarket__CoverPeriodNotEnded.selector);
+        market.settlePosition(1);
+
+        vm.warp(NEXT_COVER_END);
+        HSS.execute();
+        assertTrue(market.positionAt(1).settled);
+        assertEq(market.positionAt(1).payout, 8e6);
+        assertEq(vault.totalLocked(), 0);
     }
 
     function testVaultRiskAndBatchRollback() public {
@@ -516,7 +585,7 @@ contract ProtocolTest is Test {
         vm.prank(buyer);
         wallet.buyCover(_single(_order(secondVault, 0, 4)));
 
-        vm.warp(NEXT_EPOCH);
+        vm.warp(NEXT_SALE_START);
         _post(vault, 1, firstFeed, PREMIUM);
         _buy(vault, 1, 5);
         (uint256 paid,) = wallet.usageByEpoch(1);

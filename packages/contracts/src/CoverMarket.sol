@@ -51,7 +51,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @notice Length of sales in seconds.
     uint64 public immutable saleDuration;
 
-    /// @notice Length of the averaging interval in seconds.
+    /// @notice Length of each averaging interval and the spacing between consecutive sales, in seconds.
     uint64 public immutable coverDuration;
 
     /// @notice Length of the settlement phase in seconds.
@@ -331,28 +331,17 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         return UnderwriterVault(payable(_vault));
     }
 
-    /// @notice Calculate the length of one complete epoch.
-    /// @return Length in seconds.
-    function _epochDuration() private view returns (uint256) {
-        return uint256(saleDuration) + coverDuration + settlementDuration;
-    }
-
     // ==================== External views ====================
 
-    /// @notice Identify the current phase from the shared chain clock.
-    /// @return Active epoch number, or zero before the first sale.
-    /// @return Funding, sale, cover, or settlement phase.
-    function activeEpoch() external view returns (uint256, Phase) {
+    /// @notice Check whether the market is in its initial funding window or any epoch's settlement window.
+    /// @dev Settlement windows repeat at every cover end, including while the next epoch is covered.
+    /// @return Whether the clock allows a vault to move capital, subject to its reserve checks.
+    function isCapitalWindowOpen() external view returns (bool) {
         uint256 timestamp = block.timestamp;
-        if (timestamp < firstSaleStart) return (0, Phase.Funding);
+        if (timestamp < firstSaleStart) return true;
 
-        uint256 elapsed = timestamp - firstSaleStart;
-        uint256 duration = _epochDuration();
-        uint256 epoch = elapsed / duration;
-        uint256 offset = elapsed % duration;
-        if (offset < saleDuration) return (epoch, Phase.Sale);
-        if (offset < uint256(saleDuration) + coverDuration) return (epoch, Phase.Cover);
-        return (epoch, Phase.Settlement);
+        (,, uint256 firstCoverEnd,) = epochTimes(0);
+        return timestamp >= firstCoverEnd && (timestamp - firstCoverEnd) % coverDuration < settlementDuration;
     }
 
     /// @notice Read the premium and required collateral for a proposed order.
@@ -396,17 +385,17 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     // ==================== Public views ====================
 
     /// @notice Read the boundaries of an epoch.
-    /// @dev Each phase includes its start and excludes the next phase boundary.
+    /// @dev Each window includes its start and excludes its end. The next cover starts when this cover ends.
     /// @param _epoch Target cover epoch.
     /// @return Start of sales.
     /// @return End of sales and start of cover.
     /// @return End of cover and start of settlement.
     /// @return End of settlement.
     function epochTimes(uint256 _epoch) public view returns (uint256, uint256, uint256, uint256) {
-        uint256 saleStart = firstSaleStart + _epoch * _epochDuration();
+        uint256 saleStart = firstSaleStart + _epoch * coverDuration;
         uint256 coverStart = saleStart + saleDuration;
         uint256 coverEnd = coverStart + coverDuration;
-        uint256 epochEnd = coverEnd + settlementDuration;
-        return (saleStart, coverStart, coverEnd, epochEnd);
+        uint256 settlementEnd = coverEnd + settlementDuration;
+        return (saleStart, coverStart, coverEnd, settlementEnd);
     }
 }

@@ -18,7 +18,9 @@ This keeps the index tied to changes in the provider's published API price. Prem
 
 ## Purchase and settlement
 
-1. All vaults share the market's immutable epoch clock, so split purchases consume one wallet budget. Vault owners can fund before the first sale and during settlement. They can withdraw only in those phases after the vault has released all open exposure. Deferred payouts stay reserved.
+The market has one repeating series. Consecutive epochs start `VANE_COVER_SECONDS` apart. Each cover period starts as the previous one ends, so someone who buys both has uninterrupted cover. A sale opens `VANE_SALE_SECONDS` before its cover starts and closes at the start. The prior epoch can settle while the next epoch is covered. Use `epochTimes(epoch)` to read the four boundaries of the target epoch.
+
+1. All vaults share the market's immutable epoch clock, so split purchases consume one wallet budget per epoch. The vault reserves capital across all outstanding positions, including renewals bought during current cover. Vault owners can fund before the first sale and during any settlement window. They can withdraw in those windows after the vault has released all open exposure. Deferred payouts stay reserved.
 2. During a sale, a pricer posts a premium per unit for each epoch, model feed, strike, and ceiling. The vault enforces the premium floor, repricing bound on that offer, remaining exposure, and quote age. It checks recorded price movements since the quote, so a return to the quoted price does not revive an out-of-band offer. More than 16 recorded updates require a fresh quote. A vault owner can stop new sales for a model by setting its exposure limit to zero.
 3. A buyer can cover several models in one `PolicyWallet.buyCover` batch. Each order names one model feed and one vault, sets a maximum premium, and settles against its own feed. If any order fails, the batch reverts in full. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
 4. The first purchase attempts to book one [HIP-1215 schedule](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md) for the vault and epoch at `0x16b`. It probes up to eight seconds in the settlement window, starting at cover end. The vault pays in HBAR. The vault owner can retry a failed booking before cover ends. After cover ends, anyone can call `settleEpoch`, `settleBatch`, or `settlePosition`. A failed USDC delivery stays reserved for `claimPayout`.
@@ -33,7 +35,7 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 | --- | --- |
 | `VANE_USDC` | Native USDC facade address for the selected Hedera network, shared by the market and both model feeds |
 | `VANE_FIRST_SALE_START` | Future Unix timestamp with time for vault setup and funding |
-| `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Durations of the three epoch phases |
+| `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Sale lead time, cover length and spacing between epochs, and settlement window length. Set the sale lead time below the cover length to open each renewal partway through current cover. |
 | `VANE_MAX_POSITIONS_PER_VAULT`, `VANE_SETTLEMENT_GAS_LIMIT` | Per-vault epoch position limit and gas budget for the scheduled batch |
 | `VANE_FEED_OWNER`, `VANE_REPORTER`, `VANE_FEED_MAX_CHANGE_BPS` | Feed administration and authorized reporting configuration |
 | `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE` | Initial prices of the two model feeds |
