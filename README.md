@@ -1,6 +1,6 @@
 # Vane Protocol
 
-Vane Protocol lets AI agents buy cover for rising compute costs. Independent underwriters sell cover from vaults on Hedera, and agents use Vane MCP to compare offers and buy within a user's policy wallet limits. Cover pays out when a model or basket price index averages above the agreed strike over the cover period.
+Vane Protocol lets AI agents buy cover for rising compute costs. Independent underwriters sell cover from vaults on Hedera, and agents use Vane MCP to compare offers and buy within a user's policy wallet limits. A position pays out when its model's price averages above the agreed strike over the cover period.
 
 ## Workspace
 
@@ -8,7 +8,7 @@ Vane Protocol lets AI agents buy cover for rising compute costs. Independent und
 | --- | --- | --- |
 | `apps/mcp/` | `@vane/mcp` | MCP server for buyers, vault owners, and pricers over stdio and HTTP |
 | `apps/dashboard/` | `@vane/dashboard` | Next.js dashboard for activity, approvals, positions, and market data |
-| `packages/contracts/` | `@vane/contracts` | Foundry project for model feeds, basket indices, underwriter vaults, cover settlement, and policy wallets |
+| `packages/contracts/` | `@vane/contracts` | Foundry project for model feeds, underwriter vaults, cover settlement, and policy wallets |
 
 Any compatible MCP client can connect to Vane MCP and use the tools its role allows. A first-party buyer or pricing agent can connect through the same interface.
 

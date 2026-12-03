@@ -4,8 +4,7 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 
 | Contract | Responsibility |
 | --- | --- |
-| `ModelFeed` | Records timestamped reporter prices and supports historical price and average queries. The owner controls reporters, the per-update bound, and the one-way declaration of a successor. |
-| `BasketIndex` | Blends up to eight model feeds with fixed weights totaling 10,000 basis points. Anyone can roll a retired component to its declared successor. The link scales the successor to the prior component price at rollover and preserves settled history. |
+| `ModelFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. The owner controls reporters and the per-update bound. |
 | `UnderwriterVault` | Holds USDC and tracks locked and deferred payouts. The owner funds the vault and sets per-index limits. The pricer posts and cancels offers inside those limits. |
 | `CoverMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
 | `PolicyWallet` | Enforces the epoch premium budget, 120% usage cap, and per-call premium ceiling across a purchase batch. The owner submits purchases above the agent threshold and controls withdrawals, limits, and agent access. |
@@ -14,15 +13,15 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 ## Purchase and settlement
 
 1. All vaults share the market's immutable epoch clock, so split purchases consume one wallet budget. Vault owners can fund before the first sale and during settlement. They can withdraw only in those phases after the vault has released all open exposure. Deferred payouts stay reserved.
-2. During a sale, a pricer posts a premium per unit for each epoch, index, strike, and ceiling. The vault enforces the premium floor, repricing bound on that offer, remaining exposure, and quote age. It checks recorded index movements since the quote, so a return to the quoted price does not revive an out-of-band offer. More than 16 recorded updates require a fresh quote. Retirement pauses sales for the retired feed or an unrolled basket.
-3. `PolicyWallet.buyCover` can split orders across vaults. Each order has a maximum premium, and the batch reverts in full if any order fails. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
+2. During a sale, a pricer posts a premium per unit for each epoch, model feed, strike, and ceiling. The vault enforces the premium floor, repricing bound on that offer, remaining exposure, and quote age. It checks recorded price movements since the quote, so a return to the quoted price does not revive an out-of-band offer. More than 16 recorded updates require a fresh quote. A vault owner can stop new sales for a model by setting its exposure limit to zero.
+3. A buyer can cover several models in one `PolicyWallet.buyCover` batch. Each order names one model feed and one vault, sets a maximum premium, and settles against its own feed. If any order fails, the batch reverts in full. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
 4. The first purchase attempts to book one [HIP-1215 schedule](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md) for the vault and epoch at `0x16b`. It probes up to eight seconds in the settlement window, starting at cover end. The vault pays in HBAR. The vault owner can retry a failed booking before cover ends. After cover ends, anyone can call `settleEpoch`, `settleBatch`, or `settlePosition`. A failed USDC delivery stays reserved for `claimPayout`.
 
 Vault and wallet creation call the [Hiero HTS association interface](https://github.com/hiero-ledger/hiero-contracts/blob/v0.2.0/contracts/token-service/IHederaTokenService.sol) at `0x167`. The [Hiero scheduling interface](https://github.com/hiero-ledger/hiero-contracts/blob/v0.2.0/contracts/schedule-service/IHRC1215.sol) defines the calls to `0x16b`. USDC transfers and allowances use the token's ERC-20 facade. [Circle lists](https://www.circle.com/multi-chain-usdc/hedera) testnet USDC as `0.0.429274` (`0x0000000000000000000000000000000000068cda`) and mainnet USDC as `0.0.456858` (`0x000000000000000000000000000000000006f89a`).
 
 ## Deployment and review
 
-`script/DeployVane.s.sol` creates the market, wallet factory, two model feeds, and a basket. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
+`script/DeployVane.s.sol` creates the market, wallet factory, and two model feeds. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
 
 | Inputs | Meaning |
 | --- | --- |
@@ -31,8 +30,8 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 | `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Durations of the three epoch phases |
 | `VANE_MAX_POSITIONS_PER_VAULT`, `VANE_SETTLEMENT_GAS_LIMIT` | Per-vault epoch position limit and gas budget for the scheduled batch |
 | `VANE_FEED_OWNER`, `VANE_REPORTER`, `VANE_FEED_MAX_CHANGE_BPS` | Feed administration and authorized reporting configuration |
-| `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE`, `VANE_FIRST_MODEL_WEIGHT_BPS` | Initial prices and first component weight. The second weight is the remainder to 10,000. |
+| `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE` | Initial prices of the two model feeds |
 
-The underwriters then create their own vaults, configure supported indices, and fund them with USDC and HBAR. Buyers create wallets through the factory and fund them with USDC. Reporter, pricer, and purchase logs supply the on-chain records for off-chain Hedera Consensus Service mirroring.
+The underwriters then create their own vaults, configure supported model feeds, and fund them with USDC and HBAR. For the demo, one vault backs the frontier model and the other backs both models. Buyers create wallets through the factory and fund them with USDC. Reporter, pricer, and purchase logs supply the on-chain records for off-chain Hedera Consensus Service mirroring.
 
-Run `make build`, `make test`, and `make fmt-check` from this directory. The integration suite uses local mocks at the Hedera system addresses. A testnet rehearsal still needs to verify clone and vault association, native USDC transfers, network timestamp behavior, and a fully booked batch within the scheduled gas budget. Confirm those limits before selecting deployment values. The design relies on the approved index contracts and their report and successor authorities. An oracle that stops answering can keep its own positions locked, while unrelated positions can settle individually.
+Run `make build`, `make test`, and `make fmt-check` from this directory. The integration suite uses local mocks at the Hedera system addresses. A testnet rehearsal still needs to verify clone and vault association, native USDC transfers, network timestamp behavior, and a fully booked batch within the scheduled gas budget. Confirm those limits before selecting deployment values. The design relies on the approved model feeds and their reporters. An oracle that stops answering can keep its own positions locked, while unrelated positions can settle individually.
