@@ -36,10 +36,6 @@ interface IModelFeed is IPriceIndex {
     /// @param _cumulativePrice Price-time integral through the checkpoint.
     event PriceReported(uint64 indexed _timestamp, uint192 _price, uint256 _cumulativePrice);
 
-    /// @notice The feed was retired and its successor declared.
-    /// @param _successor Address of the successor feed.
-    event Retired(address indexed _successor);
-
     // ==================== Errors ====================
 
     /// @notice The reporter address is zero.
@@ -71,21 +67,14 @@ interface IModelFeed is IPriceIndex {
     error ModelFeed__FutureTimestamp(uint256 _timestamp);
 
     /// @notice The requested averaging interval is empty, reversed, or outside observable history.
-    /// @param _start Inclusive interval or link start in Unix seconds.
+    /// @param _start Inclusive interval start in Unix seconds.
     /// @param _end Exclusive interval end in Unix seconds.
     error ModelFeed__InvalidInterval(uint256 _start, uint256 _end);
-
-    /// @notice The chosen successor must be another active model feed.
-    error ModelFeed__InvalidSuccessor();
-
-    /// @notice The retired feed cannot accept reports or change its successor.
-    error ModelFeed__FeedRetired();
 
     // ==================== Configuration ====================
 
     function setReporter(address _reporter, bool _authorized) external;
     function setMaxChangeBps(uint32 _newMaxChangeBps) external;
-    function retire(IModelFeed _next) external;
 
     // ==================== User actions ====================
 
@@ -97,6 +86,5 @@ interface IModelFeed is IPriceIndex {
     function cumulativePriceAt(uint256 _timestamp) external view returns (uint256);
     function isReporter(address _reporter) external view returns (bool);
     function maxChangeBps() external view returns (uint32);
-    function successor() external view returns (IModelFeed);
     function observations(uint256 _index) external view returns (uint64, uint192, uint256);
 }

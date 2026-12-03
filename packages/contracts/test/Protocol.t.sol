@@ -9,13 +9,11 @@ import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResp
 
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
 import { IEpochClock } from "src/interfaces/IEpochClock.sol";
-import { IModelFeed } from "src/interfaces/IModelFeed.sol";
 import { IPolicyWallet } from "src/interfaces/IPolicyWallet.sol";
 import { IPolicyWalletFactory } from "src/interfaces/IPolicyWalletFactory.sol";
 import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
 import { IUnderwriterVault } from "src/interfaces/IUnderwriterVault.sol";
 
-import { BasketIndex } from "src/BasketIndex.sol";
 import { CoverMarket } from "src/CoverMarket.sol";
 import { ModelFeed } from "src/ModelFeed.sol";
 import { PolicyWalletFactory } from "src/PolicyWalletFactory.sol";
@@ -109,10 +107,6 @@ contract MockScheduleService {
 contract UnresponsiveIndex is IPriceIndex {
     error UnresponsiveIndex__NoAverage();
 
-    function isActive() external pure returns (bool) {
-        return true;
-    }
-
     function currentPrice() external pure returns (uint256) {
         return 3e6;
     }
@@ -158,7 +152,6 @@ contract ProtocolTest is Test {
     IUnderwriterVault private secondVault;
     ModelFeed private firstFeed;
     ModelFeed private secondFeed;
-    BasketIndex private basket;
 
     function setUp() public {
         vm.warp(SALE_START - 10);
@@ -171,22 +164,16 @@ contract ProtocolTest is Test {
         wallet = factory.createWallet(agent, IPolicyWallet.Limits(10e6, 20, 5e6, 3e6));
         usdc.mint(address(wallet), 100e6);
 
-        firstFeed = new ModelFeed(address(this), reporter, 2e6, 20_000);
+        firstFeed = new ModelFeed(address(this), reporter, 3e6, 20_000);
         secondFeed = new ModelFeed(address(this), reporter, 4e6, 20_000);
-        IModelFeed[] memory feeds = new IModelFeed[](2);
-        feeds[0] = firstFeed;
-        feeds[1] = secondFeed;
-        uint16[] memory weights = new uint16[](2);
-        weights[0] = 5_000;
-        weights[1] = 5_000;
-        basket = new BasketIndex(feeds, weights);
 
-        vault = _fundVault(writer);
-        secondVault = _fundVault(secondWriter);
+        vault = _fundVault(writer, false);
+        secondVault = _fundVault(secondWriter, true);
 
         vm.warp(SALE_START);
-        _post(vault, 0, PREMIUM);
-        _post(secondVault, 0, 0.3e6);
+        _post(vault, 0, firstFeed, PREMIUM);
+        _post(secondVault, 0, firstFeed, 0.3e6);
+        _post(secondVault, 0, secondFeed, 0.3e6);
     }
 
     function testVaultAndCloneAreAssociatedAndRegistered() public view {
@@ -235,10 +222,11 @@ contract ProtocolTest is Test {
         market.createVault(pricer);
     }
 
-    function testSplitPurchaseUsesOneBudgetAndSchedulesEachVault() public {
+    function testSplitModelPurchaseUsesOneBudgetAndSchedulesEachVault() public {
         ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
         orders[0] = _order(vault, 0, 4);
         orders[1] = _order(secondVault, 0, 6);
+        orders[1].index = address(secondFeed);
         vm.prank(agent);
         uint256[] memory ids = wallet.buyCover(orders);
 
@@ -258,6 +246,14 @@ contract ProtocolTest is Test {
         assertEq(HSS.expiresAt(), COVER_END);
         assertEq(HSS.gasLimit(), market.settlementGasLimit());
         assertEq(HSS.data(), abi.encodeCall(market.settleEpoch, (address(secondVault), 0)));
+
+        vm.warp(COVER_END);
+        market.settleEpoch(address(vault), 0);
+        HSS.execute();
+        assertEq(market.positionAt(ids[0]).payout, 4e6);
+        assertEq(market.positionAt(ids[1]).payout, 12e6);
+        assertEq(vault.totalLocked(), 0);
+        assertEq(secondVault.totalLocked(), 0);
     }
 
     function testScheduledSettlementPaysCappedAverageAndIsIdempotent() public {
@@ -283,7 +279,7 @@ contract ProtocolTest is Test {
         assertEq(market.positionAt(1).payout, 8e6);
         assertEq(usdc.balanceOf(address(wallet)), 118e6);
         assertEq(vault.totalLocked(), 0);
-        assertEq(vault.lockedByIndex(address(basket)), 0);
+        assertEq(vault.lockedByIndex(address(firstFeed)), 0);
 
         market.settleEpoch(address(vault), 0);
         market.settlePosition(0);
@@ -434,7 +430,7 @@ contract ProtocolTest is Test {
 
     function testVaultRiskAndBatchRollback() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(basket), IUnderwriterVault.RiskLimits(12e6, 0.1e6, 2_000, 1_000, 30));
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(12e6, 0.1e6, 2_000, 1_000, 30));
         ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
         orders[0] = _order(vault, 0, 5);
         orders[1] = _order(vault, 0, 5);
@@ -453,9 +449,9 @@ contract ProtocolTest is Test {
         address unfundedOwner = makeAddr("unfunded underwriter");
         vm.startPrank(unfundedOwner);
         IUnderwriterVault unfunded = market.createVault(pricer);
-        unfunded.setRiskLimits(address(basket), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
+        unfunded.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
         vm.stopPrank();
-        _post(unfunded, 0, 4e6);
+        _post(unfunded, 0, firstFeed, 4e6);
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InsufficientCapacity.selector);
         vm.prank(agent);
@@ -491,7 +487,7 @@ contract ProtocolTest is Test {
         wallet.buyCover(_single(_order(secondVault, 0, 4)));
 
         vm.warp(NEXT_EPOCH);
-        _post(vault, 1, PREMIUM);
+        _post(vault, 1, firstFeed, PREMIUM);
         _buy(vault, 1, 5);
         (uint256 paid,) = wallet.usageByEpoch(1);
         assertEq(paid, 1e6);
@@ -528,15 +524,15 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__PriceChangeExceedsLimit.selector);
         vm.prank(pricer);
-        vault.postPrice(0, address(basket), STRIKE, CEILING, 0.25e6);
+        vault.postPrice(0, address(firstFeed), STRIKE, CEILING, 0.25e6);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
         vm.prank(pricer);
-        vault.setRiskLimits(address(basket), IUnderwriterVault.RiskLimits(100e6, 1, 10_000, 10_000, 30));
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(100e6, 1, 10_000, 10_000, 30));
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
         vm.prank(pricer);
         vault.withdrawUnlocked(1);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
-        vault.releaseExposure(address(basket), address(this), 1, 1);
+        vault.releaseExposure(address(firstFeed), address(this), 1, 1);
     }
 
     function testQuoteStaysStaleAfterIndexRecovers() public {
@@ -545,12 +541,12 @@ contract ProtocolTest is Test {
         firstFeed.reportPrice(4e6);
         vm.warp(SALE_START + 2);
         vm.prank(reporter);
-        firstFeed.reportPrice(2e6);
+        firstFeed.reportPrice(3e6);
 
-        assertEq(basket.currentPrice(), 3e6);
+        assertEq(firstFeed.currentPrice(), 3e6);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__StaleOffer.selector);
         market.quote(_order(vault, 0, 1));
-        _post(vault, 0, 0.22e6);
+        _post(vault, 0, firstFeed, 0.22e6);
         (uint256 premium,) = market.quote(_order(vault, 0, 1));
         assertEq(premium, 0.22e6);
     }
@@ -566,7 +562,7 @@ contract ProtocolTest is Test {
         for (uint256 i = 1; i <= updates; ++i) {
             vm.warp(SALE_START + i);
             vm.prank(reporter);
-            firstFeed.reportPrice(2e6);
+            firstFeed.reportPrice(3e6);
         }
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__StaleOffer.selector);
         market.quote(_order(vault, 0, 1));
@@ -580,10 +576,8 @@ contract ProtocolTest is Test {
         assertEq(vault.totalLocked(), reserve);
 
         vm.warp(COVER_START);
-        vm.startPrank(reporter);
+        vm.prank(reporter);
         firstFeed.reportPrice(_price);
-        secondFeed.reportPrice(_price);
-        vm.stopPrank();
         vm.warp(COVER_END);
         market.settleEpoch(address(vault), 0);
 
@@ -594,46 +588,55 @@ contract ProtocolTest is Test {
         assertEq(vault.totalLocked(), 0);
     }
 
-    function testBasketRolloverPreservesPriceAndClosedHistory() public {
-        vm.warp(SALE_START + 10);
-        ModelFeed successor = new ModelFeed(address(this), reporter, 8e6, 20_000);
-        firstFeed.retire(successor);
-        assertFalse(basket.isActive());
-        vm.expectRevert(IUnderwriterVault.UnderwriterVault__StaleOffer.selector);
-        market.quote(_order(vault, 0, 1));
+    function testTwoModelsInOneVaultSettleIndependently() public {
+        ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
+        orders[0] = _order(secondVault, 0, 4);
+        orders[1] = _order(secondVault, 0, 6);
+        orders[1].index = address(secondFeed);
 
-        uint256 beforeRoll = basket.currentPrice();
-        uint256 pastAverage = basket.averagePrice(SALE_START, SALE_START + 10);
-        basket.rollComponent(0);
-        assertEq(basket.currentPrice(), beforeRoll);
-        assertTrue(basket.isActive());
+        vm.prank(agent);
+        uint256[] memory ids = wallet.buyCover(orders);
 
-        vm.warp(SALE_START + 20);
+        assertEq(HSS.count(), 1);
+        assertEq(secondVault.lockedByIndex(address(firstFeed)), 8e6);
+        assertEq(secondVault.lockedByIndex(address(secondFeed)), 12e6);
+
+        vm.warp(COVER_START);
         vm.prank(reporter);
-        successor.reportPrice(12e6);
-        assertEq(basket.currentPrice(), 3.5e6);
-        assertEq(basket.nextUpdateAfter(SALE_START), SALE_START + 10);
-        assertEq(basket.nextUpdateAfter(SALE_START + 10), SALE_START + 20);
+        firstFeed.reportPrice(STRIKE);
+        vm.warp(COVER_END);
+        HSS.execute();
 
-        vm.warp(SALE_START + 30);
-        assertEq(basket.averagePrice(SALE_START, SALE_START + 10), pastAverage);
-        assertEq(basket.averagePrice(SALE_START, SALE_START + 30), 3_166_666);
+        assertTrue(market.positionAt(ids[0]).settled);
+        assertEq(market.positionAt(ids[0]).payout, 0);
+        assertTrue(market.positionAt(ids[1]).settled);
+        assertEq(market.positionAt(ids[1]).payout, 12e6);
+        assertEq(secondVault.totalLocked(), 0);
+        assertEq(usdc.balanceOf(address(wallet)), 109e6);
     }
 
-    function _fundVault(address _underwriter) private returns (IUnderwriterVault) {
+    function testVaultRejectsOfferForAnUnsupportedModel() public {
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidOffer.selector);
+        vm.prank(pricer);
+        vault.postPrice(0, address(secondFeed), STRIKE, CEILING, PREMIUM);
+    }
+
+    function _fundVault(address _underwriter, bool _backsSecondModel) private returns (IUnderwriterVault) {
         usdc.mint(_underwriter, CAPITAL);
         vm.startPrank(_underwriter);
         IUnderwriterVault created = market.createVault(pricer);
-        created.setRiskLimits(address(basket), IUnderwriterVault.RiskLimits(100e6, 0.1e6, 2_000, 1_000, 30));
+        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(100e6, 0.1e6, 2_000, 1_000, 30);
+        created.setRiskLimits(address(firstFeed), limits);
+        if (_backsSecondModel) created.setRiskLimits(address(secondFeed), limits);
         usdc.approve(address(created), CAPITAL);
         created.depositCapital(CAPITAL);
         vm.stopPrank();
         return created;
     }
 
-    function _post(IUnderwriterVault _target, uint256 _epoch, uint128 _premium) private {
+    function _post(IUnderwriterVault _target, uint256 _epoch, ModelFeed _feed, uint128 _premium) private {
         vm.prank(pricer);
-        _target.postPrice(_epoch, address(basket), STRIKE, CEILING, _premium);
+        _target.postPrice(_epoch, address(_feed), STRIKE, CEILING, _premium);
     }
 
     function _buy(IUnderwriterVault _target, uint256 _epoch, uint128 _units) private {
@@ -647,7 +650,9 @@ contract ProtocolTest is Test {
         view
         returns (ICoverMarket.Order memory)
     {
-        return ICoverMarket.Order(address(_target), address(basket), _epoch, STRIKE, CEILING, _units, type(uint256).max);
+        return ICoverMarket.Order(
+            address(_target), address(firstFeed), _epoch, STRIKE, CEILING, _units, type(uint256).max
+        );
     }
 
     function _single(ICoverMarket.Order memory _item) private pure returns (ICoverMarket.Order[] memory) {

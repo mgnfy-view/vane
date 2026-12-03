@@ -9,14 +9,13 @@ import { Script } from "forge-std/src/Script.sol";
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
 import { IModelFeed } from "src/interfaces/IModelFeed.sol";
 
-import { BasketIndex } from "src/BasketIndex.sol";
 import { CoverMarket } from "src/CoverMarket.sol";
 import { ModelFeed } from "src/ModelFeed.sol";
 import { PolicyWalletFactory } from "src/PolicyWalletFactory.sol";
 
 /// @title Vane protocol deployment.
 /// @author Sahil Gujrati (@mgnfy-view).
-/// @notice Deploy the cover market, wallet factory, two model feeds, and a basket.
+/// @notice Deploy the cover market, wallet factory, and two model feeds.
 /// @dev Reads public configuration. Foundry only broadcasts when the operator supplies broadcast options.
 contract DeployVane is Script {
     // ==================== Types ====================
@@ -37,8 +36,6 @@ contract DeployVane is Script {
         uint192 firstPrice;
         /// @notice Starting price for the second feed, in USDC base units per cover unit.
         uint192 secondPrice;
-        /// @notice Basket weight for the first feed. The second receives the remaining weight.
-        uint16 firstWeight;
     }
 
     // ==================== Errors ====================
@@ -52,17 +49,12 @@ contract DeployVane is Script {
     /// @dev Leaves vault creation and funding to each underwriter. Signing uses Foundry CLI wallet options.
     /// @return Newly deployed market.
     /// @return Factory bound to that market.
-    /// @return The model feeds in basket order.
-    /// @return Basket blending the two feeds.
-    function run() external returns (CoverMarket, PolicyWalletFactory, IModelFeed[] memory, BasketIndex) {
+    /// @return The model feeds in deployment order.
+    function run() external returns (CoverMarket, PolicyWalletFactory, IModelFeed[] memory) {
         Config memory config = _loadConfig();
         // Leave time to configure and fund the vaults before the first sale.
         // forge-lint: disable-next-line(block-timestamp)
         if (config.epoch.firstSaleStart <= block.timestamp) revert DeployVane__FundingWindowRequired();
-
-        uint16[] memory weights = new uint16[](2);
-        weights[0] = config.firstWeight;
-        weights[1] = 10_000 - config.firstWeight;
 
         vm.startBroadcast();
         CoverMarket market = new CoverMarket(config.usdc, config.epoch);
@@ -70,10 +62,9 @@ contract DeployVane is Script {
         IModelFeed[] memory feeds = new IModelFeed[](2);
         feeds[0] = new ModelFeed(config.feedOwner, config.reporter, config.firstPrice, config.maxChangeBps);
         feeds[1] = new ModelFeed(config.feedOwner, config.reporter, config.secondPrice, config.maxChangeBps);
-        BasketIndex basket = new BasketIndex(feeds, weights);
         vm.stopBroadcast();
 
-        return (market, factory, feeds, basket);
+        return (market, factory, feeds);
     }
 
     // ==================== Internal functions ====================
@@ -96,7 +87,6 @@ contract DeployVane is Script {
         config.maxChangeBps = SafeCast.toUint32(vm.envUint("VANE_FEED_MAX_CHANGE_BPS"));
         config.firstPrice = SafeCast.toUint192(vm.envUint("VANE_FIRST_MODEL_PRICE"));
         config.secondPrice = SafeCast.toUint192(vm.envUint("VANE_SECOND_MODEL_PRICE"));
-        config.firstWeight = SafeCast.toUint16(vm.envUint("VANE_FIRST_MODEL_WEIGHT_BPS"));
         return config;
     }
 }

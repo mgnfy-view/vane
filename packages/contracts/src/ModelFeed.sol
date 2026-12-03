@@ -25,9 +25,6 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @notice Maximum relative movement allowed per price report.
     uint32 public maxChangeBps;
 
-    /// @notice Feed declared at retirement, or zero while this feed is active.
-    IModelFeed public successor;
-
     /// @notice Time-ordered checkpoints including the starting price.
     Observation[] public observations;
 
@@ -70,20 +67,6 @@ contract ModelFeed is IModelFeed, Ownable2Step {
         _setMaxChange(_newMaxChangeBps);
     }
 
-    /// @notice Freeze this feed and declare the successor that baskets can link to.
-    /// @dev Only the owner can declare an active successor. Historical and retired-price queries stay available.
-    /// @param _next Declared successor feed.
-    function retire(IModelFeed _next) external {
-        _checkOwner();
-
-        if (!isActive()) revert ModelFeed__FeedRetired();
-        if (_next == this || address(_next).code.length == 0 || !_next.isActive()) {
-            revert ModelFeed__InvalidSuccessor();
-        }
-        successor = _next;
-        emit Retired(address(_next));
-    }
-
     // ==================== User actions ====================
 
     /// @notice Record a nonzero price effective at the current block timestamp.
@@ -91,7 +74,6 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @param _newPrice Proposed new price.
     function reportPrice(uint192 _newPrice) external {
         if (!isReporter[msg.sender]) revert ModelFeed__UnauthorizedReporter(msg.sender);
-        if (!isActive()) revert ModelFeed__FeedRetired();
         if (_newPrice == 0) revert ModelFeed__InvalidPrice();
 
         Observation storage latest = observations[observations.length - 1];
@@ -204,7 +186,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
 
     /// @notice Read the time-weighted price over the half-open interval.
     /// @dev Rounds down to a USDC base unit. Both endpoints must be usable historical timestamps.
-    /// @param _start Inclusive interval or link start in Unix seconds.
+    /// @param _start Inclusive interval start in Unix seconds.
     /// @param _end Exclusive interval end in Unix seconds.
     /// @return Time-weighted price per million output tokens.
     function averagePrice(uint256 _start, uint256 _end) external view returns (uint256) {
@@ -214,12 +196,6 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     }
 
     // ==================== Public views ====================
-
-    /// @notice Check whether the feed accepts reports and can back new sales.
-    /// @return Whether a successor has yet to be declared.
-    function isActive() public view returns (bool) {
-        return address(successor) == address(0);
-    }
 
     /// @notice Read the price-time integral from the first observation to a timestamp.
     /// @dev The latest price carries forward through the current block.

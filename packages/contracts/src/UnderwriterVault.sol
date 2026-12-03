@@ -164,10 +164,9 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         _requireSale(_epoch);
 
         RiskLimits memory limits = riskLimits[_index];
-        if (
-            limits.maxExposure == 0 || _strike >= _ceiling || _premiumPerUnit < limits.minPremiumPerUnit
-                || !IPriceIndex(_index).isActive()
-        ) revert UnderwriterVault__InvalidOffer();
+        if (limits.maxExposure == 0 || _strike >= _ceiling || _premiumPerUnit < limits.minPremiumPerUnit) {
+            revert UnderwriterVault__InvalidOffer();
+        }
 
         uint192 indexPrice = SafeCast.toUint192(IPriceIndex(_index).currentPrice());
         if (indexPrice == 0) revert UnderwriterVault__InvalidOffer();
@@ -299,7 +298,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
     }
 
-    /// @notice Check a quote against age, index status and recorded movement.
+    /// @notice Check a quote against the vault's exposure limit, quote age, and recorded price movement.
     /// @dev The quote expires when the number of updates exceeds the bounded scan.
     /// @param _index Index being looked up or covered.
     /// @param _offer Stored offer and price anchor.
@@ -310,7 +309,6 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         // forge-lint: disable-next-line(block-timestamp)
         if (_limits.maxExposure == 0 || block.timestamp - _offer.postedAt > _limits.maxQuoteAge) return true;
         IPriceIndex feed = IPriceIndex(_index);
-        if (!feed.isActive()) return true;
 
         uint256 timestamp = _offer.postedAt;
         for (uint256 i; i <= MAX_QUOTE_UPDATES; ++i) {

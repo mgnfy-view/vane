@@ -7,7 +7,6 @@ pragma solidity 0.8.28;
 interface IPriceIndex {
     // ==================== Views ====================
 
-    function isActive() external view returns (bool);
     function currentPrice() external view returns (uint256);
     function priceAt(uint256 _timestamp) external view returns (uint256);
     function nextUpdateAfter(uint256 _timestamp) external view returns (uint256);
