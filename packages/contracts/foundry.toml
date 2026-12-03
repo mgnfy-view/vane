@@ -5,6 +5,7 @@ script = "script"
 out = "out"
 solc = "0.8.28"
 evm_version = "prague"
+optimizer = true
 libs = ["dependencies"]
 auto_detect_remappings = false
 
