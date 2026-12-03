@@ -36,6 +36,10 @@ contract DeployVane is Script {
         uint192 firstPrice;
         /// @notice Starting price for the second feed, in USDC base units per cover unit.
         uint192 secondPrice;
+        /// @notice Identity and pricing reference for the first model feed.
+        IModelFeed.Metadata firstModel;
+        /// @notice Identity and pricing reference for the second model feed.
+        IModelFeed.Metadata secondModel;
     }
 
     // ==================== Errors ====================
@@ -60,8 +64,22 @@ contract DeployVane is Script {
         CoverMarket market = new CoverMarket(config.usdc, config.epoch);
         PolicyWalletFactory factory = new PolicyWalletFactory(market);
         IModelFeed[] memory feeds = new IModelFeed[](2);
-        feeds[0] = new ModelFeed(config.feedOwner, config.reporter, config.firstPrice, config.maxChangeBps);
-        feeds[1] = new ModelFeed(config.feedOwner, config.reporter, config.secondPrice, config.maxChangeBps);
+        feeds[0] = new ModelFeed(
+            config.feedOwner,
+            config.reporter,
+            config.firstPrice,
+            config.maxChangeBps,
+            address(config.usdc),
+            config.firstModel
+        );
+        feeds[1] = new ModelFeed(
+            config.feedOwner,
+            config.reporter,
+            config.secondPrice,
+            config.maxChangeBps,
+            address(config.usdc),
+            config.secondModel
+        );
         vm.stopBroadcast();
 
         return (market, factory, feeds);
@@ -87,6 +105,16 @@ contract DeployVane is Script {
         config.maxChangeBps = SafeCast.toUint32(vm.envUint("VANE_FEED_MAX_CHANGE_BPS"));
         config.firstPrice = SafeCast.toUint192(vm.envUint("VANE_FIRST_MODEL_PRICE"));
         config.secondPrice = SafeCast.toUint192(vm.envUint("VANE_SECOND_MODEL_PRICE"));
+        config.firstModel = IModelFeed.Metadata({
+            provider: vm.envString("VANE_FIRST_MODEL_PROVIDER"),
+            modelId: vm.envString("VANE_FIRST_MODEL_ID"),
+            pricingUrl: vm.envString("VANE_FIRST_MODEL_PRICING_URL")
+        });
+        config.secondModel = IModelFeed.Metadata({
+            provider: vm.envString("VANE_SECOND_MODEL_PROVIDER"),
+            modelId: vm.envString("VANE_SECOND_MODEL_ID"),
+            pricingUrl: vm.envString("VANE_SECOND_MODEL_PRICING_URL")
+        });
         return config;
     }
 }

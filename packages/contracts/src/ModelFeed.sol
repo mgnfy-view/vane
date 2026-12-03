@@ -17,6 +17,11 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @notice Basis-point denominator.
     uint256 private constant BASIS_POINTS = 10_000;
 
+    // ==================== Immutables ====================
+
+    /// @notice Native Hedera USDC facade whose base units denominate the reported prices.
+    address public immutable quoteToken;
+
     // ==================== State ====================
 
     /// @notice Authorization of each reporting account.
@@ -28,19 +33,36 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @notice Time-ordered checkpoints including the starting price.
     Observation[] public observations;
 
+    /// @notice Provider, API model ID, and public pricing reference fixed at deployment.
+    Metadata public metadata;
+
     // ==================== Initialization ====================
 
-    /// @notice Set the owner, reporter, update bound, and first observation.
-    /// @dev The initial price must be positive and takes effect at deployment.
+    /// @notice Configure the feed and record its first observation.
+    /// @dev The initial price must be positive and takes effect at deployment. Metadata is descriptive.
     /// @param _initialOwner Initial administrative owner.
     /// @param _initialReporter First authorized reporting account.
     /// @param _initialPrice Starting price in USDC base units per million output tokens.
     /// @param _initialMaxChangeBps Initial maximum relative report change, in basis points.
-    constructor(address _initialOwner, address _initialReporter, uint192 _initialPrice, uint32 _initialMaxChangeBps)
-        Ownable(_initialOwner)
-    {
+    /// @param _quoteToken Nonzero native USDC facade address for this network.
+    /// @param _metadata Provider, API model ID, and public pricing reference. All three are required.
+    constructor(
+        address _initialOwner,
+        address _initialReporter,
+        uint192 _initialPrice,
+        uint32 _initialMaxChangeBps,
+        address _quoteToken,
+        Metadata memory _metadata
+    ) Ownable(_initialOwner) {
         if (_initialPrice == 0) revert ModelFeed__InvalidPrice();
+        if (_quoteToken == address(0)) revert ModelFeed__InvalidQuoteToken();
+        if (
+            bytes(_metadata.provider).length == 0 || bytes(_metadata.modelId).length == 0
+                || bytes(_metadata.pricingUrl).length == 0
+        ) revert ModelFeed__InvalidMetadata();
 
+        quoteToken = _quoteToken;
+        metadata = _metadata;
         _setReporter(_initialReporter, true);
         _setMaxChange(_initialMaxChangeBps);
         _recordObservation(SafeCast.toUint64(block.timestamp), _initialPrice, 0);
@@ -71,7 +93,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
 
     /// @notice Record a nonzero price effective at the current block timestamp.
     /// @dev Only an authorized reporter can publish. Each distinct timestamp permits one bounded update.
-    /// @param _newPrice Proposed new price.
+    /// @param _newPrice Provider's USD price per million output tokens, expressed in USDC base units at 1 USDC per USD.
     function reportPrice(uint192 _newPrice) external {
         if (!isReporter[msg.sender]) revert ModelFeed__UnauthorizedReporter(msg.sender);
         if (_newPrice == 0) revert ModelFeed__InvalidPrice();

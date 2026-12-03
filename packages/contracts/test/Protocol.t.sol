@@ -9,6 +9,7 @@ import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResp
 
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
 import { IEpochClock } from "src/interfaces/IEpochClock.sol";
+import { IModelFeed } from "src/interfaces/IModelFeed.sol";
 import { IPolicyWallet } from "src/interfaces/IPolicyWallet.sol";
 import { IPolicyWalletFactory } from "src/interfaces/IPolicyWalletFactory.sol";
 import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
@@ -107,6 +108,12 @@ contract MockScheduleService {
 contract UnresponsiveIndex is IPriceIndex {
     error UnresponsiveIndex__NoAverage();
 
+    address public immutable quoteToken;
+
+    constructor(address _quoteToken) {
+        quoteToken = _quoteToken;
+    }
+
     function currentPrice() external pure returns (uint256) {
         return 3e6;
     }
@@ -164,8 +171,22 @@ contract ProtocolTest is Test {
         wallet = factory.createWallet(agent, IPolicyWallet.Limits(10e6, 20, 5e6, 3e6));
         usdc.mint(address(wallet), 100e6);
 
-        firstFeed = new ModelFeed(address(this), reporter, 3e6, 20_000);
-        secondFeed = new ModelFeed(address(this), reporter, 4e6, 20_000);
+        firstFeed = new ModelFeed(
+            address(this),
+            reporter,
+            3e6,
+            20_000,
+            address(usdc),
+            IModelFeed.Metadata("First Provider", "first-model", "https://example.com/first")
+        );
+        secondFeed = new ModelFeed(
+            address(this),
+            reporter,
+            4e6,
+            20_000,
+            address(usdc),
+            IModelFeed.Metadata("Second Provider", "second-model", "https://example.com/second")
+        );
 
         vault = _fundVault(writer, false);
         secondVault = _fundVault(secondWriter, true);
@@ -183,6 +204,15 @@ contract ProtocolTest is Test {
         assertEq(wallet.agent(), agent);
         assertEq(market.vaultOf(writer), address(vault));
         assertEq(HTS.associatedToken(address(vault)), address(usdc));
+    }
+
+    function testCannotEnableSalesForDifferentQuoteToken() public {
+        UnresponsiveIndex index = new UnresponsiveIndex(address(new MockUsdc()));
+        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30);
+
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidConfiguration.selector);
+        vm.prank(writer);
+        vault.setRiskLimits(address(index), limits);
     }
 
     function testAssociationFailureRollsBackRegistries() public {
@@ -378,7 +408,7 @@ contract ProtocolTest is Test {
     }
 
     function testUnresponsiveIndexDoesNotBlockIndividualSettlementForAnotherIndex() public {
-        UnresponsiveIndex index = new UnresponsiveIndex();
+        UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
         vm.prank(writer);
         vault.setRiskLimits(address(index), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
         vm.prank(pricer);

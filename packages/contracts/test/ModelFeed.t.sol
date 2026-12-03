@@ -15,17 +15,50 @@ contract ModelFeedTest is Test {
 
     address private owner = makeAddr("owner");
     address private reporter = makeAddr("reporter");
+    address private usdc = makeAddr("usdc");
     ModelFeed private feed;
+    IModelFeed.Metadata private configuredMetadata =
+        IModelFeed.Metadata("Example Provider", "example-model", "https://example.com/api/pricing");
 
     function setUp() public {
         vm.warp(START);
-        feed = new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT);
+        feed = new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, configuredMetadata);
     }
 
     function testInitialObservation() public view {
         assertEq(feed.currentPrice(), INITIAL_PRICE);
         assertEq(feed.observationCount(), 1);
         assertEq(feed.cumulativePriceAt(START), 0);
+    }
+
+    function testReadConfiguredMetadataAndQuoteToken() public view {
+        assertEq(feed.quoteToken(), usdc);
+        (string memory provider, string memory modelId, string memory pricingUrl) = feed.metadata();
+        assertEq(provider, configuredMetadata.provider);
+        assertEq(modelId, configuredMetadata.modelId);
+        assertEq(pricingUrl, configuredMetadata.pricingUrl);
+    }
+
+    function testRejectsZeroQuoteToken() public {
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidQuoteToken.selector);
+        new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, address(0), configuredMetadata);
+    }
+
+    function testRejectsEmptyMetadataFields() public {
+        IModelFeed.Metadata memory incomplete = configuredMetadata;
+        delete incomplete.provider;
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidMetadata.selector);
+        new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
+
+        incomplete = configuredMetadata;
+        delete incomplete.modelId;
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidMetadata.selector);
+        new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
+
+        incomplete = configuredMetadata;
+        delete incomplete.pricingUrl;
+        vm.expectRevert(IModelFeed.ModelFeed__InvalidMetadata.selector);
+        new ModelFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
     }
 
     function testReportsEmitEffectivePriceAndCumulative() public {
@@ -127,7 +160,7 @@ contract ModelFeedTest is Test {
 
     function testRejectsZeroPrice() public {
         vm.expectRevert(IModelFeed.ModelFeed__InvalidPrice.selector);
-        new ModelFeed(owner, reporter, 0, CHANGE_LIMIT);
+        new ModelFeed(owner, reporter, 0, CHANGE_LIMIT, usdc, configuredMetadata);
 
         vm.warp(START + 1);
         vm.expectRevert(IModelFeed.ModelFeed__InvalidPrice.selector);
@@ -137,7 +170,7 @@ contract ModelFeedTest is Test {
 
     function testRejectsZeroReporter() public {
         vm.expectRevert(IModelFeed.ModelFeed__InvalidReporter.selector);
-        new ModelFeed(owner, address(0), INITIAL_PRICE, CHANGE_LIMIT);
+        new ModelFeed(owner, address(0), INITIAL_PRICE, CHANGE_LIMIT, usdc, configuredMetadata);
 
         vm.expectRevert(IModelFeed.ModelFeed__InvalidReporter.selector);
         vm.prank(owner);

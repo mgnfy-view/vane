@@ -96,7 +96,8 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     }
 
     /// @notice Set exposure, premium, and quote bounds for an index.
-    /// @dev Only the owner can set limits. Zero exposure disables new sales and preserves existing obligations.
+    /// @dev Only the owner can set limits. Enabling sales requires an index quoted in this vault's USDC.
+    ///      Zero exposure disables new sales and preserves existing obligations without querying the index.
     /// @param _index Index being looked up or covered.
     /// @param _limits Configured risk or purchase bounds.
     function setRiskLimits(address _index, RiskLimits calldata _limits) external {
@@ -104,7 +105,10 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
 
         if (
             _index.code.length == 0
-                || (_limits.maxExposure != 0 && (_limits.minPremiumPerUnit == 0 || _limits.maxQuoteAge == 0))
+                || (_limits.maxExposure != 0
+                    && (_limits.minPremiumPerUnit == 0
+                        || _limits.maxQuoteAge == 0
+                        || IPriceIndex(_index).quoteToken() != address(usdc)))
         ) revert UnderwriterVault__InvalidConfiguration();
         riskLimits[_index] = _limits;
         emit RiskLimitsSet(_index, _limits);

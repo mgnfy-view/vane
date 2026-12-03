@@ -9,6 +9,16 @@ import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
 interface IModelFeed is IPriceIndex {
     // ==================== Types ====================
 
+    /// @notice Identity and public pricing reference set when a feed is deployed.
+    struct Metadata {
+        /// @notice Provider publishing the API price.
+        string provider;
+        /// @notice Model identifier used by the provider's API.
+        string modelId;
+        /// @notice Public page or dataset used as the pricing reference.
+        string pricingUrl;
+    }
+
     /// @notice A price and cumulative integral anchored at its effective time.
     struct Observation {
         /// @notice Block timestamp from which the price applies.
@@ -48,6 +58,12 @@ interface IModelFeed is IPriceIndex {
     /// @notice A report or initial checkpoint supplied a zero price.
     error ModelFeed__InvalidPrice();
 
+    /// @notice The quote token address is zero.
+    error ModelFeed__InvalidQuoteToken();
+
+    /// @notice A required metadata field is empty.
+    error ModelFeed__InvalidMetadata();
+
     /// @notice The next observation timestamp is not strictly later than the last one.
     /// @param _timestamp Unix timestamp in seconds.
     error ModelFeed__TimestampAlreadyReported(uint256 _timestamp);
@@ -82,6 +98,7 @@ interface IModelFeed is IPriceIndex {
 
     // ==================== Views ====================
 
+    function metadata() external view returns (string memory, string memory, string memory);
     function observationCount() external view returns (uint256);
     function cumulativePriceAt(uint256 _timestamp) external view returns (uint256);
     function isReporter(address _reporter) external view returns (bool);
