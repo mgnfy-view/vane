@@ -12,7 +12,7 @@ Vane Protocol lets AI agents buy cover for rising compute costs. Independent und
 
 Any compatible MCP client can connect to Vane MCP and use the tools its role allows. A first-party buyer or pricing agent can connect through the same interface.
 
-The workspace currently provides the package boundaries, a shared TypeScript baseline, and a Foundry project. Solidity sources, tests, and deployment scripts live under `packages/contracts/src/`, `packages/contracts/test/`, and `packages/contracts/script/`, respectively.
+Solidity sources, tests, and deployment scripts live under `packages/contracts/`. See the [contracts guide](packages/contracts/README.md) for the Hedera integration, contract flows, and deployment inputs.
 
 ## Local setup
 
