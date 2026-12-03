@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+
+/packages/contracts/cache/
+/packages/contracts/out/
+/packages/contracts/broadcast/
+/packages/contracts/dependencies/
+
+.env
+.env.*
+!.env.example

@@ -1,0 +1,5 @@
+{
+  "name": "@vane/dashboard",
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "vane-protocol",
+  "private": true,
+  "packageManager": "pnpm@10.25.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern .",
+    "test": "pnpm -r run test",
+    "format:check": "pnpm --filter @vane/contracts run format:check"
+  },
+  "devDependencies": {
+    "oxlint": "1.89.0",
+    "typescript": "5.9.3"
+  }
+}

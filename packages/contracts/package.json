@@ -1,0 +1,10 @@
+{
+  "name": "@vane/contracts",
+  "private": true,
+  "scripts": {
+    "deps": "make deps",
+    "build": "make build",
+    "test": "make test",
+    "format:check": "make fmt-check"
+  }
+}
