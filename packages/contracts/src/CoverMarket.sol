@@ -7,6 +7,7 @@ import { IERC20Metadata } from "@openzeppelin-contracts/token/ERC20/extensions/I
 import { SafeERC20 } from "@openzeppelin-contracts/token/ERC20/utils/SafeERC20.sol";
 import { ReentrancyGuard } from "@openzeppelin-contracts/utils/ReentrancyGuard.sol";
 import { Math } from "@openzeppelin-contracts/utils/math/Math.sol";
+import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
 import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
@@ -308,7 +309,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         (int64 code, address schedule) = _vault.scheduleSettlement(
             _expiry, settlementGasLimit, abi.encodeCall(this.settleEpoch, (address(_vault), _epoch))
         );
-        if (code == Hedera.SUCCESS && schedule != address(0)) {
+        if (code == HederaResponseCodes.SUCCESS && schedule != address(0)) {
             _batch.schedule = schedule;
             emit SettlementScheduled(address(_vault), _epoch, schedule, _expiry);
         } else {

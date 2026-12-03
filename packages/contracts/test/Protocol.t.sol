@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import { IHRC1215 } from "hiero-contracts/contracts/schedule-service/IHRC1215.sol";
+
 import { ERC20 } from "@openzeppelin-contracts/token/ERC20/ERC20.sol";
 import { Test } from "forge-std/src/Test.sol";
+import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
 import { IEpochClock } from "src/interfaces/IEpochClock.sol";
@@ -10,8 +13,6 @@ import { IModelFeed } from "src/interfaces/IModelFeed.sol";
 import { IPolicyWallet } from "src/interfaces/IPolicyWallet.sol";
 import { IPolicyWalletFactory } from "src/interfaces/IPolicyWalletFactory.sol";
 import { IPriceIndex } from "src/interfaces/IPriceIndex.sol";
-import { IScheduleService } from "src/interfaces/IScheduleService.sol";
-import { ITokenService } from "src/interfaces/ITokenService.sol";
 import { IUnderwriterVault } from "src/interfaces/IUnderwriterVault.sol";
 
 import { BasketIndex } from "src/BasketIndex.sol";
@@ -45,7 +46,7 @@ contract MockUsdc is ERC20 {
     }
 }
 
-contract MockTokenService is ITokenService {
+contract MockTokenService {
     mapping(address => address) public associatedToken;
     bool public fails;
 
@@ -54,14 +55,14 @@ contract MockTokenService is ITokenService {
     }
 
     function associateToken(address _account, address _token) external returns (int64) {
-        if (msg.sender != _account || fails) return 7;
-        if (associatedToken[_account] == _token) return 194;
+        if (msg.sender != _account || fails) return HederaResponseCodes.INVALID_SIGNATURE;
+        if (associatedToken[_account] == _token) return HederaResponseCodes.TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT;
         associatedToken[_account] = _token;
-        return 22;
+        return HederaResponseCodes.SUCCESS;
     }
 }
 
-contract MockScheduleService is IScheduleService {
+contract MockScheduleService {
     bool public fails;
     uint256 public count;
     address public payer;
@@ -88,14 +89,14 @@ contract MockScheduleService is IScheduleService {
         returns (int64, address)
     {
         require(_value == 0);
-        if (fails) return (7, address(0));
+        if (fails) return (HederaResponseCodes.INVALID_SIGNATURE, address(0));
 
         payer = msg.sender;
         target = _to;
         expiresAt = _expiry;
         gasLimit = _gas_;
         data = _input;
-        return (22, address(uint160(++count)));
+        return (HederaResponseCodes.SUCCESS, address(uint160(++count)));
     }
 
     function execute() external {
@@ -200,13 +201,16 @@ contract ProtocolTest is Test {
     function testAssociationFailureRollsBackRegistries() public {
         HTS.setFails(true);
         address newOwner = makeAddr("new owner");
+        bytes memory failure = abi.encodeWithSelector(
+            Hedera.Hedera__TokenAssociationFailed.selector, int64(HederaResponseCodes.INVALID_SIGNATURE)
+        );
 
-        vm.expectRevert(abi.encodeWithSelector(Hedera.Hedera__TokenAssociationFailed.selector, int64(7)));
+        vm.expectRevert(failure);
         vm.prank(newOwner);
         factory.createWallet(agent, IPolicyWallet.Limits(1, 1, 1, 1));
         assertEq(factory.walletOf(newOwner), address(0));
 
-        vm.expectRevert(abi.encodeWithSelector(Hedera.Hedera__TokenAssociationFailed.selector, int64(7)));
+        vm.expectRevert(failure);
         vm.prank(newOwner);
         market.createVault(pricer);
         assertEq(market.vaultOf(newOwner), address(0));
@@ -302,6 +306,19 @@ contract ProtocolTest is Test {
         vm.warp(COVER_END);
         vm.prank(makeAddr("anyone"));
         market.settleBatch(address(vault), 0, 1);
+        assertEq(market.positionAt(0).payout, 5e6);
+        assertEq(vault.totalLocked(), 0);
+    }
+
+    function testPermissionlessSettlementWhenSchedulerReturnsEmptyData() public {
+        vm.mockCall(address(HSS), abi.encodeWithSelector(IHRC1215.scheduleCall.selector), bytes(""));
+
+        _buy(vault, 0, 5);
+        (,, address schedule) = market.epochStatus(address(vault), 0);
+        assertEq(schedule, address(0));
+
+        vm.warp(COVER_END);
+        market.settleEpoch(address(vault), 0);
         assertEq(market.positionAt(0).payout, 5e6);
         assertEq(vault.totalLocked(), 0);
     }

@@ -1,2 +1,3 @@
 @openzeppelin-contracts/=dependencies/@openzeppelin-contracts-5.4.0/
 forge-std/=dependencies/forge-std-1.16.2/
+hiero-contracts/=dependencies/hiero-contracts-0.2.0/

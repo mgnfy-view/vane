@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import { IScheduleService } from "src/interfaces/IScheduleService.sol";
-import { ITokenService } from "src/interfaces/ITokenService.sol";
+import { IHRC1215 } from "hiero-contracts/contracts/schedule-service/IHRC1215.sol";
+import { IHederaTokenService } from "hiero-contracts/contracts/token-service/IHederaTokenService.sol";
+
+import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 /// @title Hedera system contracts.
 /// @author Sahil Gujrati (@mgnfy-view).
@@ -18,10 +20,6 @@ library Hedera {
     address internal constant TOKEN_SERVICE = address(0x167);
     /// @notice Hedera Schedule Service system contract.
     address internal constant SCHEDULE_SERVICE = address(0x16b);
-    /// @notice Native success response.
-    int64 internal constant SUCCESS = 22;
-    /// @notice Native response for a token association that already exists.
-    int64 internal constant TOKEN_ALREADY_ASSOCIATED = 194;
 
     // ==================== Internal functions ====================
 
@@ -29,8 +27,10 @@ library Hedera {
     /// @dev Both a new association and an existing association satisfy the requirement.
     /// @param _token Address of the native token facade.
     function associate(address _token) internal {
-        int64 code = ITokenService(TOKEN_SERVICE).associateToken(address(this), _token);
-        if (code != SUCCESS && code != TOKEN_ALREADY_ASSOCIATED) revert Hedera__TokenAssociationFailed(code);
+        int64 code = IHederaTokenService(TOKEN_SERVICE).associateToken(address(this), _token);
+        if (code != HederaResponseCodes.SUCCESS && code != HederaResponseCodes.TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT) {
+            revert Hedera__TokenAssociationFailed(code);
+        }
     }
 
     /// @notice Schedule a future zero-value call, paid for by the executing contract.
@@ -46,7 +46,7 @@ library Hedera {
         returns (int64, address)
     {
         (bool ok, bytes memory result) = SCHEDULE_SERVICE.call(
-            abi.encodeCall(IScheduleService.scheduleCall, (_target, _expirySecond, _gasLimit, 0, _data))
+            abi.encodeCall(IHRC1215.scheduleCall, (_target, _expirySecond, _gasLimit, 0, _data))
         );
         if (!ok || result.length != 64) return (0, address(0));
         return abi.decode(result, (int64, address));
@@ -57,9 +57,8 @@ library Hedera {
     /// @param _gasLimit Gas budget for the scheduled call.
     /// @return Whether the system reports capacity.
     function hasScheduleCapacity(uint256 _expirySecond, uint256 _gasLimit) internal view returns (bool) {
-        (bool ok, bytes memory result) = SCHEDULE_SERVICE.staticcall(
-            abi.encodeCall(IScheduleService.hasScheduleCapacity, (_expirySecond, _gasLimit))
-        );
+        (bool ok, bytes memory result) =
+            SCHEDULE_SERVICE.staticcall(abi.encodeCall(IHRC1215.hasScheduleCapacity, (_expirySecond, _gasLimit)));
         return ok && result.length == 32 && abi.decode(result, (bool));
     }
 }

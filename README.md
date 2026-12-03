@@ -28,7 +28,7 @@ pnpm test
 pnpm format:check
 ```
 
-The build and test commands run package scripts recursively. Soldeer installs the locked `forge-std` and OpenZeppelin Contracts dependencies and generates `packages/contracts/remappings.txt`. Foundry fetches Solidity 0.8.28 on the first compile and targets the Prague EVM. Local setup requires no Hedera account or API keys.
+The build and test commands run package scripts recursively. Soldeer installs `forge-std`, OpenZeppelin Contracts, and Hiero Contracts from `packages/contracts/soldeer.lock` and generates `remappings.txt`. Foundry fetches Solidity 0.8.28 on the first compile and targets the Prague EVM. Local setup requires no Hedera account or API keys.
 
 From `packages/contracts/`, run `make deps`, `make build`, `make test`, `make fmt`, or `make fmt-check` to work directly with Foundry.
 
