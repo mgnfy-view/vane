@@ -6,12 +6,12 @@ import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 import { SafeCast } from "@openzeppelin-contracts/utils/math/SafeCast.sol";
 import { Script } from "forge-std/src/Script.sol";
 
-import { ICoverMarket } from "src/interfaces/ICoverMarket.sol";
-import { IModelFeed } from "src/interfaces/IModelFeed.sol";
+import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
+import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 
-import { CoverMarket } from "src/CoverMarket.sol";
-import { ModelFeed } from "src/ModelFeed.sol";
-import { PolicyWalletFactory } from "src/PolicyWalletFactory.sol";
+import { VaneFeed } from "src/VaneFeed.sol";
+import { VaneMarket } from "src/VaneMarket.sol";
+import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 
 /// @title Vane protocol deployment.
 /// @author Sahil Gujrati (@mgnfy-view).
@@ -25,7 +25,7 @@ contract DeployVane is Script {
         /// @notice Native USDC token facade on the selected network.
         IERC20 usdc;
         /// @notice Market timing and settlement execution bounds.
-        ICoverMarket.EpochConfig epoch;
+        IVaneMarket.EpochConfig epoch;
         /// @notice Contract owner authorized to manage both initial feeds.
         address feedOwner;
         /// @notice Initial authorized reporter for both feeds.
@@ -37,9 +37,9 @@ contract DeployVane is Script {
         /// @notice Starting price for the second feed, in USDC base units per cover unit.
         uint192 secondPrice;
         /// @notice Identity and pricing reference for the first model feed.
-        IModelFeed.Metadata firstModel;
+        IVaneFeed.Metadata firstModel;
         /// @notice Identity and pricing reference for the second model feed.
-        IModelFeed.Metadata secondModel;
+        IVaneFeed.Metadata secondModel;
     }
 
     // ==================== Errors ====================
@@ -54,17 +54,17 @@ contract DeployVane is Script {
     /// @return Newly deployed market.
     /// @return Factory bound to that market.
     /// @return The model feeds in deployment order.
-    function run() external returns (CoverMarket, PolicyWalletFactory, IModelFeed[] memory) {
+    function run() external returns (VaneMarket, VaneWalletFactory, IVaneFeed[] memory) {
         Config memory config = _loadConfig();
         // Leave time to configure and fund the vaults before the first sale.
         // forge-lint: disable-next-line(block-timestamp)
         if (config.epoch.firstSaleStart <= block.timestamp) revert DeployVane__FundingWindowRequired();
 
         vm.startBroadcast();
-        CoverMarket market = new CoverMarket(config.usdc, config.epoch);
-        PolicyWalletFactory factory = new PolicyWalletFactory(market);
-        IModelFeed[] memory feeds = new IModelFeed[](2);
-        feeds[0] = new ModelFeed(
+        VaneMarket market = new VaneMarket(config.usdc, config.epoch);
+        VaneWalletFactory factory = new VaneWalletFactory(market);
+        IVaneFeed[] memory feeds = new IVaneFeed[](2);
+        feeds[0] = new VaneFeed(
             config.feedOwner,
             config.reporter,
             config.firstPrice,
@@ -72,7 +72,7 @@ contract DeployVane is Script {
             address(config.usdc),
             config.firstModel
         );
-        feeds[1] = new ModelFeed(
+        feeds[1] = new VaneFeed(
             config.feedOwner,
             config.reporter,
             config.secondPrice,
@@ -92,7 +92,7 @@ contract DeployVane is Script {
     function _loadConfig() internal view returns (Config memory) {
         Config memory config;
         config.usdc = IERC20(vm.envAddress("VANE_USDC"));
-        config.epoch = ICoverMarket.EpochConfig({
+        config.epoch = IVaneMarket.EpochConfig({
             firstSaleStart: SafeCast.toUint64(vm.envUint("VANE_FIRST_SALE_START")),
             saleDuration: SafeCast.toUint64(vm.envUint("VANE_SALE_SECONDS")),
             coverDuration: SafeCast.toUint64(vm.envUint("VANE_COVER_SECONDS")),
@@ -103,12 +103,12 @@ contract DeployVane is Script {
         config.maxChangeBps = SafeCast.toUint32(vm.envUint("VANE_FEED_MAX_CHANGE_BPS"));
         config.firstPrice = SafeCast.toUint192(vm.envUint("VANE_FIRST_MODEL_PRICE"));
         config.secondPrice = SafeCast.toUint192(vm.envUint("VANE_SECOND_MODEL_PRICE"));
-        config.firstModel = IModelFeed.Metadata({
+        config.firstModel = IVaneFeed.Metadata({
             provider: vm.envString("VANE_FIRST_MODEL_PROVIDER"),
             modelId: vm.envString("VANE_FIRST_MODEL_ID"),
             pricingUrl: vm.envString("VANE_FIRST_MODEL_PRICING_URL")
         });
-        config.secondModel = IModelFeed.Metadata({
+        config.secondModel = IVaneFeed.Metadata({
             provider: vm.envString("VANE_SECOND_MODEL_PROVIDER"),
             modelId: vm.envString("VANE_SECOND_MODEL_ID"),
             pricingUrl: vm.envString("VANE_SECOND_MODEL_PRICING_URL")

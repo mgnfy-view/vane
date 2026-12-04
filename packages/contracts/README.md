@@ -4,11 +4,11 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 
 | Contract | Responsibility |
 | --- | --- |
-| `ModelFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
-| `UnderwriterVault` | Holds USDC and tracks locked and deferred payouts. The owner sets per-model risk limits and delegates an expiring pricer key. The pricer posts and cancels offers inside those limits. |
-| `CoverMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
-| `PolicyWallet` | Enforces one premium budget per epoch and a separate cover-unit cap for each model feed. Both apply to owner and agent purchases. Agent purchases also require a current authorization, a batch within the approval threshold, and a premium rate within the cap for each order. |
-| `PolicyWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
+| `VaneFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
+| `VaneVault` | Holds USDC and tracks locked and deferred payouts. The owner sets per-model risk limits and delegates an expiring pricer key. The pricer posts and cancels offers inside those limits. |
+| `VaneMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
+| `VaneWallet` | Enforces one premium budget per epoch and a separate cover-unit cap for each model feed. Both apply to owner and agent purchases. Agent purchases also require a current authorization, a batch within the approval threshold, and a premium rate within the cap for each order. |
+| `VaneWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
 
 ## Reporting model prices
 
@@ -22,7 +22,7 @@ The market has one repeating series. Consecutive epochs start `VANE_COVER_SECOND
 
 1. All vaults share the market's immutable epoch clock, so split purchases consume one wallet budget per epoch. The vault reserves capital across all outstanding positions, including renewals bought during current cover. A direct USDC transfer to the vault increases its available capital. Owners can withdraw available capital before the first sale or during any settlement window. Open exposure and deferred payouts stay reserved.
 2. During a sale, the pricer posts a premium per unit and a `validUntil` timestamp for each epoch, model feed, strike, and ceiling. A quote lapses at that timestamp. The vault enforces the owner's premium-rate floor, remaining exposure, and repricing bound. It checks recorded price movements since the quote, so a return to the quoted price does not revive an out-of-band offer. More than 16 recorded updates require a fresh quote.
-3. A buyer can cover several models in one `PolicyWallet.buyCover` batch. Each order names one model feed and one vault, sets a maximum premium, and settles against its own feed. If any order fails, the batch reverts in full. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
+3. A buyer can cover several models in one `VaneWallet.buyCover` batch. Each order names one model feed and one vault, sets a maximum premium, and settles against its own feed. If any order fails, the batch reverts in full. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
 4. Once cover ends, anyone can submit `settleBatch(vault, epoch, limit)` to process up to `limit` position slots or `settlePosition(id)` for a single position. Batch calls resume from the saved cursor. `epochStatus(vault, epoch)` returns the sold and settled counts. Settlement remains available after the settlement window ends. A failed USDC delivery stays reserved for `claimPayout`.
 
 An underwriter enables a model by setting a positive `maxExposure` and `minPremiumRateBps` for a feed that declares the vault's USDC address. A rate of `1_000` requires a premium of at least 10% of the maximum payout, `ceiling − strike` per cover unit. The floor applies when posting and buying, so raising it also applies to open quotes. A zero exposure cap disables sales for that model.
