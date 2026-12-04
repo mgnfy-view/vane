@@ -364,9 +364,6 @@ contract ProtocolTest is Test {
         vault.withdrawUnlocked(1);
 
         vm.warp(COVER_END);
-        vm.expectRevert(IUnderwriterVault.UnderwriterVault__OutstandingCover.selector);
-        vm.prank(writer);
-        vault.withdrawUnlocked(1);
         market.settleBatch(address(vault), 0, 1);
         vm.prank(writer);
         vault.withdrawUnlocked(1);
@@ -412,6 +409,15 @@ contract ProtocolTest is Test {
         assertEq(vault.lockedByIndex(address(firstFeed)), 18e6);
 
         vm.warp(COVER_END);
+        uint256 available = vault.availableCapital();
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InsufficientCapacity.selector);
+        vm.prank(writer);
+        vault.withdrawUnlocked(available + 1);
+        vm.prank(writer);
+        vault.withdrawUnlocked(available);
+        assertEq(vault.availableCapital(), 0);
+        assertEq(usdc.balanceOf(address(vault)), 18e6);
+
         vm.prank(reporter);
         firstFeed.reportPrice(4e6);
 

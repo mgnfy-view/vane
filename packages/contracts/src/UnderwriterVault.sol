@@ -135,12 +135,12 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     // ==================== User actions ====================
 
     /// @notice Return unreserved USDC to the underwriter.
-    /// @dev Only the owner can withdraw before the first sale or during settlement, with no open exposure.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @dev Only the owner can withdraw before the first sale or during settlement.
+    ///      Open exposure and deferred payouts stay reserved.
+    /// @param _amount Amount withdrawn in USDC base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {
         _requireOwner();
         if (!IEpochClock(market).isCapitalWindowOpen()) revert UnderwriterVault__InvalidPhase();
-        if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
 
         if (_amount > availableCapital()) revert UnderwriterVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);

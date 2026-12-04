@@ -114,8 +114,6 @@ interface IUnderwriterVault {
     error UnderwriterVault__PriceChangeExceedsLimit();
     /// @notice Free capital or the remaining index limit cannot cover the requested amount.
     error UnderwriterVault__InsufficientCapacity();
-    /// @notice The vault still has unsettled exposure.
-    error UnderwriterVault__OutstandingCover();
     /// @notice The requested payout exceeds the reserved liability.
     error UnderwriterVault__InvalidSettlement();
 
