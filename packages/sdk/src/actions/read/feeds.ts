@@ -1,12 +1,36 @@
-import { type Address, getAddress } from 'viem'
+import { type Address, type ContractFunctionReturnType, getAddress } from 'viem'
 
 import { abis } from '../../constants/abis.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { VaneError, type VaneErrorType } from '../../errors/VaneError.js'
 import { readAtBlock } from '../../utils/readAtBlock.js'
-import { readFeeds } from './readFeeds.js'
 
-// ==================== Types ====================
+/** Decoded feeds state. */
+export type ReadFeedsReturnType = ContractFunctionReturnType<
+  typeof abis.lens,
+  'view',
+  'getFeeds'
+>
+
+/** A failed contract read or unavailable relay. */
+export type ReadFeedsErrorType = VaneErrorType
+
+/**
+ * Read the registered model feeds.
+ * @example await readFeeds(client)
+ */
+export async function readFeeds(
+  client: VaneClient,
+): Promise<ReadFeedsReturnType> {
+  return readAtBlock(client, 'feeds', (selection) =>
+    client.publicClient.readContract({
+      abi: abis.lens,
+      address: client.deployment.lens,
+      functionName: 'getFeeds',
+      ...selection,
+    }),
+  )
+}
 
 /** Registered price feed and bounded history selection. */
 export type ReadIndexParameters = {
@@ -31,8 +55,6 @@ export type ReadIndexReturnType = Awaited<
 
 /** Unknown feed, invalid page size, or unavailable relay. */
 export type ReadIndexErrorType = VaneErrorType
-
-// ==================== Action ====================
 
 /**
  * Read price history for a registered feed. Reporting is event-driven.

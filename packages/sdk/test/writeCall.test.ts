@@ -11,8 +11,8 @@ import {
 } from 'viem'
 import { test } from 'vitest'
 
-import { buildBuyCover } from '../src/actions/build/buildBuyCover.js'
-import { writeBuyCover } from '../src/actions/write/writeBuyCover.js'
+import { buildBuyCover } from '../src/actions/build/wallet.js'
+import { writeBuyCover } from '../src/actions/write/wallet.js'
 import { abis } from '../src/constants/abis.js'
 import { explain } from '../src/explain.js'
 import { agent, deployment, limits, sdk, vault, wallet } from './fixtures.js'

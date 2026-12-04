@@ -10,7 +10,7 @@ import {
 } from 'viem'
 import { expect, test, vi } from 'vitest'
 
-import { readPositions } from '../src/actions/read/readPositions.js'
+import { readPositions } from '../src/actions/read/positions.js'
 import { abis } from '../src/constants/abis.js'
 import { makeMirror } from '../src/makeMirror.js'
 import { deployment, sdk, vault, wallet } from './fixtures.js'

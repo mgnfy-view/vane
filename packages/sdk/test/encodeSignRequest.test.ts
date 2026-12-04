@@ -4,9 +4,11 @@ import { Buffer } from 'node:buffer'
 import { test } from 'vitest'
 
 import { units } from '../src/constants/units.js'
-import { decodeSignRequest } from '../src/decodeSignRequest.js'
-import { encodeSignRequest } from '../src/encodeSignRequest.js'
-import { type SignRequest } from '../src/signRequest.js'
+import {
+  decodeSignRequest,
+  encodeSignRequest,
+  type SignRequest,
+} from '../src/signRequest.js'
 import {
   agent,
   expiry,

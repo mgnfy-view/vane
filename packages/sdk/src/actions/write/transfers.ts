@@ -1,12 +1,34 @@
 import { type VaneClient } from '../../createVaneClient.js'
 import { type VaneErrorType } from '../../errors/VaneError.js'
 import {
+  type BuildTransferHbarParameters,
   type BuildTransferUsdcParameters,
+  buildTransferHbar,
   buildTransferUsdc,
-} from '../build/buildTransferUsdc.js'
+} from '../build/transfers.js'
 import { type WriteCallReturnType, writeCall } from './writeCall.js'
 
-// ==================== Types ====================
+/** Transaction inputs for writeTransferHbar. */
+export type WriteTransferHbarParameters = BuildTransferHbarParameters
+
+/** Confirmed transaction receipt with logs. */
+export type WriteTransferHbarReturnType = WriteCallReturnType
+
+/** Validation, simulation, submission, or confirmation failure. */
+export type WriteTransferHbarErrorType = VaneErrorType
+
+/**
+ * Submit a native HBAR transfer.
+ * @example await writeTransferHbar(client, parameters)
+ */
+export async function writeTransferHbar(
+  client: VaneClient,
+  parameters: WriteTransferHbarParameters,
+): Promise<WriteTransferHbarReturnType> {
+  return writeCall(client, {
+    build: () => buildTransferHbar(client, parameters),
+  })
+}
 
 /** Transaction inputs for writeTransferUsdc. */
 export type WriteTransferUsdcParameters = BuildTransferUsdcParameters
@@ -16,8 +38,6 @@ export type WriteTransferUsdcReturnType = WriteCallReturnType
 
 /** Validation, simulation, submission, or confirmation failure. */
 export type WriteTransferUsdcErrorType = VaneErrorType
-
-// ==================== Action ====================
 
 /**
  * Submit an ERC-20 USDC transfer.
