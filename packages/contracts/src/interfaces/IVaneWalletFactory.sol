@@ -11,7 +11,7 @@ interface IVaneWalletFactory {
     // ==================== Events ====================
 
     /// @notice A new wallet was cloned and registered.
-    /// @param _owner Owner of the vault or wallet.
+    /// @param _owner Owner of the new wallet.
     /// @param _wallet Newly deployed policy wallet.
     /// @param _agent Key authorized to buy within the owner's limits.
     event WalletCreated(address indexed _owner, address indexed _wallet, address indexed _agent);

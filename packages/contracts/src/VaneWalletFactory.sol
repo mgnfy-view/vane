@@ -38,7 +38,7 @@ contract VaneWalletFactory is IVaneWalletFactory {
     /// @dev The caller becomes the owner. Initialization failure rolls back registration.
     /// @param _agent Key authorized to buy within the owner's limits.
     /// @param _agentExpiry Agent's expiry in Unix seconds. Ignored when the agent address is zero.
-    /// @param _limits Configured risk or purchase bounds.
+    /// @param _limits Initial wallet budget and agent purchase limits.
     /// @param _modelCoverLimits Initial cover caps by model feed.
     /// @return Newly deployed policy wallet.
     function createWallet(

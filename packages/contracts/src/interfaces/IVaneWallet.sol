@@ -32,7 +32,7 @@ interface IVaneWallet {
     // ==================== Events ====================
 
     /// @notice A clone was initialized for the owner and associated with USDC.
-    /// @param _owner Owner of the vault or wallet.
+    /// @param _owner Owner of the wallet.
     /// @param _agent Key authorized to buy within the owner's limits.
     event WalletInitialized(address indexed _owner, address indexed _agent);
     /// @notice The wallet's authorized agent and expiry were set.
@@ -40,7 +40,7 @@ interface IVaneWallet {
     /// @param _agentExpiry First Unix second at which the key is inactive, or zero when revoked.
     event AgentSet(address indexed _agent, uint64 _agentExpiry);
     /// @notice The wallet's purchase limits were updated.
-    /// @param _limits Configured risk or purchase bounds.
+    /// @param _limits Wallet budget and agent purchase limits.
     event LimitsSet(Limits _limits);
     /// @notice The wallet's cover cap for a model was set.
     /// @param _index Address of the model's price feed.
@@ -53,7 +53,7 @@ interface IVaneWallet {
     /// @param _byAgent Whether the purchase used agent authorization.
     event CoverBought(uint256 indexed _epoch, uint256 _premium, uint256 _units, bool _byAgent);
     /// @notice The wallet returned USDC to its owner.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _amount Amount withdrawn, in USDC base units.
     event Withdrawn(uint256 _amount);
 
     // ==================== Errors ====================

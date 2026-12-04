@@ -8,6 +8,6 @@ interface IEpochClock {
     // ==================== Views ====================
 
     function epochTimes(uint256 _epoch) external view returns (uint256, uint256, uint256, uint256);
-    function currentSaleEpoch() external view returns (bool open, uint256 epoch);
+    function currentSaleEpoch() external view returns (bool, uint256);
     function isCapitalWindowOpen() external view returns (bool);
 }

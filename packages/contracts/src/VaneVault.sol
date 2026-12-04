@@ -112,7 +112,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @dev Only the owner can set limits. Enabling sales requires a market-approved feed.
     ///      Zero exposure disables new sales and preserves existing obligations without querying the index.
     /// @param _index Index being looked up or covered.
-    /// @param _limits Configured risk or purchase bounds.
+    /// @param _limits Exposure cap, minimum premium rate, and maximum index movement.
     function setRiskLimits(address _index, RiskLimits calldata _limits) external {
         _requireOwner();
 
@@ -217,10 +217,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         returns (uint256, uint256)
     {
         _requireMarket();
-        uint256 premium = 0;
-        uint256 maximumPayout = 0;
 
-        (premium, maximumPayout) = quote(_epoch, _index, _strike, _ceiling, _units);
+        (uint256 premium, uint256 maximumPayout) = quote(_epoch, _index, _strike, _ceiling, _units);
         totalLocked += maximumPayout;
         lockedByIndex[_index] += maximumPayout;
         emit ExposureLocked(_index, maximumPayout);
@@ -229,7 +227,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     }
 
     /// @notice Release the reserve and deliver the calculated payout.
-    /// @dev Only the market can call it. Failed USDC transfers become reserved claims for the same recipient.
+    /// @dev Only the market can call it. Exposure is released before the guarded transfer attempt. A failed transfer
+    ///      reserves the payout for the same recipient.
     /// @param _index Index being looked up or covered.
     /// @param _beneficiary Original cover buyer and payout recipient.
     /// @param _maximumPayout Maximum payout reserved for the position, in USDC base units.
@@ -280,7 +279,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @dev The quote expires when the number of updates exceeds the bounded scan.
     /// @param _index Index being looked up or covered.
     /// @param _offer Stored offer and price anchor.
-    /// @param _limits Configured risk or purchase bounds.
+    /// @param _limits Current risk limits for the index.
     /// @return Whether the offer requires a fresh quote.
     function _stale(address _index, Offer storage _offer, RiskLimits memory _limits) private view returns (bool) {
         // Quote staleness is measured against the same chain clock as publication.

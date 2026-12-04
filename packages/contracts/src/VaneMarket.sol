@@ -22,18 +22,6 @@ import { VaneVault } from "src/VaneVault.sol";
 /// @notice Sells fully collateralized cover and settles the completed interval.
 /// @dev All vaults use one epoch clock. The purchasing address pays the premium and receives the payout.
 contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
-    // ==================== Types ====================
-
-    /// @notice Position registry and settlement progress for one vault and epoch.
-    struct VaultEpoch {
-        /// @notice Global identifiers of positions in sale order.
-        uint256[] positionIds;
-        /// @notice Next batch slot to examine.
-        uint256 cursor;
-        /// @notice Number of positions settled through any entry point.
-        uint256 settledCount;
-    }
-
     // ==================== Immutables ====================
 
     /// @notice Native USDC token facade.
@@ -224,8 +212,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @param _vault Registered underwriter vault.
     /// @param _batch Storage for the vault epoch's positions and settlement progress.
     /// @param _id Global position identifier.
-    /// @param _start Inclusive interval or link start in Unix seconds.
-    /// @param _end Exclusive interval end in Unix seconds.
+    /// @param _start Inclusive start of cover in Unix seconds.
+    /// @param _end Exclusive end of cover in Unix seconds.
     function _settlePosition(VaneVault _vault, VaultEpoch storage _batch, uint256 _id, uint256 _start, uint256 _end)
         private
     {
@@ -247,10 +235,7 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @return Inclusive start timestamp.
     /// @return Exclusive end timestamp.
     function _settlementInterval(uint256 _epoch) private view returns (uint256, uint256) {
-        uint256 start = 0;
-        uint256 end = 0;
-
-        (, start, end,) = epochTimes(_epoch);
+        (, uint256 start, uint256 end,) = epochTimes(_epoch);
         // Settlement requires a complete interval on the index clock.
         // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp < end) revert VaneMarket__CoverPeriodNotEnded();
@@ -291,9 +276,9 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
 
     /// @notice Find the epoch currently open for buying cover.
     /// @dev The sale includes its start and excludes the start of cover.
-    /// @return open Whether any sale window is open.
-    /// @return epoch The zero-based epoch on sale, or zero when closed.
-    function currentSaleEpoch() external view returns (bool open, uint256 epoch) {
+    /// @return Whether any sale window is open.
+    /// @return The zero-based epoch on sale, or zero when closed.
+    function currentSaleEpoch() external view returns (bool, uint256) {
         uint256 timestamp = block.timestamp;
         if (timestamp < firstSaleStart) return (false, 0);
 

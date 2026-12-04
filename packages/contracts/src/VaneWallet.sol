@@ -71,8 +71,6 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         owner = address(1); // Lock the implementation. A new clone starts with empty storage.
     }
 
-    // ==================== Configuration ====================
-
     /// @notice Set up one clone and associate it with native USDC.
     /// @dev Only the factory can initialize a wallet, before it has an owner.
     /// @param _walletOwner Owner and withdrawal beneficiary.
@@ -99,6 +97,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
         emit WalletInitialized(_walletOwner, _initialAgent);
     }
+
+    // ==================== Configuration ====================
 
     /// @notice Set the key allowed to submit bounded purchases and its expiry.
     /// @dev Only the owner can change the authorization. The zero address revokes it and clears the expiry.
@@ -132,7 +132,7 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
     /// @notice Return USDC to the wallet owner.
     /// @dev Only the owner can call it, and the owner is the recipient.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _amount Amount to withdraw, in USDC base units.
     function withdraw(uint256 _amount) external nonReentrant {
         _requireOwner();
 

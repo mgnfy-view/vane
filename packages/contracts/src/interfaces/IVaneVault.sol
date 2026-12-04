@@ -51,7 +51,7 @@ interface IVaneVault {
     event PricerSet(address indexed _pricer, uint64 _pricerExpiry);
     /// @notice The owner set the limits for an index.
     /// @param _index Index being looked up or covered.
-    /// @param _limits Configured risk or purchase bounds.
+    /// @param _limits Exposure cap, minimum premium rate, and maximum index movement.
     event RiskLimitsSet(address indexed _index, RiskLimits _limits);
     /// @notice The pricer published an offer and its index anchor.
     /// @param _epoch Target cover epoch.
@@ -79,23 +79,23 @@ interface IVaneVault {
     /// @param _paused Whether new sales are paused.
     event SalesPauseSet(bool _paused);
     /// @notice The owner withdrew unreserved USDC.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _amount Amount withdrawn, in USDC base units.
     event CapitalWithdrawn(uint256 _amount);
     /// @notice USDC was reserved to cover a new position's maximum payout.
-    /// @param _index Index being looked up or covered.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _index Feed covered by the new position.
+    /// @param _amount Maximum payout reserved, in USDC base units.
     event ExposureLocked(address indexed _index, uint256 _amount);
     /// @notice A settled position's maximum payout was released from open exposure.
-    /// @param _index Index being looked up or covered.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _index Feed covered by the settled position.
+    /// @param _amount Maximum payout released, in USDC base units.
     event ExposureReleased(address indexed _index, uint256 _amount);
     /// @notice A payout transfer failed and its amount was reserved for later delivery.
     /// @param _beneficiary Original cover buyer and payout recipient.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _amount Payout reserved for the beneficiary, in USDC base units.
     event PayoutDeferred(address indexed _beneficiary, uint256 _amount);
     /// @notice A deferred payout was delivered.
     /// @param _beneficiary Original cover buyer and payout recipient.
-    /// @param _amount Amount recorded or transferred, in base units.
+    /// @param _amount Deferred payout transferred, in USDC base units.
     event PayoutClaimed(address indexed _beneficiary, uint256 _amount);
 
     // ==================== Errors ====================

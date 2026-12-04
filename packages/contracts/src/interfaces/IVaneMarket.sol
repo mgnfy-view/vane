@@ -66,6 +66,16 @@ interface IVaneMarket is IEpochClock {
         bool settled;
     }
 
+    /// @notice Position registry and settlement progress for one vault and epoch.
+    struct VaultEpoch {
+        /// @notice Global identifiers of positions in sale order.
+        uint256[] positionIds;
+        /// @notice Next batch slot to examine.
+        uint256 cursor;
+        /// @notice Number of positions settled through any entry point.
+        uint256 settledCount;
+    }
+
     // ==================== Events ====================
 
     /// @notice A USDC-quoted feed was approved for new cover.
@@ -75,7 +85,7 @@ interface IVaneMarket is IEpochClock {
     /// @param _feed Removed feed.
     event FeedRemoved(address indexed _feed);
     /// @notice A new underwriter vault was registered and associated with USDC.
-    /// @param _owner Owner of the vault or wallet.
+    /// @param _owner Owner of the registered vault.
     /// @param _vault Registered underwriter vault.
     /// @param _pricer Account authorized to post offers.
     event VaultCreated(address indexed _owner, address indexed _vault, address indexed _pricer);
