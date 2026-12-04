@@ -38,7 +38,7 @@ Wallet creation accepts a `defaultCoverUnits` limit and an array of optional exp
 
 For each agent order, `maxPremiumRateBps` caps the premium as a share of its maximum payout. A rate of `2_000` allows up to 100 USDC in premium for an order whose maximum payout is 500 USDC. The accepted range is 0 to 10,000 basis points. Wallet creation sets the agent's expiry in Unix seconds. The key loses purchase authority at that second. The owner can renew or rotate the key with `setAgent(key, expiry)`, revoke it with `setAgent(address(0), 0)`, and submit purchases above the agent limits within the epoch budget and model cover caps.
 
-Vault and wallet creation call the [Hiero HTS association interface](https://github.com/hiero-ledger/hiero-contracts/blob/v0.2.0/contracts/token-service/IHederaTokenService.sol) at `0x167`. USDC transfers and allowances use the token's ERC-20 facade. [Circle lists](https://www.circle.com/multi-chain-usdc/hedera) testnet USDC as `0.0.429274` (`0x0000000000000000000000000000000000068cda`) and mainnet USDC as `0.0.456858` (`0x000000000000000000000000000000000006f89a`).
+Vault and wallet creation call the [Hiero HTS association interface](https://github.com/hiero-ledger/hiero-contracts/blob/v0.2.0/contracts/token-service/IHederaTokenService.sol) at `0x167`. USDC transfers and allowances use the token's ERC-20 facade. Use Testnet USDC at `0.0.429274` (`0x0000000000000000000000000000000000068cda`) for the hackathon deployment. [Circle's Hedera USDC addresses](https://www.circle.com/multi-chain-usdc/hedera)
 
 ## Dashboard reads
 
@@ -70,7 +70,9 @@ The wallet and vault reads return a zero address and empty feed list for owners 
 | `VANE_FIRST_MODEL_ID`, `VANE_SECOND_MODEL_ID` | Exact model IDs used by the providers' APIs |
 | `VANE_FIRST_MODEL_PRICING_URL`, `VANE_SECOND_MODEL_PRICING_URL` | Public pricing sources, such as a provider's pricing page |
 
-The underwriters then create their own vaults, configure supported model feeds, and transfer USDC directly to each vault address. For the demo, one vault backs the frontier model and the other backs both models. Buyers create wallets through the factory and fund them with USDC. Reporter, pricer, and purchase logs supply the on-chain records for off-chain Hedera Consensus Service mirroring.
+After deployment, supply the confirmed market, factory, lens, and USDC addresses to the SDK. Include the deployed feed addresses for the demo. [SDK configuration](../sdk/README.md)
+
+Underwriters create vaults, configure limits per model feed, and transfer USDC to their vaults. Buyers create policy wallets through the factory and fund them with USDC. The SDK watches contract events through the Mirror Node. Agents can publish their decisions separately to their HCS audit topics. [SDK HCS guide](../sdk/README.md#set-up-an-audit-topic-and-record-a-decision-from-node)
 
 The design relies on the approved model feeds and their reporters. An oracle that stops answering can keep its own positions locked, while unrelated positions can settle individually.
 
