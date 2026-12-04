@@ -340,13 +340,21 @@ contract ProtocolTest is Test {
         assertEq(vault.totalLocked(), 10e6);
     }
 
-    function testPhasesPreventLateSalesAndPrematureCapitalMovement() public {
+    function testDirectFundingIncreasesAvailableCapitalDuringSale() public {
+        _buy(vault, 0, 3);
+        assertFalse(market.isCapitalWindowOpen());
+        uint256 availableBefore = vault.availableCapital();
+
+        usdc.mint(writer, 1e6);
+        vm.prank(writer);
+        assertTrue(usdc.transfer(address(vault), 1e6));
+        assertEq(vault.availableCapital(), availableBefore + 1e6);
+    }
+
+    function testPhasesPreventLateSalesAndPrematureWithdrawals() public {
         _buy(vault, 0, 3);
         assertFalse(market.isCapitalWindowOpen());
 
-        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
-        vm.prank(writer);
-        vault.depositCapital(1);
         vm.warp(COVER_START);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPhase.selector);
         vm.prank(agent);
@@ -877,8 +885,7 @@ contract ProtocolTest is Test {
         IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(100e6, 500, 2_000, 1_000);
         created.setRiskLimits(address(firstFeed), limits);
         if (_backsSecondModel) created.setRiskLimits(address(secondFeed), limits);
-        usdc.approve(address(created), CAPITAL);
-        created.depositCapital(CAPITAL);
+        assertTrue(usdc.transfer(address(created), CAPITAL));
         vm.stopPrank();
         return created;
     }

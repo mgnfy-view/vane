@@ -134,23 +134,13 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
 
     // ==================== User actions ====================
 
-    /// @notice Deposit USDC during initial funding or any epoch's settlement window.
-    /// @dev Only the owner can deposit against its allowance.
-    /// @param _amount Amount recorded or transferred, in base units.
-    function depositCapital(uint256 _amount) external nonReentrant {
-        _requireOwner();
-        _requireCapitalWindow();
-
-        SafeERC20.safeTransferFrom(usdc, msg.sender, address(this), _amount);
-        emit CapitalDeposited(_amount);
-    }
-
     /// @notice Return unreserved USDC to the underwriter.
-    /// @dev Only the owner can withdraw during initial funding or settlement once all open exposure is released.
+    /// @dev Only the owner can withdraw before the first sale or during settlement, with no open exposure.
     /// @param _amount Amount recorded or transferred, in base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {
         _requireOwner();
-        _requireWithdrawalWindow();
+        if (!IEpochClock(market).isCapitalWindowOpen()) revert UnderwriterVault__InvalidPhase();
+        if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
 
         if (_amount > availableCapital()) revert UnderwriterVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
@@ -283,17 +273,6 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         (uint256 saleStart, uint256 coverStart,,) = IEpochClock(market).epochTimes(_epoch);
         uint256 timestamp = block.timestamp;
         if (timestamp < saleStart || timestamp >= coverStart) revert UnderwriterVault__InvalidPhase();
-    }
-
-    /// @notice Require the initial funding period or an epoch's settlement window.
-    function _requireCapitalWindow() private view {
-        if (!IEpochClock(market).isCapitalWindowOpen()) revert UnderwriterVault__InvalidPhase();
-    }
-
-    /// @notice Require an open capital window and the release of all open exposure.
-    function _requireWithdrawalWindow() private view {
-        _requireCapitalWindow();
-        if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
     }
 
     /// @notice Check a quote against model enablement, its expiry, and recorded price movement.

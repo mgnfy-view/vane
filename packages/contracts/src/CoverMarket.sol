@@ -238,9 +238,9 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
 
     // ==================== External views ====================
 
-    /// @notice Check whether the market is in its initial funding window or any epoch's settlement window.
+    /// @notice Check whether the market is before the first sale or in any epoch's settlement window.
     /// @dev Settlement windows repeat at every cover end, including while the next epoch is covered.
-    /// @return Whether the clock allows a vault to move capital, subject to its reserve checks.
+    /// @return Whether the clock allows vault withdrawals, subject to reserve checks.
     function isCapitalWindowOpen() external view returns (bool) {
         uint256 timestamp = block.timestamp;
         if (timestamp < firstSaleStart) return true;

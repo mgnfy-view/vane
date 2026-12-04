@@ -70,9 +70,6 @@ interface IUnderwriterVault {
     /// @notice The vault's sale pause changed.
     /// @param _paused Whether new sales are paused.
     event SalesPauseSet(bool _paused);
-    /// @notice The owner deposited USDC into the vault.
-    /// @param _amount Amount recorded or transferred, in base units.
-    event CapitalDeposited(uint256 _amount);
     /// @notice The owner withdrew unreserved USDC.
     /// @param _amount Amount recorded or transferred, in base units.
     event CapitalWithdrawn(uint256 _amount);
@@ -131,7 +128,6 @@ interface IUnderwriterVault {
 
     // ==================== User actions ====================
 
-    function depositCapital(uint256 _amount) external;
     function withdrawUnlocked(uint256 _amount) external;
     function postPrice(
         uint256 _epoch,
