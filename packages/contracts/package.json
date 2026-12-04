@@ -4,6 +4,7 @@
   "scripts": {
     "deps": "forge soldeer install --config-location foundry",
     "build": "forge build",
+    "deploy": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\"",
     "test": "forge test --ffi",
     "format": "forge fmt",
     "format:check": "forge fmt --check"
