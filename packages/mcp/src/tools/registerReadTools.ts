@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { readIndex, readPositions, VaneError } from '@vane/sdk'
 
+import { buildVaultFundingApproval } from '../buildVaultFundingApproval.js'
 import { type Runtime } from '../createRuntime.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, order, uint } from '../schemas.js'
@@ -67,10 +68,19 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
   registerTool(server, runtime, {
     name: 'quote_order',
     description:
-      'Quote the current premium and maximum payout for the full requested order size.',
+      'Quote the premium and payout for the requested size. An underwriter can receive a collateral approval for a shortfall on their own vault.',
     schema: z.strictObject({ order }),
     access: 'read',
-    run: sdk.read.quote,
+    run: async ({ order }) => {
+      const quote = await sdk.read.quote({ order })
+      if (quote.ok || quote.reason.code !== 'VaneVault__InsufficientCapacity')
+        return quote
+      const fundingApproval = await buildVaultFundingApproval(
+        runtime,
+        order,
+      ).catch(() => undefined)
+      return fundingApproval ? { ...quote, fundingApproval } : quote
+    },
   })
   registerPortfolioTools(server, runtime)
 }

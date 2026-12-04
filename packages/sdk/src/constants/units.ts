@@ -18,7 +18,8 @@ const parsePrice = parseUsdc
 const formatPrice = formatUsdc
 const percentToBps = (value: string) => parseExact(value, 2)
 const bpsToPercent = (value: bigint) => formatUnits(value, 2)
-const parseHbar = (value: string) => parseExact(value, 8) * 10_000_000_000n
+const weibarsPerTinybar = 10_000_000_000n
+const parseHbar = (value: string) => parseExact(value, 8) * weibarsPerTinybar
 const formatHbar = (weibars: bigint) => formatUnits(weibars, 18)
 const parseTinybars = (value: string) => parseExact(value, 8)
 const formatTinybars = (tinybars: bigint) => formatUnits(tinybars, 8)
@@ -37,6 +38,8 @@ export const units = {
   percentToBps,
   /** Format integer basis points as a percentage. */
   bpsToPercent,
+  /** Number of relay weibars in one native Hedera tinybar. */
+  weibarsPerTinybar,
   /** Parse HBAR to relay weibars. */
   parseHbar,
   /** Format relay weibars as HBAR. */

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { explain } from '@vane/sdk'
 
+import { buildGasApproval } from './buildGasApproval.js'
 import { type Runtime } from './createRuntime.js'
 
 /** Tool registration shared by the standalone and shared MCP SDK versions. */
@@ -69,11 +70,19 @@ export function registerTool<Schema extends z.ZodObject>(
           result: output,
         })
       } catch (error) {
-        const { code, sentence, data } = explain(error)
-        return result(
-          { ...context, ok: false, error: { code, sentence, data } },
-          true,
-        )
+        const reason = explain(error)
+        if (sharedWrite && reason.code === 'delegateUnfunded') {
+          const approval = await buildGasApproval(runtime, reason.data)
+          if (approval) {
+            const { requestId } = z.object({ requestId: z.uuid() }).parse(input)
+            return result({
+              ...context,
+              ok: true,
+              result: { ...approval, reason, retryRequestId: requestId },
+            })
+          }
+        }
+        return result({ ...context, ok: false, error: reason }, true)
       }
     },
   )

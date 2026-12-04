@@ -3,6 +3,7 @@ import { isAddressEqual } from 'viem'
 import { type Order, VaneError } from '@vane/sdk'
 
 import { buildApproval } from './buildApproval.js'
+import { buildBuyerFundingApproval } from './buildBuyerFundingApproval.js'
 import { type Runtime } from './createRuntime.js'
 import { readManagedContract } from './readManagedContract.js'
 import { recordAudit } from './recordAudit.js'
@@ -45,6 +46,20 @@ export async function purchaseCover(
     }
   } catch (error) {
     const reason = sdk.explain(error, { epoch, address: wallet.wallet, wallet })
+    const funding = await buildBuyerFundingApproval(runtime, {
+      orders,
+      epoch,
+      failure: reason,
+      byOwner: false,
+    }).catch(() => undefined)
+    if (funding) {
+      const audit = await recordAudit(runtime, {
+        kind: 'proposal',
+        epoch,
+        summary,
+      })
+      return { ...funding, audit }
+    }
     if (
       reason.code !== 'VaneWallet__AgentAllowanceExceeded' ||
       !runtime.approval ||
@@ -66,7 +81,23 @@ export async function purchaseCover(
 
     const call = sdk.build.buyCover({ wallet: wallet.wallet, orders })
     // The owner still has the epoch budget, per-model cap, and order slippage limits.
-    await sdk.client.publicClient.call({ ...call, account: runtime.owner })
+    try {
+      await sdk.client.publicClient.call({ ...call, account: runtime.owner })
+    } catch (ownerError) {
+      const funding = await buildBuyerFundingApproval(runtime, {
+        orders,
+        epoch,
+        failure: sdk.explain(ownerError),
+        byOwner: true,
+      }).catch(() => undefined)
+      if (!funding) throw ownerError
+      const audit = await recordAudit(runtime, {
+        kind: 'proposal',
+        epoch,
+        summary,
+      })
+      return { ...funding, audit }
+    }
     const sale = await sdk.read.epoch()
     const request = await buildApproval(
       runtime,

@@ -1,5 +1,6 @@
 import { type Address } from 'viem'
 
+import { units } from '../../constants/units.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { type UnsignedCall } from '../../types.js'
 import { buildCall } from '../../utils/buildCall.js'
@@ -10,7 +11,7 @@ import { buildCall } from '../../utils/buildCall.js'
 export type BuildTransferHbarParameters = {
   /** Transfer recipient. */
   readonly recipient: Address
-  /** HBAR amount in relay weibars. */
+  /** Native amount in wei on Anvil or relay weibars on Hedera. */
   readonly valueWeibar: bigint
 }
 
@@ -23,7 +24,7 @@ export type BuildTransferHbarErrorType = Error
 // ==================== Action ====================
 
 /**
- * Build a native HBAR transfer.
+ * Build a native currency transfer.
  * @example buildTransferHbar(client, parameters)
  */
 export function buildTransferHbar(
@@ -32,7 +33,11 @@ export function buildTransferHbar(
 ): BuildTransferHbarReturnType {
   const { recipient, valueWeibar } = parameters
 
-  if (valueWeibar <= 0n || valueWeibar % 10_000_000_000n !== 0n)
-    throw new RangeError('Use positive whole tinybars expressed in weibars')
+  if (valueWeibar <= 0n) throw new RangeError('Use a positive native amount')
+  if (
+    client.network === 'testnet' &&
+    valueWeibar % units.weibarsPerTinybar !== 0n
+  )
+    throw new RangeError('Use whole tinybars expressed in weibars')
   return buildCall(client, 'transferHbar', recipient, '0x', 0n, valueWeibar)
 }

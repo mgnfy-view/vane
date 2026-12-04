@@ -3,6 +3,7 @@ import {
   ContractFunctionRevertedError,
   decodeErrorResult,
   type Hex,
+  parseAbiItem,
 } from 'viem'
 
 import { abis } from './constants/abis.js'
@@ -11,9 +12,14 @@ import { VaneError } from './errors/VaneError.js'
 
 const { formatUsdc } = units
 
-const errorAbi = Object.values(abis)
-  .flatMap((abi) => [...abi] as readonly (typeof abi)[number][])
-  .filter((item) => item.type === 'error')
+const errorAbi = [
+  ...Object.values(abis)
+    .flatMap((abi) => [...abi] as readonly (typeof abi)[number][])
+    .filter((item) => item.type === 'error'),
+  parseAbiItem(
+    'error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)',
+  ),
+]
 
 const sentences: Record<string, string> = {
   OwnableInvalidOwner: 'Choose a valid owner address.',
@@ -22,6 +28,7 @@ const sentences: Record<string, string> = {
   SafeCastOverflowedUintDowncast: 'A value is too large for the contract.',
   SafeERC20FailedOperation:
     'The USDC operation failed. Check balance and token association.',
+  ERC20InsufficientBalance: 'The account does not hold enough USDC.',
   FailedDeployment: 'The policy wallet could not be deployed.',
   InsufficientBalance:
     'The contract has insufficient native balance for deployment.',

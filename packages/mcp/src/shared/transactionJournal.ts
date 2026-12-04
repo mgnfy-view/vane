@@ -115,11 +115,15 @@ export function transactionJournal(parameters: {
           client.getGasPrice(),
           client.getBalance({ address: signer }),
         ])
-        if (balance < call.gas * gasPrice + call.value)
+        const gasCost = call.gas * gasPrice
+        if (balance < gasCost + call.value)
           throw new VaneError(
             'Fund the delegate with gas before submitting this action.',
             {
               code: 'delegateUnfunded',
+              ...(call.value === 0n
+                ? { data: { gasShortfallWei: gasCost - balance } }
+                : {}),
             },
           )
         const unsigned = serializeTransaction({

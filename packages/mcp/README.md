@@ -45,6 +45,8 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 
 Tool results include `environment` and `chainId`. On-chain amounts and Unix timestamps use decimal strings. Prices are USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post. The server submits only named actions with a delegated key, and the contracts enforce guardrails during simulation and execution.
 
+When a shared write lacks native gas, Vane returns a funding approval for the delegate's estimated shortfall. A buyer purchase short of USDC can return an approval to deposit the difference into the policy wallet. Sign the funding approval and retry the original write with the same `requestId`. An underwriter's `quote_order` can suggest a USDC deposit for its own vault if available collateral is the constraint and the order fits within its exposure limit.
+
 Owner proposals return short `/sign/<approval-id>` links. The web app stores the signed request in Postgres and checks the signature, owner, chain, deadline, and call descriptions before signing. For standalone MCP, set `VANE_WEB_URL` and use the same `VANE_SIGN_SECRET` as the web app. Old approval URLs with inline payloads must be regenerated. Create the contract before requesting USDC funding or configuring an existing vault's risk limits.
 
 ## Decision audit trail

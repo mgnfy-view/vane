@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { type Call, VaneError } from '@vane/sdk'
 
 import { buildApproval } from '../buildApproval.js'
+import { buildUsdcFundingApproval } from '../buildUsdcFundingApproval.js'
 import { type Runtime } from '../createRuntime.js'
 import { readManagedContract } from '../readManagedContract.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
@@ -62,9 +63,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
     access: 'approval',
     run: async ({ amountUsdc }) => {
       const { wallet } = await readManagedContract(runtime, 'wallet')
-      return buildApproval(runtime, 'Fund policy wallet', [
-        sdk.build.transferUsdc({ recipient: wallet, amountUsdc }),
-      ])
+      return buildUsdcFundingApproval(runtime, wallet, amountUsdc)
     },
   })
   registerTool(server, runtime, {
@@ -163,9 +162,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     access: 'approval',
     run: async ({ amountUsdc }) => {
       const { vault } = await readManagedContract(runtime, 'vault')
-      return buildApproval(runtime, 'Fund underwriting vault', [
-        sdk.build.transferUsdc({ recipient: vault, amountUsdc }),
-      ])
+      return buildUsdcFundingApproval(runtime, vault, amountUsdc)
     },
   })
   registerTool(server, runtime, {

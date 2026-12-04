@@ -2,12 +2,14 @@ import {
   type Abi,
   decodeFunctionData,
   encodeFunctionData,
+  formatEther,
   zeroAddress,
 } from 'viem'
 
 import { abis } from './constants/abis.js'
 import { agentIdentityRegistry } from './constants/agentIdentity.js'
 import { type Action } from './constants/gasLimits.js'
+import { vaneLocal } from './constants/networks.js'
 import { units } from './constants/units.js'
 import { describeAgentIdentity } from './describeAgentIdentity.js'
 import {
@@ -93,6 +95,7 @@ export function makeDescribe(
   targets: ReturnType<typeof makeTargets>,
   chainId: number,
 ): (call: Call, request?: TargetContext['request']) => Promise<Description> {
+  const isLocal = chainId === vaneLocal.id
   return async function describe(
     call: Call,
     request?: TargetContext['request'],
@@ -103,7 +106,7 @@ export function makeDescribe(
     if (
       call.data === '0x' &&
       call.value > 0n &&
-      call.value % 10_000_000_000n === 0n
+      (isLocal || call.value % units.weibarsPerTinybar === 0n)
     ) {
       if (
         !(await targets.isKnownTarget(
@@ -112,9 +115,12 @@ export function makeDescribe(
         ))
       )
         return unrecognized
+      const amount = isLocal
+        ? `${formatEther(call.value)} ETH`
+        : `${formatHbar(call.value)} HBAR`
       return {
         action: 'transferHbar',
-        summary: `Send ${formatHbar(call.value)} HBAR to ${call.to}.`,
+        summary: `Send ${amount} to ${call.to}.`,
       }
     }
     if (call.value !== 0n) return unrecognized

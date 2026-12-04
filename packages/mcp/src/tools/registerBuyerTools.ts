@@ -11,7 +11,7 @@ export function registerBuyerTools(server: ToolServer, runtime: Runtime): void {
   registerTool(server, runtime, {
     name: 'buy_cover',
     description:
-      'Buy up to 16 exact offers via the configured policy wallet. Use current quotes and maximum premiums. An exceeded agent allowance can return an owner approval link.',
+      'Buy up to 16 exact offers via the configured policy wallet. Use current quotes and maximum premiums. A premium shortfall can return a funding approval. An exceeded agent allowance can return a purchase approval.',
     schema: z.strictObject({ orders: z.array(order).min(1).max(16), summary }),
     access: 'write',
     run: (input) => runtime.write(() => purchaseCover(runtime, input)),

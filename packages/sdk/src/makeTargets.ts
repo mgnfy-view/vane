@@ -17,7 +17,7 @@ export type Target = keyof typeof abis
 export type TargetContext = {
   /** Exact transfer being described or checked. */
   readonly call: Call
-  /** Same sign request containing both the delegate assignment and transfer. */
+  /** Same sign request identifying the owner and funding call. */
   readonly request: SignRequest
 }
 
@@ -34,7 +34,7 @@ export type Targets = {
   ) => Promise<boolean>
 }
 
-/** Resolve registered Vane destinations and context-bound HBAR recipients. */
+/** Resolve registered Vane destinations and context-bound native transfers. */
 export function makeTargets(
   client: PublicClient,
   deployment: Deployment,
@@ -77,6 +77,35 @@ export function makeTargets(
     })
   }
 
+  async function activeDelegate(
+    address: Address,
+    owner: Address,
+  ): Promise<boolean> {
+    const block = await client
+      .getBlock({ blockTag: 'latest' })
+      .catch(() => undefined)
+    if (!block) return false
+
+    const lens = {
+      address: deployment.lens,
+      abi: abis.lens,
+      args: [owner] as const,
+      blockNumber: block.number,
+    }
+    const [wallet, vault] = await Promise.allSettled([
+      client.readContract({ ...lens, functionName: 'getWallet' }),
+      client.readContract({ ...lens, functionName: 'getVault' }),
+    ])
+    return (
+      (wallet.status === 'fulfilled' &&
+        equal(wallet.value.agent, address) &&
+        wallet.value.agentExpiry > block.timestamp) ||
+      (vault.status === 'fulfilled' &&
+        equal(vault.value.pricer, address) &&
+        vault.value.pricerExpiry > block.timestamp)
+    )
+  }
+
   async function namedDelegate(
     address: Address,
     context?: TargetContext,
@@ -99,6 +128,8 @@ export function makeTargets(
         item.gas === call.gas,
     )
     if (!inRequest) return false
+    if (request.calls.length === 1)
+      return activeDelegate(address, request.signer)
     for (const item of request.calls) {
       if (item.value !== 0n || item.data === '0x') continue
       try {
