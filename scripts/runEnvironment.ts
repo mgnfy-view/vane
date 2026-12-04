@@ -30,14 +30,12 @@ import { deployLocal } from './deployLocal.ts'
 import { hederaFork } from './hederaFork.ts'
 import { readDevelopmentAuthSecret } from './readDevelopmentAuthSecret.ts'
 import { type RoleConfig, readProfile } from './readProfile.ts'
-import { reservePorts } from './reservePorts.ts'
 import { seedForkUsdc } from './seedForkUsdc.ts'
 import { type LocalFixture, seedLocal } from './seedLocal.ts'
+import { reservePorts, type Service, supervise, waitReady } from './services.ts'
 import { smokeLocal } from './smokeLocal.ts'
 import { smokeShared } from './smokeShared.ts'
 import { startHederaFork } from './startHederaFork.ts'
-import { type Service, supervise } from './supervise.ts'
-import { waitReady } from './waitReady.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const contracts = join(root, 'packages/contracts')
