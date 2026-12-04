@@ -1,0 +1,90 @@
+import {
+  type Chain,
+  createPublicClient,
+  createWalletClient,
+  http,
+  type LocalAccount,
+  type PublicClient,
+  type Transport,
+  type WalletClient,
+} from 'viem'
+
+import { type GasOverrides } from './constants/gasLimits.js'
+import { type Network, networks } from './constants/networks.js'
+import { type Deployment, deploymentFor } from './deploymentFor.js'
+import { makeMirror } from './makeMirror.js'
+
+// ==================== Types ====================
+
+/** Network, deployment, and optional signer for the Vane client. */
+export type VaneConfig = {
+  /** Hedera network. */
+  readonly network: Network
+  /** Protocol addresses for a custom deployment. */
+  readonly deployment?: Deployment
+  /** JSON-RPC relay URL. */
+  readonly rpcUrl?: string
+  /** Mirror Node REST base URL. */
+  readonly mirrorUrl?: string
+  /** Custom viem transport. */
+  readonly transport?: Transport
+  /** Optional local EVM signer. */
+  readonly account?: LocalAccount
+  /** Optional connected wallet client. */
+  readonly walletClient?: WalletClient
+  /** Gas-limit overrides in EVM gas units. */
+  readonly gas?: GasOverrides
+  /** Disable block pinning for a relay that only supports latest reads. */
+  readonly pinReads?: boolean
+}
+
+/** Shared network, addresses, and clients used by standalone SDK actions. */
+export type VaneClient = {
+  /** Hedera network. */
+  readonly network: Network
+  /** Chain used for reads and writes. */
+  readonly chain: Chain
+  /** Validated protocol addresses. */
+  readonly deployment: Deployment
+  /** Public relay client. */
+  readonly publicClient: PublicClient
+  /** Configured connected signer, if present. */
+  readonly walletClient: WalletClient | undefined
+  /** Configured local signer, if present. */
+  readonly account: LocalAccount | undefined
+  /** Gas-limit overrides by action. */
+  readonly gas: GasOverrides
+  /** Whether to pin reads to a block. */
+  readonly pinReads: boolean
+  /** Mirror Node REST helpers. */
+  readonly mirror: ReturnType<typeof makeMirror>
+}
+
+// ==================== Action ====================
+
+/** Create a browser-safe client for standalone SDK actions. */
+export function createVaneClient(config: VaneConfig): VaneClient {
+  const { network, account } = config
+  if (network !== 'testnet')
+    throw new TypeError('Vane only supports Hedera testnet.')
+
+  const { chain, mirrorUrl } = networks[network]
+  const deployment = deploymentFor(config.deployment)
+  const transport = config.transport ?? http(config.rpcUrl, { timeout: 10_000 })
+  const publicClient = createPublicClient({ chain, transport, cacheTime: 750 })
+  const walletClient =
+    config.walletClient ??
+    (account && createWalletClient({ chain, transport, account }))
+
+  return {
+    network,
+    chain,
+    deployment,
+    publicClient,
+    walletClient,
+    account,
+    gas: config.gas ?? {},
+    pinReads: config.pinReads ?? true,
+    mirror: makeMirror(config.mirrorUrl ?? mirrorUrl),
+  }
+}

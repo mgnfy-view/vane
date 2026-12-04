@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": ".",
+    "paths": {
+      "@vane/sdk": ["./src/index.ts"]
+    }
+  },
+  "include": ["src", "scripts", "test"]
+}
