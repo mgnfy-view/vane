@@ -3,7 +3,7 @@ pragma solidity 0.8.28;
 
 import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 
-/// @title Underwriter vault interface.
+/// @title IVaneVault.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Holds an underwriter's collateral and epoch-specific offers.
 interface IVaneVault {
@@ -11,11 +11,12 @@ interface IVaneVault {
 
     /// @notice Owner-configured constraints for sales against one index.
     struct RiskLimits {
-        /// @notice Maximum locked payout in USDC base units. Zero disables sales.
+        /// @notice Maximum locked payout for this index across all unsettled positions, in USDC base units.
+        ///         Zero disables new sales.
         uint128 maxExposure;
         /// @notice Minimum premium as a share of maximum payout, in basis points.
         uint16 minPremiumRateBps;
-        /// @notice Maximum relative index move since publication.
+        /// @notice Maximum relative movement from the offer's index price, in basis points.
         uint32 maxIndexMoveBps;
     }
 
@@ -116,7 +117,7 @@ interface IVaneVault {
     error VaneVault__UnregisteredFeed();
     /// @notice The premium is below the owner's minimum rate for the offer's maximum payout.
     error VaneVault__PremiumRateTooLow();
-    /// @notice The offer needs a fresh index anchor before purchase.
+    /// @notice The offer is expired, the index is disabled, or the recorded prices require a fresh offer.
     error VaneVault__StaleOffer();
     /// @notice New sales at this vault are paused.
     error VaneVault__SalesPaused();

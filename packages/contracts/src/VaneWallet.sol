@@ -12,7 +12,7 @@ import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 
 import { Hedera } from "src/libraries/Hedera.sol";
 
-/// @title Policy wallet.
+/// @title VaneWallet.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Holds a user's USDC and limits the authority of an authorized buying agent.
 /// @dev The owner can revoke the agent or change limits. The market only receives an allowance for the current batch.

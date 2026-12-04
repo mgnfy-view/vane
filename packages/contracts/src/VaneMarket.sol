@@ -17,7 +17,7 @@ import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 
 import { VaneVault } from "src/VaneVault.sol";
 
-/// @title Cover market.
+/// @title VaneMarket.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Sells fully collateralized cover and settles the completed interval.
 /// @dev All vaults use one epoch clock. The purchasing address pays the premium and receives the payout.
@@ -139,7 +139,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice Settle part of a matured vault epoch with a caller-selected step limit.
-    /// @dev Anyone can call after cover ends. The cursor advances on success, including over settled positions.
+    /// @dev Anyone can call from cover end onward, including after the capital withdrawal window closes.
+    ///      The cursor advances over settled positions as well as newly processed positions.
     /// @param _vault Registered underwriter vault.
     /// @param _epoch Target cover epoch.
     /// @param _limit Maximum number of position slots to examine.
@@ -161,7 +162,7 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice Settle one matured position independently of its batch.
-    /// @dev Anyone can call it. Repeated settlement of the same position has no effect.
+    /// @dev Anyone can call from cover end onward. Repeated settlement of the same position has no effect.
     /// @param _id Global position identifier.
     function settlePosition(uint256 _id) external nonReentrant {
         Position storage position = positions[_id];
@@ -333,7 +334,7 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
 
     /// @notice Read a position's terms and settlement status.
     /// @param _id Global position identifier.
-    /// @return Position data, including its actual payout after settlement.
+    /// @return Position data, including the calculated payout after settlement even if delivery was deferred.
     function positionAt(uint256 _id) external view returns (Position memory) {
         return positions[_id];
     }
@@ -345,8 +346,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @param _epoch Target cover epoch.
     /// @return Start of sales.
     /// @return End of sales and start of cover.
-    /// @return End of cover and start of settlement.
-    /// @return End of settlement.
+    /// @return End of cover and start of the capital withdrawal window.
+    /// @return End of the capital withdrawal window. Positions remain eligible for settlement afterward.
     function epochTimes(uint256 _epoch) public view returns (uint256, uint256, uint256, uint256) {
         uint256 saleStart = firstSaleStart + _epoch * coverDuration;
         uint256 coverStart = saleStart + saleDuration;

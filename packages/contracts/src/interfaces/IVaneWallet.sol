@@ -5,7 +5,7 @@ import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 
-/// @title Policy wallet interface.
+/// @title IVaneWallet.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Holds a user's USDC and limits the authority of an authorized buying agent.
 interface IVaneWallet {
@@ -13,7 +13,7 @@ interface IVaneWallet {
 
     /// @notice Wallet-wide budget and agent purchase limits.
     struct Limits {
-        /// @notice Aggregate premium budget in USDC base units.
+        /// @notice Combined premium budget for owner and agent purchases in one epoch, in USDC base units.
         uint128 epochPremiumBudget;
         /// @notice Maximum total premium the agent may spend in one epoch, in USDC base units.
         uint128 agentAllowance;
@@ -66,7 +66,7 @@ interface IVaneWallet {
     error VaneWallet__InvalidAgentExpiry();
     /// @notice The caller's agent authorization has expired.
     error VaneWallet__AgentExpired();
-    /// @notice The purchase has no orders or the settlement limit is zero.
+    /// @notice The wallet purchase has no orders.
     error VaneWallet__EmptyBatch();
     /// @notice Orders in a wallet batch must use the same epoch.
     error VaneWallet__EpochMismatch();

@@ -9,7 +9,7 @@ import { IVaneWalletFactory } from "src/interfaces/IVaneWalletFactory.sol";
 
 import { VaneWallet } from "src/VaneWallet.sol";
 
-/// @title Policy wallet factory.
+/// @title VaneWalletFactory.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Creates one native-USDC policy wallet per owner.
 /// @dev The factory initializes each clone and associates it with USDC in the same transaction.

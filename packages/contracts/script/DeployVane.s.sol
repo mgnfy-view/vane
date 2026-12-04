@@ -14,7 +14,7 @@ import { VaneLens } from "src/VaneLens.sol";
 import { VaneMarket } from "src/VaneMarket.sol";
 import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 
-/// @title Vane protocol deployment.
+/// @title DeployVane.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Deploy the cover market, wallet factory, two model feeds, and read-only lens.
 /// @dev Reads public configuration. Foundry only broadcasts when the operator supplies broadcast options.
@@ -25,7 +25,7 @@ contract DeployVane is Script {
     struct Config {
         /// @notice Native USDC token facade on the selected network.
         IERC20 usdc;
-        /// @notice Market timing and settlement execution bounds.
+        /// @notice Market timing for the sale, cover, and settlement windows.
         IVaneMarket.EpochConfig epoch;
         /// @notice Contract owner authorized to manage both initial feeds.
         address feedOwner;

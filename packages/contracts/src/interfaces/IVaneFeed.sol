@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-/// @title Model feed interface.
+/// @title IVaneFeed.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Records a model's price in USDC base units per million output tokens.
 interface IVaneFeed {
@@ -61,7 +61,7 @@ interface IVaneFeed {
     /// @notice The requested timestamp is in the future.
     /// @param _timestamp Unix timestamp in seconds.
     error VaneFeed__FutureTimestamp(uint256 _timestamp);
-    /// @notice The requested averaging interval is empty, reversed, or outside observable history.
+    /// @notice The requested averaging interval is empty or reversed.
     /// @param _start Inclusive interval start in Unix seconds.
     /// @param _end Exclusive interval end in Unix seconds.
     error VaneFeed__InvalidInterval(uint256 _start, uint256 _end);

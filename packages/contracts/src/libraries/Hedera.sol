@@ -5,7 +5,7 @@ import { IHederaTokenService } from "hiero-contracts/contracts/token-service/IHe
 
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
-/// @title Hedera system contracts.
+/// @title Hedera.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Associates contracts with native HTS tokens.
 library Hedera {

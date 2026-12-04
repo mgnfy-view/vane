@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 
-/// @title Policy wallet factory interface.
+/// @title IVaneWalletFactory.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Creates one native-USDC policy wallet per owner.
 interface IVaneWalletFactory {

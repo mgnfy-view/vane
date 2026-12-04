@@ -7,7 +7,7 @@ import { SafeCast } from "@openzeppelin-contracts/utils/math/SafeCast.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 
-/// @title Model feed.
+/// @title VaneFeed.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Records a model's price in USDC base units per million output tokens.
 /// @dev Each price applies from its observation timestamp until the next observation.
@@ -158,7 +158,7 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
     }
 
     /// @notice Read the price effective at a historical timestamp.
-    /// @dev The timestamp must be within recorded history and no later than the current block.
+    /// @dev Accepts timestamps from the first observation through the current block. The latest price carries forward.
     /// @param _timestamp Unix timestamp in seconds.
     /// @return Price in USDC base units per million output tokens.
     function priceAt(uint256 _timestamp) external view returns (uint256) {
@@ -166,6 +166,7 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
     }
 
     /// @notice Find the first observation strictly after a timestamp.
+    /// @dev A timestamp before the first observation returns that observation's timestamp. A future timestamp reverts.
     /// @param _timestamp Unix timestamp in seconds.
     /// @return Observation timestamp, or zero if there is no later report.
     function nextUpdateAfter(uint256 _timestamp) external view returns (uint256) {
@@ -192,7 +193,7 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
     /// @notice Read the price-time integral from the first observation to a timestamp.
     /// @dev The latest price carries forward through the current block.
     /// @param _timestamp Unix timestamp in seconds.
-    /// @return Cumulative price multiplied by elapsed seconds.
+    /// @return Sum of each price multiplied by its elapsed seconds since the first observation.
     function cumulativePriceAt(uint256 _timestamp) public view returns (uint256) {
         uint256 index = _observationIndexAt(_timestamp);
 

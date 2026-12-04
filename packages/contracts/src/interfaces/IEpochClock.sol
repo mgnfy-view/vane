@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-/// @title Cover epoch clock interface.
+/// @title IEpochClock.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice The shared market clock for overlapping sale, cover, and settlement windows.
 interface IEpochClock {

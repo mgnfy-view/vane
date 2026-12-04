@@ -6,7 +6,7 @@ import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 import { IVaneWalletFactory } from "src/interfaces/IVaneWalletFactory.sol";
 
-/// @title Vane lens interface.
+/// @title IVaneLens.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Aggregates protocol data for the epoch, feed, offer, wallet, and vault screens.
 interface IVaneLens {

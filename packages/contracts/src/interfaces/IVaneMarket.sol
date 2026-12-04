@@ -6,7 +6,7 @@ import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 import { IEpochClock } from "src/interfaces/IEpochClock.sol";
 import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 
-/// @title Cover market interface.
+/// @title IVaneMarket.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Sells fully collateralized cover and settles the completed interval.
 interface IVaneMarket is IEpochClock {
@@ -60,7 +60,7 @@ interface IVaneMarket is IEpochClock {
         uint128 units;
         /// @notice Paid premium in USDC base units.
         uint256 premium;
-        /// @notice Final payout in USDC base units after settlement.
+        /// @notice Calculated payout in USDC base units. Delivery can be deferred.
         uint256 payout;
         /// @notice Whether the payout has been calculated and released or reserved for retry.
         bool settled;
@@ -104,7 +104,7 @@ interface IVaneMarket is IEpochClock {
         uint256 _premium,
         uint256 _maximumPayout
     );
-    /// @notice The market calculated and released the payout for a position.
+    /// @notice The market settled a position and the vault delivered or reserved any nonzero payout.
     /// @param _positionId Global position identifier.
     /// @param _averagePrice Average index price used for settlement.
     /// @param _payout Calculated payout in USDC base units.

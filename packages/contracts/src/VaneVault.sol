@@ -15,7 +15,7 @@ import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 
 import { Hedera } from "src/libraries/Hedera.sol";
 
-/// @title Underwriter vault.
+/// @title VaneVault.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Holds an underwriter's collateral and epoch-specific offers.
 /// @dev The market is the sole caller allowed to change exposure. Locked exposure and deferred payouts are reserved.
@@ -138,7 +138,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     // ==================== User actions ====================
 
     /// @notice Return unreserved USDC to the underwriter.
-    /// @dev Only the owner can withdraw before the first sale or during settlement.
+    /// @dev Only the owner can withdraw before the first sale or while a capital withdrawal window is open.
     ///      Open exposure and deferred payouts stay reserved.
     /// @param _amount Amount withdrawn in USDC base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {

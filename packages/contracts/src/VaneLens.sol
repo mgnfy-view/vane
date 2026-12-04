@@ -8,7 +8,7 @@ import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 import { IVaneWalletFactory } from "src/interfaces/IVaneWalletFactory.sol";
 
-/// @title Vane lens.
+/// @title VaneLens.
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Read the protocol data needed for each dashboard screen in one call.
 /// @dev Reads the market, its vaults and feeds, and wallets created by the bound factory.
