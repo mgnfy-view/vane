@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import { Ownable } from "@openzeppelin-contracts/access/Ownable.sol";
-import { Test } from "forge-std/src/Test.sol";
+import { Test } from "forge-std/Test.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 

@@ -69,4 +69,14 @@ The wallet and vault reads return a zero address and empty feed list for owners 
 
 The underwriters then create their own vaults, configure supported model feeds, and transfer USDC directly to each vault address. For the demo, one vault backs the frontier model and the other backs both models. Buyers create wallets through the factory and fund them with USDC. Reporter, pricer, and purchase logs supply the on-chain records for off-chain Hedera Consensus Service mirroring.
 
-Run `make build`, `make test`, and `make fmt-check` from this directory. The integration suite mocks Hedera Token Service. A testnet rehearsal still needs to verify clone and vault association, native USDC transfers, and network timestamp behavior. The design relies on the approved model feeds and their reporters. An oracle that stops answering can keep its own positions locked, while unrelated positions can settle individually.
+The design relies on the approved model feeds and their reporters. An oracle that stops answering can keep its own positions locked, while unrelated positions can settle individually.
+
+## Tests
+
+Run `make deps`, `make build`, `make test`, and `make fmt-check` from this directory. `make test` runs the protocol integration suite against Hedera mainnet at block `72_433_403`, with native USDC `0.0.456858` and the pinned HTS emulator. It uses [Hedera Forking](https://github.com/hashgraph/hedera-forking).
+
+The fork defaults to the public Hashio RPC and uses the Hedera Mirror Node to read token state. Set `HEDERA_FORK_RPC_URL` to use a different mainnet RPC that serves the pinned block. `make test` enables Foundry FFI so the emulator can call `curl` and `cast`. The tests execute locally without credentials. For just the feed unit tests, run `forge test --match-contract VaneFeedTest`.
+
+The integration tests exercise vault and wallet association, native USDC transfers, and settlement in the fork. When the RPC exposes USDC as an EIP-7702 delegation, the fixture installs the emulator's HIP-719 proxy at the same forked address. Two failure tests inject a rejected association or ERC-20 transfer.
+
+A testnet rehearsal still needs to confirm USDC association when a factory-created wallet clone calls HTS through its implementation, and transfer behavior when the recipient has no USDC association.

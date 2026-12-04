@@ -15,6 +15,12 @@ checksum = "405dccc9d60d753f6abc412b4adf0359f4390f65dbadbbb277a12b4946ed8969"
 integrity = "5fb4325b60d7d4194bd0481e2f94398cf1d9c6561dd12a66fb2748ef4a68205f"
 
 [[dependencies]]
+name = "hedera-forking"
+version = "0.1.2-3c494cd"
+git = "https://github.com/hashgraph/hedera-forking.git"
+rev = "3c494cd8801c785f6f76d2725a6288015abc91ea"
+
+[[dependencies]]
 name = "hiero-contracts"
 version = "0.2.0"
 git = "https://github.com/hiero-ledger/hiero-contracts.git"

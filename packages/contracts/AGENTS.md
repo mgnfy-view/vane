@@ -11,4 +11,4 @@
 ## Verification
 
 - Run `forge fmt`, `forge build`, and `forge test` from this package after Solidity changes. The Makefile exposes these as `make fmt`, `make build`, and `make test`.
-- Exercise authorization and failure paths when changing purchases, custody, or settlement. The local integration suite mocks Hedera's system contracts. Report live testnet verification separately when performed.
+- Exercise authorization and failure paths when changing purchases, custody, or settlement. Run `make test` for the Hedera mainnet fork suite and feed unit tests. The fork uses upstream HTS emulation, so report live network verification separately when performed.

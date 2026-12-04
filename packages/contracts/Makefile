@@ -7,7 +7,7 @@ deps:
 	forge soldeer install --config-location foundry
 
 test:
-	forge test
+	forge test --ffi
 
 fmt:
 	forge fmt

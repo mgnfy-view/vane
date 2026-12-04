@@ -84,7 +84,7 @@ SafeCast.toUint128(_value);
 ## Scripts
 
 - Use a `Config` struct and `_loadConfig()` reading variables listed in `.env.example`.
-- Import `Script` from `forge-std/src/Script.sol` using the Soldeer remapping in `remappings.txt`.
+- Import `Script` from `forge-std/Script.sol` using the source-root remapping in `remappings.txt`.
 - Use `vm.startBroadcast()` and `vm.stopBroadcast()` for stateful execution.
 - Keep deployment scripts separate from provider or admin configuration scripts.
 - Keep scripts deterministic and secrets out of source.

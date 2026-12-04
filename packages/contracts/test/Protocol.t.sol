@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
+import { IHRC719 } from "hedera-forking/contracts/IHRC719.sol";
+import { IHederaTokenService } from "hiero-contracts/contracts/token-service/IHederaTokenService.sol";
+
 import { Ownable } from "@openzeppelin-contracts/access/Ownable.sol";
-import { ERC20 } from "@openzeppelin-contracts/token/ERC20/ERC20.sol";
-import { Test } from "forge-std/src/Test.sol";
+import { Test } from "forge-std/Test.sol";
+import { Hsc } from "hedera-forking/contracts/Hsc.sol";
+import { HTS_ADDRESS, HtsSystemContract } from "hedera-forking/contracts/HtsSystemContract.sol";
+import { HtsSystemContractJson } from "hedera-forking/contracts/HtsSystemContractJson.sol";
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
@@ -19,44 +25,9 @@ import { VaneMarket } from "src/VaneMarket.sol";
 import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 import { Hedera } from "src/libraries/Hedera.sol";
 
-contract MockUsdc is ERC20 {
-    error MockUsdc__RecipientBlocked();
-
-    mapping(address => bool) public blocked;
-
-    constructor() ERC20("Mock USDC", "USDC") { }
-
-    function decimals() public pure override returns (uint8) {
-        return 6;
-    }
-
-    function mint(address _recipient, uint256 _amount) external {
-        _mint(_recipient, _amount);
-    }
-
-    function setBlocked(address _recipient, bool _value) external {
-        blocked[_recipient] = _value;
-    }
-
-    function _update(address _from, address _to, uint256 _amount) internal override {
-        if (blocked[_to]) revert MockUsdc__RecipientBlocked();
-        super._update(_from, _to, _amount);
-    }
-}
-
-contract MockTokenService {
-    mapping(address => address) public associatedToken;
-    bool public fails;
-
-    function setFails(bool _value) external {
-        fails = _value;
-    }
-
-    function associateToken(address _account, address _token) external returns (int64) {
-        if (msg.sender != _account || fails) return HederaResponseCodes.INVALID_SIGNATURE;
-        if (associatedToken[_account] == _token) return HederaResponseCodes.TOKEN_ALREADY_ASSOCIATED_TO_ACCOUNT;
-        associatedToken[_account] = _token;
-        return HederaResponseCodes.SUCCESS;
+contract ForkHts is HtsSystemContractJson {
+    function installHip719Proxy(address _token) external {
+        deployHIP719Proxy(_token);
     }
 }
 
@@ -87,12 +58,15 @@ contract UnresponsiveIndex {
 }
 
 contract ProtocolTest is Test {
-    uint64 private constant SALE_START = 1_000;
-    uint64 private constant COVER_START = 1_100;
-    uint64 private constant COVER_END = 1_300;
-    uint64 private constant SETTLEMENT_END = 1_400;
-    uint64 private constant NEXT_SALE_START = 1_200;
-    uint64 private constant NEXT_COVER_END = 1_500;
+    uint256 private constant FORK_BLOCK = 72_433_403;
+    IERC20 private constant USDC = IERC20(0x000000000000000000000000000000000006f89a);
+    // Sales begin ten seconds after the pinned block's timestamp.
+    uint64 private constant SALE_START = 1_733_457_374;
+    uint64 private constant COVER_START = SALE_START + 100;
+    uint64 private constant COVER_END = COVER_START + 200;
+    uint64 private constant SETTLEMENT_END = COVER_END + 100;
+    uint64 private constant NEXT_SALE_START = SALE_START + 200;
+    uint64 private constant NEXT_COVER_END = COVER_END + 200;
     uint64 private constant AGENT_EXPIRY = SALE_START + 1 days;
     uint64 private constant PRICER_EXPIRY = SALE_START + 2 days;
     uint64 private constant QUOTE_LIFETIME = 30;
@@ -102,8 +76,6 @@ contract ProtocolTest is Test {
     uint128 private constant CAPITAL = 100e6;
     uint128 private constant DEFAULT_COVER_UNITS = 24;
 
-    MockTokenService private constant HTS = MockTokenService(address(0x167));
-
     address private immutable writer = makeAddr("underwriter");
     address private immutable secondWriter = makeAddr("other underwriter");
     address private immutable pricer = makeAddr("pricer");
@@ -111,7 +83,6 @@ contract ProtocolTest is Test {
     address private immutable agent = makeAddr("agent");
     address private immutable reporter = makeAddr("reporter");
 
-    MockUsdc private usdc;
     VaneMarket private market;
     VaneWalletFactory private factory;
     VaneLens private lens;
@@ -122,11 +93,17 @@ contract ProtocolTest is Test {
     VaneFeed private secondFeed;
 
     function setUp() public {
-        vm.warp(SALE_START - 10);
-        vm.etch(address(HTS), address(new MockTokenService()).code);
-        usdc = new MockUsdc();
+        vm.createSelectFork(vm.envOr("HEDERA_FORK_RPC_URL", vm.rpcUrl("hedera_mainnet")), FORK_BLOCK);
+        assertEq(block.chainid, 295);
+        Hsc.htsSetup();
+        // Hashio exposes the HTS facade as an EIP-7702 designation. The emulator expects HIP-719 proxy calldata.
+        if (keccak256(address(USDC).code) == keccak256(abi.encodePacked(hex"ef0100", HTS_ADDRESS))) {
+            vm.etch(HTS_ADDRESS, type(ForkHts).runtimeCode);
+            ForkHts(HTS_ADDRESS).installHip719Proxy(address(USDC));
+        }
+
         market = new VaneMarket(
-            usdc,
+            USDC,
             IVaneMarket.EpochConfig(
                 SALE_START, COVER_START - SALE_START, COVER_END - COVER_START, SETTLEMENT_END - COVER_END
             )
@@ -138,14 +115,14 @@ contract ProtocolTest is Test {
             address(this),
             reporter,
             3e6,
-            address(usdc),
+            address(USDC),
             IVaneFeed.Metadata("First Provider", "first-model", "https://example.com/first")
         );
         secondFeed = new VaneFeed(
             address(this),
             reporter,
             4e6,
-            address(usdc),
+            address(USDC),
             IVaneFeed.Metadata("Second Provider", "second-model", "https://example.com/second")
         );
         market.addFeed(address(firstFeed));
@@ -156,7 +133,9 @@ contract ProtocolTest is Test {
         vm.prank(buyer);
         wallet =
             factory.createWallet(agent, AGENT_EXPIRY, IVaneWallet.Limits(10e6, 3e6, 2_000, DEFAULT_COVER_UNITS), caps);
-        usdc.mint(address(wallet), 100e6);
+        deal(address(USDC), address(wallet), 100e6);
+        // Cache the initial allowance in the fork fixture so each fuzz run starts with the same zero allowance.
+        assertEq(USDC.allowance(address(wallet), address(market)), 0);
 
         vault = _fundVault(writer, false);
         secondVault = _fundVault(secondWriter, true);
@@ -169,7 +148,7 @@ contract ProtocolTest is Test {
 
     function testVaultAndCloneAreAssociatedAndRegistered() public view {
         assertEq(factory.walletOf(buyer), address(wallet));
-        assertEq(HTS.associatedToken(address(wallet)), address(usdc));
+        _assertAssociated(address(wallet));
         assertEq(wallet.owner(), buyer);
         assertEq(wallet.agent(), agent);
         assertEq(wallet.agentExpiry(), AGENT_EXPIRY);
@@ -180,7 +159,7 @@ contract ProtocolTest is Test {
         assertTrue(secondExplicit);
         assertEq(secondCap, 12);
         assertEq(market.vaultOf(writer), address(vault));
-        assertEq(HTS.associatedToken(address(vault)), address(usdc));
+        _assertAssociated(address(vault));
         assertEq(vault.pricerExpiry(), PRICER_EXPIRY);
 
         address[] memory listedVaults = market.vaults();
@@ -339,13 +318,13 @@ contract ProtocolTest is Test {
     }
 
     function testLensRejectsFactoryFromAnotherMarket() public {
-        VaneMarket otherMarket = new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 100, 200, 100));
+        VaneMarket otherMarket = new VaneMarket(USDC, IVaneMarket.EpochConfig(SALE_START, 100, 200, 100));
         vm.expectRevert(IVaneLens.VaneLens__InvalidConfiguration.selector);
         new VaneLens(otherMarket, factory);
     }
 
     function testCannotRegisterFeedWithDifferentQuoteToken() public {
-        UnresponsiveIndex index = new UnresponsiveIndex(address(new MockUsdc()));
+        UnresponsiveIndex index = new UnresponsiveIndex(makeAddr("other quote token"));
 
         vm.expectRevert(IVaneMarket.VaneMarket__InvalidFeed.selector);
         market.addFeed(address(index));
@@ -376,7 +355,7 @@ contract ProtocolTest is Test {
     }
 
     function testFeedRegistryFollowsTwoStepOwnership() public {
-        address feed = address(new UnresponsiveIndex(address(usdc)));
+        address feed = address(new UnresponsiveIndex(address(USDC)));
         market.transferOwnership(writer);
 
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, writer));
@@ -396,7 +375,7 @@ contract ProtocolTest is Test {
     }
 
     function testCannotEnableSalesForUnregisteredFeed() public {
-        UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
+        UnresponsiveIndex index = new UnresponsiveIndex(address(USDC));
         vm.expectRevert(IVaneVault.VaneVault__InvalidConfiguration.selector);
         vm.prank(writer);
         vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));
@@ -429,11 +408,15 @@ contract ProtocolTest is Test {
         assertEq(market.positionAt(0).payout, 2e6);
         assertEq(market.positionAt(1).payout, 3e6);
         assertEq(vault.totalLocked(), 0);
-        assertEq(usdc.balanceOf(address(wallet)), 104e6);
+        assertEq(USDC.balanceOf(address(wallet)), 104e6);
     }
 
     function testAssociationFailureRollsBackRegistries() public {
-        HTS.setFails(true);
+        vm.mockCall(
+            HTS_ADDRESS,
+            abi.encodeWithSelector(IHederaTokenService.associateToken.selector),
+            abi.encode(HederaResponseCodes.INVALID_SIGNATURE)
+        );
         address newOwner = makeAddr("new owner");
         bytes memory failure = abi.encodeWithSelector(
             Hedera.Hedera__TokenAssociationFailed.selector, int64(HederaResponseCodes.INVALID_SIGNATURE)
@@ -485,10 +468,10 @@ contract ProtocolTest is Test {
         uint256[] memory ids = wallet.buyCover(orders);
 
         assertEq(ids.length, 2);
-        assertEq(usdc.balanceOf(address(wallet)), 97.4e6);
-        assertEq(usdc.allowance(address(wallet), address(market)), 0);
-        assertEq(usdc.balanceOf(address(vault)), CAPITAL + 0.8e6);
-        assertEq(usdc.balanceOf(address(secondVault)), CAPITAL + 1.8e6);
+        assertEq(USDC.balanceOf(address(wallet)), 97.4e6);
+        assertEq(USDC.allowance(address(wallet), address(market)), 0);
+        assertEq(USDC.balanceOf(address(vault)), CAPITAL + 0.8e6);
+        assertEq(USDC.balanceOf(address(secondVault)), CAPITAL + 1.8e6);
         assertEq(vault.totalLocked(), 8e6);
         assertEq(secondVault.totalLocked(), 12e6);
         assertEq(wallet.premiumByEpoch(0), 2.6e6);
@@ -524,21 +507,22 @@ contract ProtocolTest is Test {
         assertTrue(first.settled);
         assertEq(first.payout, 12e6);
         assertEq(market.positionAt(1).payout, 8e6);
-        assertEq(usdc.balanceOf(address(wallet)), 118e6);
+        assertEq(USDC.balanceOf(address(wallet)), 118e6);
         assertEq(vault.totalLocked(), 0);
         assertEq(vault.lockedByIndex(address(firstFeed)), 0);
 
         market.settleBatch(address(vault), 0, 2);
         market.settlePosition(0);
-        assertEq(usdc.balanceOf(address(wallet)), 118e6);
+        assertEq(USDC.balanceOf(address(wallet)), 118e6);
         vm.prank(writer);
         vault.withdrawUnlocked(82e6);
-        assertEq(usdc.balanceOf(address(vault)), 0);
+        assertEq(USDC.balanceOf(address(vault)), 0);
     }
 
     function testBlockedPayoutRemainsReservedAndCanBeRetried() public {
         _buy(vault, 0, 10);
-        usdc.setBlocked(address(wallet), true);
+        // Inject a rejected transfer while keeping the forked USDC facade for funding and retries.
+        vm.mockCall(address(USDC), abi.encodeCall(IERC20.transfer, (address(wallet), 10e6)), abi.encode(false));
         vm.warp(COVER_END);
         market.settleBatch(address(vault), 0, 1);
         assertEq(vault.totalLocked(), 0);
@@ -549,9 +533,9 @@ contract ProtocolTest is Test {
         vm.prank(writer);
         vault.withdrawUnlocked(92e6 + 1);
 
-        usdc.setBlocked(address(wallet), false);
+        vm.clearMockedCalls();
         vault.claimPayout(address(wallet));
-        assertEq(usdc.balanceOf(address(wallet)), 108e6);
+        assertEq(USDC.balanceOf(address(wallet)), 108e6);
         assertEq(vault.totalClaimable(), 0);
     }
 
@@ -567,11 +551,11 @@ contract ProtocolTest is Test {
         (uint256 sold, uint256 settled) = market.epochStatus(address(vault), 0);
         assertEq(sold, 2);
         assertEq(settled, 2);
-        assertEq(usdc.balanceOf(address(wallet)), 108e6);
+        assertEq(USDC.balanceOf(address(wallet)), 108e6);
     }
 
     function testUnresponsiveIndexDoesNotBlockIndividualSettlementForAnotherIndex() public {
-        UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
+        UnresponsiveIndex index = new UnresponsiveIndex(address(USDC));
         market.addFeed(address(index));
         _setCoverCap(address(index), 5);
         vm.prank(writer);
@@ -598,9 +582,9 @@ contract ProtocolTest is Test {
         assertFalse(market.isCapitalWindowOpen());
         uint256 availableBefore = vault.availableCapital();
 
-        usdc.mint(writer, 1e6);
+        deal(address(USDC), writer, USDC.balanceOf(writer) + 1e6);
         vm.prank(writer);
-        assertTrue(usdc.transfer(address(vault), 1e6));
+        assertTrue(USDC.transfer(address(vault), 1e6));
         assertEq(vault.availableCapital(), availableBefore + 1e6);
     }
 
@@ -644,17 +628,17 @@ contract ProtocolTest is Test {
 
     function testRejectsZeroFirstSaleStart() public {
         vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
-        new VaneMarket(usdc, IVaneMarket.EpochConfig(0, 100, 200, 100));
+        new VaneMarket(USDC, IVaneMarket.EpochConfig(0, 100, 200, 100));
     }
 
     function testRejectsSaleLongerThanCover() public {
         vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
-        new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 201, 200, 100));
+        new VaneMarket(USDC, IVaneMarket.EpochConfig(SALE_START, 201, 200, 100));
     }
 
     function testRejectsSettlementAsLongAsCover() public {
         vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
-        new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 100, 200, 200));
+        new VaneMarket(USDC, IVaneMarket.EpochConfig(SALE_START, 100, 200, 200));
     }
 
     function testCurrentSaleEpochUsesInclusiveStartAndExclusiveEnd() public {
@@ -667,7 +651,7 @@ contract ProtocolTest is Test {
     }
 
     function testCurrentSaleEpochSwitchesAtBoundaryForBackToBackSales() public {
-        VaneMarket backToBack = new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 200, 200, 199));
+        VaneMarket backToBack = new VaneMarket(USDC, IVaneMarket.EpochConfig(SALE_START, 200, 200, 199));
 
         _assertSaleEpoch(backToBack, NEXT_SALE_START - 1, true, 0);
         _assertSaleEpoch(backToBack, NEXT_SALE_START, true, 1);
@@ -700,7 +684,7 @@ contract ProtocolTest is Test {
         vm.prank(writer);
         vault.withdrawUnlocked(available);
         assertEq(vault.availableCapital(), 0);
-        assertEq(usdc.balanceOf(address(vault)), 18e6);
+        assertEq(USDC.balanceOf(address(vault)), 18e6);
 
         vm.prank(reporter);
         firstFeed.reportPrice(4e6);
@@ -734,7 +718,7 @@ contract ProtocolTest is Test {
         wallet.buyCover(orders);
 
         assertEq(vault.totalLocked(), 0);
-        assertEq(usdc.balanceOf(address(wallet)), 100e6);
+        assertEq(USDC.balanceOf(address(wallet)), 100e6);
         (uint256 sold,) = market.epochStatus(address(vault), 0);
         assertEq(sold, 0);
         assertEq(wallet.premiumByEpoch(0), 0);
@@ -753,7 +737,7 @@ contract ProtocolTest is Test {
         vm.expectRevert(IVaneVault.VaneVault__InsufficientCapacity.selector);
         vm.prank(agent);
         wallet.buyCover(_single(_order(unfunded, 0, 1)));
-        assertEq(usdc.balanceOf(address(unfunded)), 0);
+        assertEq(USDC.balanceOf(address(unfunded)), 0);
     }
 
     function testPositionsSettleInCallerSizedBatches() public {
@@ -780,7 +764,7 @@ contract ProtocolTest is Test {
         assertEq(sold, 4);
         assertEq(settled, 4);
         assertEq(vault.totalLocked(), 0);
-        assertEq(usdc.balanceOf(address(wallet)), 103.2e6);
+        assertEq(USDC.balanceOf(address(wallet)), 103.2e6);
     }
 
     function testWalletAppliesSharedEpochBudgetToOwnerAndAgent() public {
@@ -1031,7 +1015,7 @@ contract ProtocolTest is Test {
         wallet.setAgent(address(this), AGENT_EXPIRY);
         vm.prank(buyer);
         wallet.withdraw(1e6);
-        assertEq(usdc.balanceOf(buyer), 1e6);
+        assertEq(USDC.balanceOf(buyer), 1e6);
     }
 
     function testOrderPremiumLimitAndPricerPermissions() public {
@@ -1241,7 +1225,7 @@ contract ProtocolTest is Test {
         assertTrue(market.positionAt(ids[1]).settled);
         assertEq(market.positionAt(ids[1]).payout, 12e6);
         assertEq(secondVault.totalLocked(), 0);
-        assertEq(usdc.balanceOf(address(wallet)), 109e6);
+        assertEq(USDC.balanceOf(address(wallet)), 109e6);
     }
 
     function testVaultRejectsOfferForAnUnsupportedModel() public {
@@ -1258,6 +1242,13 @@ contract ProtocolTest is Test {
         assertEq(epoch, _epoch);
     }
 
+    function _assertAssociated(address _account) private view {
+        // HIP-719's isAssociated requires an account on the mirror node. Check the emulator's slot for a local clone.
+        (uint32 accountId,) = HtsSystemContract(HTS_ADDRESS).getAccountId(_account);
+        bytes32 slot = bytes32(abi.encodePacked(IHRC719.isAssociated.selector, uint192(0), accountId));
+        assertEq(vm.load(address(USDC), slot), bytes32(uint256(1)));
+    }
+
     function _setCoverCap(address _feed, uint128 _units) private {
         IVaneWallet.CoverCapInput[] memory caps = new IVaneWallet.CoverCapInput[](1);
         caps[0] = IVaneWallet.CoverCapInput(_feed, _units);
@@ -1266,13 +1257,13 @@ contract ProtocolTest is Test {
     }
 
     function _fundVault(address _underwriter, bool _backsSecondModel) private returns (IVaneVault) {
-        usdc.mint(_underwriter, CAPITAL);
+        deal(address(USDC), _underwriter, CAPITAL);
         vm.startPrank(_underwriter);
         IVaneVault created = market.createVault(pricer, PRICER_EXPIRY);
         IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(100e6, 500, 1_000);
         created.setRiskLimits(address(firstFeed), limits);
         if (_backsSecondModel) created.setRiskLimits(address(secondFeed), limits);
-        assertTrue(usdc.transfer(address(created), CAPITAL));
+        assertTrue(USDC.transfer(address(created), CAPITAL));
         vm.stopPrank();
         return created;
     }

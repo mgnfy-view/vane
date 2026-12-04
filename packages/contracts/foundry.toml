@@ -8,6 +8,12 @@ evm_version = "prague"
 optimizer = true
 libs = ["dependencies"]
 auto_detect_remappings = false
+# The upstream emulator exceeds solc's legacy stack allocation.
+additional_compiler_profiles = [{ name = "hedera-fork", via_ir = true }]
+compilation_restrictions = [{ paths = "dependencies/hedera-forking-*/contracts/**", via_ir = true }]
+
+[rpc_endpoints]
+hedera_mainnet = "https://mainnet.hashio.io/api"
 
 [fmt]
 line_length = 120
@@ -16,10 +22,10 @@ bracket_spacing = true
 sort_imports = true
 
 [soldeer]
-remappings_regenerate = true
 remappings_version = false
 
 [dependencies]
 forge-std = "1.16.2"
 "@openzeppelin-contracts" = "5.4.0"
 hiero-contracts = { version = "0.2.0", git = "https://github.com/hiero-ledger/hiero-contracts.git", tag = "v0.2.0" }
+hedera-forking = { version = "0.1.2-3c494cd", git = "https://github.com/hashgraph/hedera-forking.git", rev = "3c494cd8801c785f6f76d2725a6288015abc91ea" }
