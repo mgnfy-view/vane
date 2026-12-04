@@ -137,7 +137,6 @@ contract ProtocolTest is Test {
             address(this),
             reporter,
             3e6,
-            20_000,
             address(usdc),
             IVaneFeed.Metadata("First Provider", "first-model", "https://example.com/first")
         );
@@ -145,7 +144,6 @@ contract ProtocolTest is Test {
             address(this),
             reporter,
             4e6,
-            20_000,
             address(usdc),
             IVaneFeed.Metadata("Second Provider", "second-model", "https://example.com/second")
         );

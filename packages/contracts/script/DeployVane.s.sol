@@ -31,8 +31,6 @@ contract DeployVane is Script {
         address feedOwner;
         /// @notice Initial authorized reporter for both feeds.
         address reporter;
-        /// @notice Relative change bound per price report, in basis points.
-        uint32 maxChangeBps;
         /// @notice Starting price for the first feed, in USDC base units per cover unit.
         uint192 firstPrice;
         /// @notice Starting price for the second feed, in USDC base units per cover unit.
@@ -67,20 +65,10 @@ contract DeployVane is Script {
         VaneWalletFactory factory = new VaneWalletFactory(market);
         IVaneFeed[] memory feeds = new IVaneFeed[](2);
         feeds[0] = new VaneFeed(
-            config.feedOwner,
-            config.reporter,
-            config.firstPrice,
-            config.maxChangeBps,
-            address(config.usdc),
-            config.firstModel
+            config.feedOwner, config.reporter, config.firstPrice, address(config.usdc), config.firstModel
         );
         feeds[1] = new VaneFeed(
-            config.feedOwner,
-            config.reporter,
-            config.secondPrice,
-            config.maxChangeBps,
-            address(config.usdc),
-            config.secondModel
+            config.feedOwner, config.reporter, config.secondPrice, address(config.usdc), config.secondModel
         );
         market.addFeed(address(feeds[0]));
         market.addFeed(address(feeds[1]));
@@ -105,7 +93,6 @@ contract DeployVane is Script {
         });
         config.feedOwner = vm.envAddress("VANE_FEED_OWNER");
         config.reporter = vm.envAddress("VANE_REPORTER");
-        config.maxChangeBps = SafeCast.toUint32(vm.envUint("VANE_FEED_MAX_CHANGE_BPS"));
         config.firstPrice = SafeCast.toUint192(vm.envUint("VANE_FIRST_MODEL_PRICE"));
         config.secondPrice = SafeCast.toUint192(vm.envUint("VANE_SECOND_MODEL_PRICE"));
         config.firstModel = IVaneFeed.Metadata({

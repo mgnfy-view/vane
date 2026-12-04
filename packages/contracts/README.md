@@ -4,7 +4,7 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 
 | Contract | Responsibility |
 | --- | --- |
-| `VaneFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
+| `VaneFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner manages reporter authorization. |
 | `VaneVault` | Holds USDC and tracks locked and deferred payouts. The owner sets per-model risk limits and delegates an expiring pricer key. The pricer posts and cancels offers inside those limits. |
 | `VaneMarket` | Registers approved feeds, lists underwriter vaults, executes purchases, and settles positions against the epoch's fixed cover interval. |
 | `VaneWallet` | Enforces a shared premium budget per epoch and a cover-unit cap for each model feed. Agent purchases also require a current authorization, room under the agent's epoch allowance, and a premium rate within the cap for each order. |
@@ -61,7 +61,7 @@ The wallet and vault reads return a zero address and empty feed list for owners 
 | `VANE_USDC` | Native USDC facade address for the selected Hedera network, shared by the market and both model feeds |
 | `VANE_FIRST_SALE_START` | Nonzero future Unix timestamp with time for vault setup and funding |
 | `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Positive durations in seconds. The sale lead time can be at most the cover length. The settlement window must be shorter than the cover length. |
-| `VANE_FEED_OWNER`, `VANE_REPORTER`, `VANE_FEED_MAX_CHANGE_BPS` | Feed administration and authorized reporting configuration |
+| `VANE_FEED_OWNER`, `VANE_REPORTER` | Feed administration and authorized reporting configuration |
 | `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE` | Initial prices of the two model feeds |
 | `VANE_FIRST_MODEL_PROVIDER`, `VANE_SECOND_MODEL_PROVIDER` | Provider names |
 | `VANE_FIRST_MODEL_ID`, `VANE_SECOND_MODEL_ID` | Exact model IDs used by the providers' APIs |

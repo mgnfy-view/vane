@@ -12,11 +12,6 @@ import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 /// @notice Records a model's price in USDC base units per million output tokens.
 /// @dev Each price applies from its observation timestamp until the next observation.
 contract VaneFeed is IVaneFeed, Ownable2Step {
-    // ==================== Constants ====================
-
-    /// @notice Basis-point denominator.
-    uint256 private constant BASIS_POINTS = 10_000;
-
     // ==================== Immutables ====================
 
     /// @notice Native Hedera USDC facade whose base units denominate the reported prices.
@@ -26,9 +21,6 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
 
     /// @notice Authorization of each reporting account.
     mapping(address reporter => bool authorized) public isReporter;
-
-    /// @notice Maximum relative movement allowed per price report.
-    uint32 public maxChangeBps;
 
     /// @notice Time-ordered checkpoints including the starting price.
     Observation[] public observations;
@@ -43,14 +35,12 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
     /// @param _initialOwner Initial administrative owner.
     /// @param _initialReporter First authorized reporting account.
     /// @param _initialPrice Starting price in USDC base units per million output tokens.
-    /// @param _initialMaxChangeBps Initial maximum relative report change, in basis points.
     /// @param _quoteToken Nonzero native USDC facade address for this network.
     /// @param _metadata Provider, API model ID, and public pricing reference. All three are required.
     constructor(
         address _initialOwner,
         address _initialReporter,
         uint192 _initialPrice,
-        uint32 _initialMaxChangeBps,
         address _quoteToken,
         Metadata memory _metadata
     ) Ownable(_initialOwner) {
@@ -64,7 +54,6 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
         quoteToken = _quoteToken;
         metadata = _metadata;
         _setReporter(_initialReporter, true);
-        _setMaxChange(_initialMaxChangeBps);
         _recordObservation(SafeCast.toUint64(block.timestamp), _initialPrice, 0);
     }
 
@@ -80,19 +69,10 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
         _setReporter(_reporter, _authorized);
     }
 
-    /// @notice Set the largest relative price change per observation.
-    /// @dev Only the owner can change this bound. A zero bound permits confirmations of the existing price.
-    /// @param _newMaxChangeBps New maximum relative change, in basis points.
-    function setMaxChangeBps(uint32 _newMaxChangeBps) external {
-        _checkOwner();
-
-        _setMaxChange(_newMaxChangeBps);
-    }
-
     // ==================== User actions ====================
 
     /// @notice Record a nonzero price effective at the current block timestamp.
-    /// @dev Only an authorized reporter can publish. Each distinct timestamp permits one bounded update.
+    /// @dev Only an authorized reporter can publish. The timestamp must be later than the previous observation.
     /// @param _newPrice Provider's USD price per million output tokens, expressed in USDC base units at 1 USDC per USD.
     function reportPrice(uint192 _newPrice) external {
         if (!isReporter[msg.sender]) revert VaneFeed__UnauthorizedReporter(msg.sender);
@@ -101,13 +81,6 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
         Observation storage latest = observations[observations.length - 1];
         uint64 timestamp = SafeCast.toUint64(block.timestamp);
         if (timestamp <= latest.timestamp) revert VaneFeed__TimestampAlreadyReported(timestamp);
-
-        uint256 previousPrice = latest.price;
-        uint256 change = _newPrice > previousPrice ? _newPrice - previousPrice : previousPrice - _newPrice;
-        uint32 limit = maxChangeBps;
-        if (change * BASIS_POINTS > previousPrice * limit) {
-            revert VaneFeed__PriceChangeExceedsLimit(latest.price, _newPrice, limit);
-        }
 
         _recordObservation(timestamp, _newPrice, _accrue(latest, timestamp));
     }
@@ -148,14 +121,6 @@ contract VaneFeed is IVaneFeed, Ownable2Step {
         isReporter[_reporter] = _authorized;
 
         emit ReporterSet(_reporter, _authorized);
-    }
-
-    /// @notice Update the relative price-change bound and emit it.
-    /// @param _newMaxChangeBps New maximum relative change, in basis points.
-    function _setMaxChange(uint32 _newMaxChangeBps) private {
-        maxChangeBps = _newMaxChangeBps;
-
-        emit MaxChangeSet(_newMaxChangeBps);
     }
 
     /// @notice Append a checkpoint and emit its price-time integral.

@@ -11,7 +11,6 @@ import { VaneFeed } from "src/VaneFeed.sol";
 contract VaneFeedTest is Test {
     uint64 private constant START = 1_000_000;
     uint192 private constant INITIAL_PRICE = 2_000_000;
-    uint32 private constant CHANGE_LIMIT = 5_000;
 
     address private owner = makeAddr("owner");
     address private reporter = makeAddr("reporter");
@@ -22,7 +21,7 @@ contract VaneFeedTest is Test {
 
     function setUp() public {
         vm.warp(START);
-        feed = new VaneFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, configuredMetadata);
+        feed = new VaneFeed(owner, reporter, INITIAL_PRICE, usdc, configuredMetadata);
     }
 
     function testInitialObservation() public view {
@@ -41,24 +40,24 @@ contract VaneFeedTest is Test {
 
     function testRejectsZeroQuoteToken() public {
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidQuoteToken.selector);
-        new VaneFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, address(0), configuredMetadata);
+        new VaneFeed(owner, reporter, INITIAL_PRICE, address(0), configuredMetadata);
     }
 
     function testRejectsEmptyMetadataFields() public {
         IVaneFeed.Metadata memory incomplete = configuredMetadata;
         delete incomplete.provider;
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidMetadata.selector);
-        new VaneFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
+        new VaneFeed(owner, reporter, INITIAL_PRICE, usdc, incomplete);
 
         incomplete = configuredMetadata;
         delete incomplete.modelId;
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidMetadata.selector);
-        new VaneFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
+        new VaneFeed(owner, reporter, INITIAL_PRICE, usdc, incomplete);
 
         incomplete = configuredMetadata;
         delete incomplete.pricingUrl;
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidMetadata.selector);
-        new VaneFeed(owner, reporter, INITIAL_PRICE, CHANGE_LIMIT, usdc, incomplete);
+        new VaneFeed(owner, reporter, INITIAL_PRICE, usdc, incomplete);
     }
 
     function testReportsEmitEffectivePriceAndCumulative() public {
@@ -103,52 +102,19 @@ contract VaneFeedTest is Test {
         assertEq(feed.currentPrice(), 2_500_000);
     }
 
-    function testReporterCannotGrantAccessOrRaiseLimit() public {
-        bytes memory errorData = abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, reporter);
-        vm.startPrank(reporter);
-        vm.expectRevert(errorData);
+    function testReporterCannotGrantAccess() public {
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, reporter));
+        vm.prank(reporter);
         feed.setReporter(address(this), true);
-        vm.expectRevert(errorData);
-        feed.setMaxChangeBps(10_000);
-        vm.stopPrank();
     }
 
-    function testOwnerCanChangeBoundForNextReport() public {
-        vm.prank(owner);
-        feed.setMaxChangeBps(10_000);
+    function testAcceptsLargePriceMovesInEitherDirection() public {
+        _report(START + 1, type(uint192).max);
+        _report(START + 2, 1);
 
-        _report(START + 1, 4_000_000);
-        assertEq(feed.currentPrice(), 4_000_000);
-    }
-
-    function testPriceChangeBoundIncludesExactUpAndDownLimits() public {
-        _report(START + 1, 3_000_000);
-        _report(START + 2, 1_500_000);
-        assertEq(feed.currentPrice(), 1_500_000);
-    }
-
-    function testRejectsUpwardChangeAboveBound() public {
-        vm.warp(START + 1);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IVaneFeed.VaneFeed__PriceChangeExceedsLimit.selector, INITIAL_PRICE, 3_000_001, CHANGE_LIMIT
-            )
-        );
-        vm.prank(reporter);
-        feed.reportPrice(3_000_001);
-        assertEq(feed.observationCount(), 1);
-    }
-
-    function testRejectsDownwardChangeAboveBound() public {
-        vm.warp(START + 1);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IVaneFeed.VaneFeed__PriceChangeExceedsLimit.selector, INITIAL_PRICE, 999_999, CHANGE_LIMIT
-            )
-        );
-        vm.prank(reporter);
-        feed.reportPrice(999_999);
-        assertEq(feed.observationCount(), 1);
+        assertEq(feed.priceAt(START + 1), type(uint192).max);
+        assertEq(feed.currentPrice(), 1);
+        assertEq(feed.observationCount(), 3);
     }
 
     function testRejectsSecondReportAtSameTimestamp() public {
@@ -160,7 +126,7 @@ contract VaneFeedTest is Test {
 
     function testRejectsZeroPrice() public {
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidPrice.selector);
-        new VaneFeed(owner, reporter, 0, CHANGE_LIMIT, usdc, configuredMetadata);
+        new VaneFeed(owner, reporter, 0, usdc, configuredMetadata);
 
         vm.warp(START + 1);
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidPrice.selector);
@@ -170,7 +136,7 @@ contract VaneFeedTest is Test {
 
     function testRejectsZeroReporter() public {
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidReporter.selector);
-        new VaneFeed(owner, address(0), INITIAL_PRICE, CHANGE_LIMIT, usdc, configuredMetadata);
+        new VaneFeed(owner, address(0), INITIAL_PRICE, usdc, configuredMetadata);
 
         vm.expectRevert(IVaneFeed.VaneFeed__InvalidReporter.selector);
         vm.prank(owner);
@@ -214,7 +180,7 @@ contract VaneFeedTest is Test {
     function testFuzzAverageMatchesElapsedTime(uint64 _beforeReport, uint64 _afterReport, uint192 _price) public {
         _beforeReport = uint64(bound(_beforeReport, 1, 365 days));
         _afterReport = uint64(bound(_afterReport, 1, 365 days));
-        _price = uint192(bound(_price, 1_000_000, 3_000_000));
+        _price = uint192(bound(_price, 1, type(uint192).max));
 
         _report(START + _beforeReport, _price);
         uint64 end = START + _beforeReport + _afterReport;
