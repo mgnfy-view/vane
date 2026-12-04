@@ -19,6 +19,12 @@ export async function openDatabase(connectionString: string): Promise<Pool> {
     await client.query('BEGIN')
     await client.query("SELECT pg_advisory_xact_lock(hashtext('vane:init'))")
     await client.query(`
+      CREATE TABLE IF NOT EXISTS vane_approvals (
+        id text PRIMARY KEY, payload text NOT NULL,
+        signature text NOT NULL UNIQUE, expires_at timestamptz NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS vane_approvals_expiry
+        ON vane_approvals (expires_at);
       CREATE TABLE IF NOT EXISTS vane_transactions (
         chain_id integer NOT NULL, signer text NOT NULL,
         request_id uuid NOT NULL, fingerprint text NOT NULL,

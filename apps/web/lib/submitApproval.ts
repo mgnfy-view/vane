@@ -15,14 +15,13 @@ import {
   VaneError,
 } from '@vane/sdk'
 
-import { approvalReviewSchema } from './approvalSchema'
+import { approvalSigningSchema } from './approvalSchema'
 
 /** Sign one reviewed transaction and preserve the hash as soon as it is submitted. */
 export async function submitApproval(parameters: {
   readonly walletClient: WalletClient
   readonly deployment: Deployment
-  readonly payload: string
-  readonly signature: string
+  readonly approvalId: string
   readonly index: number
   readonly onSubmitted: (hash: Hash) => void
   readonly pendingHash?: Hash
@@ -30,8 +29,7 @@ export async function submitApproval(parameters: {
   const {
     walletClient,
     deployment,
-    payload,
-    signature,
+    approvalId,
     index,
     onSubmitted,
     pendingHash,
@@ -42,15 +40,15 @@ export async function submitApproval(parameters: {
   const verified = await fetch('/api/approvals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ payload, signature, signer: signer.address }),
+    body: JSON.stringify({ approvalId, signer: signer.address }),
     signal: AbortSignal.timeout(15_000),
   })
   if (!verified.ok)
     throw new Error(
       'This approval is invalid, expired, or belongs to a different wallet.',
     )
-  const review = approvalReviewSchema.parse(await verified.json())
-  const request = decodeSignRequest(payload)
+  const review = approvalSigningSchema.parse(await verified.json())
+  const request = decodeSignRequest(review.payload)
   const call = request.calls[index]
   if (!call) throw new Error('This approval has no transaction at that step.')
 

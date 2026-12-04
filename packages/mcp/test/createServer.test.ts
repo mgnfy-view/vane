@@ -25,6 +25,7 @@ const deployment = {
 } as const
 const owner = '0x1000000000000000000000000000000000000005' as const
 const secret = 'test-secret-that-is-over-thirty-two-characters'
+const approvalId = 'A'.repeat(22)
 const localKey = `0x${'12'.repeat(32)}` as const
 
 test('lists role-specific tools and exposes owner approvals without the opposite role’s writes', async () => {
@@ -131,7 +132,10 @@ test('returns encoded on-chain values as decimal strings through the MCP client'
   }
 })
 
-test('binds an approval to the owner, chain, exact payload, and expiry', async () => {
+test('returns a short link for an approval bound to the owner, chain, payload, and expiry', async () => {
+  const publisher = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ approvalId }, { status: 201 }))
   const client = await connect(makeRuntime('buyer'))
   const limits = {
     epochPremiumBudget: '300000000',
@@ -150,15 +154,16 @@ test('binds an approval to the owner, chain, exact payload, and expiry', async (
       ok: true,
       result: {
         status: 'approvalRequired',
-        url: expect.stringContaining('/sign?'),
+        url: `http://127.0.0.1:3000/sign/${approvalId}`,
       },
     })
-    const envelope = z
-      .object({ result: z.object({ url: z.url() }) })
-      .parse(result.structuredContent)
-    const { searchParams } = new URL(envelope.result.url)
-    const payload = searchParams.get('payload') ?? ''
-    const signature = searchParams.get('signature') ?? ''
+    expect(publisher).toHaveBeenCalledExactlyOnceWith(
+      new URL('http://127.0.0.1:3000/api/approvals'),
+      expect.objectContaining({ method: 'PUT' }),
+    )
+    const { payload, signature } = z
+      .object({ payload: z.string(), signature: z.string() })
+      .parse(JSON.parse(String(publisher.mock.calls[0]?.[1]?.body)))
     const parameters = {
       payload,
       signature,
@@ -184,6 +189,7 @@ test('binds an approval to the owner, chain, exact payload, and expiry', async (
     ).toThrow('expired')
   } finally {
     await client.close()
+    publisher.mockRestore()
   }
 })
 
@@ -257,6 +263,8 @@ test('proposes owner approval when agent allowance fails simulation without send
   const relay = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation(async (_url, options) => {
+      if (options?.method === 'PUT')
+        return Response.json({ approvalId }, { status: 201 })
       const request = z
         .object({
           id: z.number(),

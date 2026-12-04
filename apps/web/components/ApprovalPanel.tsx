@@ -31,15 +31,13 @@ const progressSchema = z.array(
 /** Review and sign the ordered actions in a verified MCP approval. */
 export function ApprovalPanel({
   approval,
-  payload,
-  signature,
+  approvalId,
   deployment,
   localRpcUrl,
   explorer,
 }: {
   readonly approval: ApprovalReview
-  readonly payload: string
-  readonly signature: string
+  readonly approvalId: string
   readonly deployment: Deployment
   readonly localRpcUrl: string | undefined
   readonly explorer: string | undefined
@@ -47,7 +45,7 @@ export function ApprovalPanel({
   const { address } = useConnection()
   const { data: walletClient } = useWalletClient()
   const [progress, setProgress] = useState<(Submission | null)[]>([])
-  useEffect(() => setProgress(readProgress(signature)), [signature])
+  useEffect(() => setProgress(readProgress(approvalId)), [approvalId])
   const [status, setStatus] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isOwner = address && isAddressEqual(address, approval.signer)
@@ -65,7 +63,7 @@ export function ApprovalPanel({
       updated[next] = entry
       try {
         sessionStorage.setItem(
-          `vane-approval:${signature}`,
+          `vane-approval:${approvalId}`,
           JSON.stringify(updated),
         )
       } catch {}
@@ -82,8 +80,7 @@ export function ApprovalPanel({
       const hash = await submitApproval({
         walletClient,
         deployment,
-        payload,
-        signature,
+        approvalId,
         index: next,
         ...(previous ? { pendingHash: previous.hash } : {}),
         onSubmitted: (hash) => save({ hash, status: 'submitted' }),
@@ -194,11 +191,11 @@ export function ApprovalPanel({
   )
 }
 
-function readProgress(signature: string): (Submission | null)[] {
+function readProgress(approvalId: string): (Submission | null)[] {
   if (typeof window === 'undefined') return []
   try {
     return progressSchema.parse(
-      JSON.parse(sessionStorage.getItem(`vane-approval:${signature}`) ?? '[]'),
+      JSON.parse(sessionStorage.getItem(`vane-approval:${approvalId}`) ?? '[]'),
     )
   } catch {
     return []

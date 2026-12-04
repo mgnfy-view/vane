@@ -1,32 +1,75 @@
 import { getAddress } from 'viem'
 
-import { approvalSubmissionSchema } from '../../../lib/approvalSchema'
+import { verifyApprovalPayload } from '@vane/mcp/approval'
+import { createApprovalStore } from '@vane/mcp/shared'
+import { decodeSignRequest } from '@vane/sdk'
+
+import {
+  approvalSubmissionSchema,
+  signedApprovalSchema,
+} from '../../../lib/approvalSchema'
 import { verifyApproval } from '../../../lib/verifyApproval'
+import { webDatabase } from '../../../lib/webDatabase'
 import { webRuntime } from '../../../lib/webRuntime'
 
 export const runtime = 'nodejs'
 
 const maxBodyBytes = 100_000
 
-/** Revalidate a signed approval for the active wallet before opening it for signing. */
-export async function POST(request: Request): Promise<Response> {
+/** Publish an authenticated proposal from a standalone MCP server. */
+export async function PUT(request: Request): Promise<Response> {
   const config = await webRuntime()
-  if (config.status !== 'ready' || !config.secret)
-    return reply(
-      { error: 'Approvals are unavailable in this deployment.' },
-      503,
-    )
+  if (config.status !== 'ready' || !config.secret) return unavailable()
+
+  let signed: ReturnType<typeof signedApprovalSchema.parse>
+  let deadlineSec: bigint
+  try {
+    signed = signedApprovalSchema.parse(await readBody(request))
+    const approval = verifyApprovalPayload({
+      ...signed,
+      secret: config.secret,
+      signer: decodeSignRequest(signed.payload).signer,
+      chainId: config.sdk.client.chain.id,
+    })
+    deadlineSec = approval.deadline
+  } catch {
+    return reply({ error: 'This proposal is invalid or expired.' }, 400)
+  }
 
   try {
-    const body = approvalSubmissionSchema.parse(await readBody(request))
-    const { signer, ...link } = body
+    const pool = await webDatabase()
+    if (!pool) return unavailable()
+    const approvalId = await createApprovalStore(pool).put(signed, deadlineSec)
+    return reply({ approvalId }, 201)
+  } catch {
+    return unavailable()
+  }
+}
+
+/** Revalidate a stored approval for the active wallet before passing it for signing. */
+export async function POST(request: Request): Promise<Response> {
+  const config = await webRuntime()
+  if (config.status !== 'ready' || !config.secret) return unavailable()
+
+  try {
+    const { signer, approvalId } = approvalSubmissionSchema.parse(
+      await readBody(request),
+    )
+    const pool = await webDatabase()
+    if (!pool) return unavailable()
+    const signed = await createApprovalStore(pool).get(approvalId)
+    if (!signed)
+      return reply(
+        { error: 'This approval was not found or has expired.' },
+        404,
+      )
     const approval = await verifyApproval(
       config.sdk,
       config.secret,
-      link,
+      signed,
       getAddress(signer),
     )
-    return reply(approval, 200)
+    return reply({ ...approval, payload: signed.payload }, 200)
   } catch {
     return reply(
       {
@@ -60,6 +103,10 @@ async function readBody(request: Request): Promise<unknown> {
   }
 
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+function unavailable() {
+  return reply({ error: 'Approvals are unavailable in this deployment.' }, 503)
 }
 
 function reply(value: unknown, status: number) {

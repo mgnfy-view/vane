@@ -14,7 +14,7 @@ const pages = [
 export function Navigation(): ReactNode {
   const pathname = usePathname()
   const section =
-    pathname === '/sign'
+    pathname === '/sign' || pathname.startsWith('/sign/')
       ? '/approvals'
       : pathname === '/portfolio' || pathname === '/activity'
         ? '/market'

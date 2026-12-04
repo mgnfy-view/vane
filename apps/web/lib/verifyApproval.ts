@@ -3,7 +3,7 @@ import { type Address } from 'viem'
 import { verifyApprovalPayload } from '@vane/mcp/approval'
 import { decodeSignRequest, type Vane } from '@vane/sdk'
 
-import { type ApprovalReview, approvalLinkSchema } from './approvalSchema'
+import { type ApprovalReview, signedApprovalSchema } from './approvalSchema'
 
 /** Verify a signed approval and describe only calls recognized by the configured SDK. */
 export async function verifyApproval(
@@ -12,7 +12,7 @@ export async function verifyApproval(
   raw: unknown,
   signer?: Address,
 ): Promise<ApprovalReview> {
-  const { payload, signature } = approvalLinkSchema.parse(raw)
+  const { payload, signature } = signedApprovalSchema.parse(raw)
   const expectedSigner = signer ?? decodeSignRequest(payload).signer
   const request = verifyApprovalPayload({
     payload,

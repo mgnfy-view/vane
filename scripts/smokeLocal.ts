@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 
-import { createTestClient, http } from 'viem'
+import { createTestClient, createWalletClient, http, parseEther } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 
-import { verifyApprovalPayload } from '@vane/mcp/approval'
 import {
   createVane,
-  networks,
+  decodeSignRequest,
   readMarketActivity,
   readPositions,
   type Vane,
@@ -14,6 +14,7 @@ import {
 } from '@vane/sdk'
 
 import { connectMcp, type McpConnection } from './connectMcp.ts'
+import { reviewSmokeApproval } from './reviewSmokeApproval.ts'
 import { type LocalFixture } from './seedLocal.ts'
 
 type Endpoint = Parameters<typeof connectMcp>[0]
@@ -34,9 +35,8 @@ export async function smokeLocal(parameters: {
   readonly buyer: Endpoint
   readonly underwriter: Endpoint
   readonly webUrl: string
-  readonly secret: string
 }): Promise<void> {
-  const { fixture, rpcUrl, webUrl, secret } = parameters
+  const { fixture, rpcUrl, webUrl } = parameters
   const sdk = createVane({
     network: 'local',
     rpcUrl,
@@ -50,7 +50,8 @@ export async function smokeLocal(parameters: {
     const underwriter = await connectMcp(parameters.underwriter)
     try {
       await smokePurchase(sdk, fixture, buyer)
-      await smokeApproval({ sdk, fixture, buyer, webUrl, secret })
+      await smokeApproval({ sdk, fixture, buyer, webUrl })
+      await smokeGasFaucet(sdk, webUrl, rpcUrl)
       const test = createTestClient({
         chain: vaneLocal,
         mode: 'anvil',
@@ -78,7 +79,7 @@ export async function smokeLocal(parameters: {
       assert.equal(wallet.balance, 107_000_000n)
       await smokeWeb(webUrl)
       console.log(
-        'Local smoke passed: live quote, agent purchase, RPC history and events, owner approval, and 10 USDC settlement.',
+        'Local smoke passed: live quote, agent purchase, RPC history and events, short owner approval, ETH faucet, and 10 USDC settlement.',
       )
     } finally {
       await underwriter.close()
@@ -157,9 +158,8 @@ async function smokeApproval(parameters: {
   fixture: LocalFixture
   buyer: McpConnection
   webUrl: string
-  secret: string
 }) {
-  const { sdk, fixture, buyer, webUrl, secret } = parameters
+  const { sdk, fixture, buyer, webUrl } = parameters
   const limits = {
     epochPremiumBudget: '60000000',
     agentAllowance: '20000000',
@@ -169,28 +169,18 @@ async function smokeApproval(parameters: {
   const { url } = approvalResult.parse(
     await buyer.call('set_limits', { limits }),
   )
-  const { searchParams, origin } = new URL(url)
   const signer = fixture.buyer.owner.address
-  const payload = searchParams.get('payload')
-  const signature = searchParams.get('signature')
-  assert(payload && signature)
-  assert.equal(origin, webUrl)
+  assert.equal(new URL(url).origin, webUrl)
   const page = await fetch(url, { signal: AbortSignal.timeout(20_000) })
   assert.equal(page.status, 200)
   assert.match(await page.text(), /Change policy wallet limits/)
 
-  const post = (submittedSigner: string) =>
-    fetch(`${webUrl}/api/approvals`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ payload, signature, signer: submittedSigner }),
-      signal: AbortSignal.timeout(20_000),
-    })
-  const approved = await post(signer)
+  const approved = await reviewSmokeApproval(url, signer)
   assert.equal(approved.status, 200)
   const review = z
     .object({
       chainId: z.literal(vaneLocal.id),
+      payload: z.string(),
       checkpoint: z.object({ number: z.string(), hash: z.string() }),
     })
     .parse(await approved.json())
@@ -202,16 +192,18 @@ async function smokeApproval(parameters: {
     ).hash,
     review.checkpoint.hash,
   )
-  assert.equal((await post(fixture.underwriter.owner.address)).status, 400)
-
-  const envelope = { payload, signature, secret, signer }
-  assert.throws(() =>
-    verifyApprovalPayload({ ...envelope, chainId: networks.testnet.chain.id }),
+  assert.equal(
+    (await reviewSmokeApproval(url, fixture.underwriter.owner.address)).status,
+    400,
   )
-  const request = verifyApprovalPayload({
-    ...envelope,
-    chainId: review.chainId,
-  })
+  assert.equal(
+    (await reviewSmokeApproval(`${webUrl}/sign/${'A'.repeat(22)}`, signer))
+      .status,
+    404,
+  )
+  const request = decodeSignRequest(review.payload)
+  assert.equal(request.chainId, vaneLocal.id)
+  assert.equal(request.signer, signer)
   for (const call of request.calls)
     await sdk.write.send({ call: { ...call, chainId: review.chainId } })
   const wallet = await sdk.read.wallet({ owner: signer })
@@ -222,4 +214,34 @@ async function smokeWeb(webUrl: string) {
   const page = await fetch(webUrl, { signal: AbortSignal.timeout(20_000) })
   assert.equal(page.status, 200)
   assert.match(await page.text(), /Local Anvil/)
+}
+
+async function smokeGasFaucet(sdk: Vane, webUrl: string, rpcUrl: string) {
+  const account = privateKeyToAccount(generatePrivateKey())
+  const { address } = account
+  const publicClient = sdk.client.publicClient
+  const before = await publicClient.getBalance({ address })
+  const response = await fetch(`${webUrl}/api/local-dev`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: webUrl },
+    body: JSON.stringify({
+      action: 'airdrop',
+      asset: 'eth',
+      address,
+      amount: '1',
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  assert(response.ok, `The ETH faucet returned ${response.status}`)
+  const funded = await publicClient.getBalance({ address })
+  assert.equal(funded - before, parseEther('1'))
+  const wallet = createWalletClient({
+    account,
+    chain: vaneLocal,
+    transport: http(rpcUrl),
+  })
+  const hash = await wallet.sendTransaction({ to: address, value: 0n })
+  const receipt = await publicClient.waitForTransactionReceipt({ hash })
+  assert.equal(receipt.status, 'success')
+  assert((await publicClient.getBalance({ address })) < funded)
 }

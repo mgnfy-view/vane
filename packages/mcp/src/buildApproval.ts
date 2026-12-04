@@ -60,9 +60,15 @@ export async function buildApproval(
 
   const payload = encodeSignRequest(request)
   const signature = signApprovalPayload(payload, approval.secret)
-  const url = new URL('/sign', approval.url)
-  url.searchParams.set('payload', payload)
-  url.searchParams.set('signature', signature)
+  const id = await approval.put({ payload, signature }, deadline).catch(() => {
+    throw new VaneError(
+      'The approval could not be stored. Try again in a moment.',
+      {
+        code: 'approvalUnavailable',
+      },
+    )
+  })
+  const url = new URL(`/sign/${id}`, approval.url)
   return {
     status: 'approvalRequired',
     label,

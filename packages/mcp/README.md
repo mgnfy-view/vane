@@ -45,7 +45,7 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 
 Tool results include `environment` and `chainId`. On-chain amounts and Unix timestamps use decimal strings. Prices are USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post. The server submits only named actions with a delegated key, and the contracts enforce guardrails during simulation and execution.
 
-Set `VANE_WEB_URL` and `VANE_SIGN_SECRET` to enable owner proposals. The server returns `/sign?payload=…&signature=…` links. The web server imports `verifyApprovalPayload` from `@vane/mcp/approval` to verify the HMAC, expected signer, chain, and deadline before passing calls to the sign page. The sign page uses SDK descriptions to verify what the user is about to sign. Create the contract before requesting USDC funding or configuring an existing vault's risk limits.
+Owner proposals return short `/sign/<approval-id>` links. The web app stores the signed request in Postgres and checks the signature, owner, chain, deadline, and call descriptions before signing. For standalone MCP, set `VANE_WEB_URL` and use the same `VANE_SIGN_SECRET` as the web app. Old approval URLs with inline payloads must be regenerated. Create the contract before requesting USDC funding or configuring an existing vault's risk limits.
 
 ## Decision audit trail
 

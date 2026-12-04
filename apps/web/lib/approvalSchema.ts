@@ -1,8 +1,8 @@
 import { type Address, type Hash, isAddress, isHash } from 'viem'
 import { z } from 'zod'
 
-/** Verify the size and wire encoding before decoding an approval link. */
-export const approvalLinkSchema = z.strictObject({
+/** Verify the size and wire encoding before decoding a stored approval. */
+export const signedApprovalSchema = z.strictObject({
   payload: z
     .string()
     .min(1)
@@ -11,8 +11,12 @@ export const approvalLinkSchema = z.strictObject({
   signature: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 })
 
+/** Opaque URL-safe identifier for one stored approval. */
+export const approvalIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+
 /** Approval revalidation request from the browser. */
-export const approvalSubmissionSchema = approvalLinkSchema.extend({
+export const approvalSubmissionSchema = z.strictObject({
+  approvalId: approvalIdSchema,
   signer: z.custom<Address>(
     (value) => typeof value === 'string' && isAddress(value),
   ),
@@ -35,3 +39,8 @@ export const approvalReviewSchema = z.object({
 
 /** A validated wire approval review. */
 export type ApprovalReview = z.output<typeof approvalReviewSchema>
+
+/** Reviewed approval and the exact calldata encoding for the signing wallet. */
+export const approvalSigningSchema = approvalReviewSchema.extend({
+  payload: signedApprovalSchema.shape.payload,
+})

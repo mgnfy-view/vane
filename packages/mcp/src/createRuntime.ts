@@ -5,8 +5,10 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { createVane, type Vane, VaneError } from '@vane/sdk'
 import { createHcs, type Hcs } from '@vane/sdk/hcs'
 
+import { publishApproval } from './publishApproval.js'
 import { type Config } from './readConfig.js'
 import { type createAgentIdentity } from './shared/createAgentIdentity.js'
+import { type createApprovalStore } from './shared/createApprovalStore.js'
 
 type Audit = {
   readonly client: Hcs
@@ -28,7 +30,11 @@ export type Runtime = {
   readonly signer: Address | undefined
   /** Approval service URL and shared authentication secret. */
   readonly approval:
-    | { readonly url: string; readonly secret: string }
+    | {
+        readonly url: string
+        readonly secret: string
+        readonly put: ReturnType<typeof createApprovalStore>['put']
+      }
     | undefined
   /** Optional HCS identity using the same agent key. */
   readonly audit: Audit | undefined
@@ -102,9 +108,10 @@ export function createRuntime(config: Config): Runtime {
     }
   }
 
-  const approval =
-    config.VANE_WEB_URL && config.VANE_SIGN_SECRET
-      ? { url: config.VANE_WEB_URL, secret: config.VANE_SIGN_SECRET }
+  const { VANE_WEB_URL: webUrl, VANE_SIGN_SECRET: secret } = config
+  const approval: Runtime['approval'] =
+    webUrl && secret
+      ? { url: webUrl, secret, put: (link) => publishApproval(webUrl, link) }
       : undefined
   return { sdk, role, owner, signer: account?.address, approval, audit, write }
 }

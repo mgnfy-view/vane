@@ -12,11 +12,11 @@ import {
 import { privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 
-import { verifyApprovalPayload } from '@vane/mcp/approval'
-import { createVane, type Vane, vaneLocal } from '@vane/sdk'
+import { createVane, decodeSignRequest, type Vane, vaneLocal } from '@vane/sdk'
 
 import { connectMcp, type McpConnection } from './connectMcp.ts'
 import { connectSmokeOAuth } from './connectSmokeOAuth.ts'
+import { reviewSmokeApproval } from './reviewSmokeApproval.ts'
 import { type LocalFixture } from './seedLocal.ts'
 
 type Account = ReturnType<typeof privateKeyToAccount>
@@ -33,10 +33,9 @@ export async function smokeShared(parameters: {
   readonly mcpUrl: string
   readonly fixture: LocalFixture
   readonly rpcUrl: string
-  readonly secret: string
   readonly users: readonly Credentials[]
 }): Promise<void> {
-  const { mcpUrl, fixture, rpcUrl, secret, users } = parameters
+  const { mcpUrl, fixture, rpcUrl, users } = parameters
   const [first, second] = users.map(({ privateKey }) =>
     privateKeyToAccount(privateKey),
   )
@@ -97,7 +96,6 @@ export async function smokeShared(parameters: {
       await approve(
         ownerSdk,
         owner,
-        secret,
         await connection.call('setup_wallet', {
           limits,
           expirySec: (
@@ -109,7 +107,6 @@ export async function smokeShared(parameters: {
       await approve(
         ownerSdk,
         owner,
-        secret,
         await connection.call('fund_wallet', { amountUsdc: '25000000' }),
       )
       const wallet = await ownerSdk.read.wallet({ owner })
@@ -195,7 +192,6 @@ export async function smokeShared(parameters: {
     await approve(
       secondSdk,
       second.address,
-      secret,
       await pricer.call('create_vault', {
         expirySec: (now + 3600n).toString(),
         valueWeibar: '1000000000000000000',
@@ -204,7 +200,6 @@ export async function smokeShared(parameters: {
     await approve(
       secondSdk,
       second.address,
-      secret,
       await pricer.call('deposit_capital', {
         amountUsdc: '30000000',
       }),
@@ -212,7 +207,6 @@ export async function smokeShared(parameters: {
     await approve(
       secondSdk,
       second.address,
-      secret,
       await pricer.call('set_risk_limits', {
         models: [
           {
@@ -294,50 +288,19 @@ async function retryPending(
   })
 }
 
-async function jsonRequest(
-  url: string,
-  body: unknown,
-  origin?: string,
-): Promise<unknown> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(origin ? { Origin: origin } : {}),
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
-  })
-  assert(response.ok, `${new URL(url).pathname}: ${response.status}`)
-  return response.json()
-}
-
-async function approve(
-  sdk: Vane,
-  signer: Address,
-  secret: string,
-  result: unknown,
-) {
+async function approve(sdk: Vane, signer: Address, result: unknown) {
   const { url } = z
     .object({ status: z.literal('approvalRequired'), url: z.url() })
     .parse(result)
-  const link = new URL(url)
-  const payload = link.searchParams.get('payload')
-  const signature = link.searchParams.get('signature')
-  assert(payload && signature)
-  await jsonRequest(`${link.origin}/api/approvals`, {
-    payload,
-    signature,
-    signer,
-  })
+  const reviewed = await reviewSmokeApproval(url, signer)
+  assert(reviewed.ok, `Approval review returned ${reviewed.status}`)
+  const { payload } = z
+    .object({ payload: z.string() })
+    .parse(await reviewed.json())
   const chainId = sdk.client.chain.id
-  const request = verifyApprovalPayload({
-    payload,
-    signature,
-    secret,
-    signer,
-    chainId,
-  })
+  const request = decodeSignRequest(payload)
+  assert.equal(request.chainId, chainId)
+  assert.equal(request.signer, signer)
   for (const call of request.calls)
     await sdk.write.send({ call: { ...call, chainId } })
 }

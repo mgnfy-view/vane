@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { type FormEvent, type ReactNode, useState } from 'react'
 
-import { approvalLinkSchema } from '../lib/approvalSchema'
+import { approvalIdSchema } from '../lib/approvalSchema'
 import { StateNotice } from './StateNotice'
 
 /** Open a pasted MCP approval as a local review without navigating to a supplied origin. */
@@ -20,17 +20,14 @@ export function ApprovalLinkForm(): ReactNode {
       const url = new URL(field.trim(), window.location.origin)
       if (
         !['http:', 'https:'].includes(url.protocol) ||
-        url.pathname !== '/sign'
+        !url.pathname.startsWith('/sign/')
       )
         throw new Error('Invalid approval path')
-
-      const parsed = approvalLinkSchema.parse({
-        payload: url.searchParams.get('payload'),
-        signature: url.searchParams.get('signature'),
-      })
-      const query = new URLSearchParams(parsed)
+      const approvalId = approvalIdSchema.parse(
+        url.pathname.slice('/sign/'.length),
+      )
       setHasError(false)
-      router.push(`/sign?${query}`)
+      router.push(`/sign/${approvalId}`)
     } catch {
       setHasError(true)
     }

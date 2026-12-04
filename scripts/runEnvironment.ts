@@ -282,9 +282,9 @@ async function main() {
         VANE_MIRROR_URL: mirrorUrl ?? '',
         VANE_VIEW_OWNER: viewOwner ?? '',
         VANE_SIGN_SECRET: secret,
+        ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
         ...(shared
           ? {
-              DATABASE_URL: shared.databaseUrl,
               VANE_PUBLIC_ORIGIN: webUrl,
               VANE_SIGNER_TOKEN: shared.signerToken,
               VANE_SIGNER_URL: origin(shared.signerPort),
@@ -420,7 +420,6 @@ async function main() {
           mcpUrl: sharedUrl,
           fixture,
           rpcUrl,
-          secret,
           users: sharedSmokeUsers,
         })
       } else if (fixture) {
@@ -433,7 +432,6 @@ async function main() {
           buyer,
           underwriter,
           webUrl,
-          secret,
         })
       } else {
         console.log(

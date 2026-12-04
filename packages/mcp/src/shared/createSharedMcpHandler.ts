@@ -10,6 +10,7 @@ import { registerServerTools, serverInstructions } from '../createServer.js'
 import { readManagedContract } from '../readManagedContract.js'
 import { agentIdentityStore } from './agentIdentityStore.js'
 import { createAgentIdentity } from './createAgentIdentity.js'
+import { createApprovalStore } from './createApprovalStore.js'
 import { delegateClient } from './delegateClient.js'
 import { transactionJournal } from './transactionJournal.js'
 
@@ -20,7 +21,7 @@ export async function createSharedMcpHandler(parameters: {
   readonly mcpUrl: string
   readonly signerUrl: URL
   readonly signerToken: string
-  readonly approval: NonNullable<Runtime['approval']>
+  readonly approval: Pick<NonNullable<Runtime['approval']>, 'url' | 'secret'>
   readonly owner: Address
   readonly role: 'buyer' | 'underwriter'
 }): Promise<(request: Request) => Promise<Response>> {
@@ -77,7 +78,7 @@ export async function createSharedMcpHandler(parameters: {
     role,
     owner,
     signer,
-    approval,
+    approval: { ...approval, put: createApprovalStore(pool).put },
     audit: undefined,
     ...(agentIdentity ? { agentIdentity } : {}),
     sharedWrite: journal.run,
