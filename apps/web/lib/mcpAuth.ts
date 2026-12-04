@@ -1,5 +1,4 @@
 import 'server-only'
-
 import { randomBytes } from 'node:crypto'
 
 import { cimd } from '@better-auth/cimd'
@@ -14,7 +13,6 @@ import { z } from 'zod'
 
 import { networks } from '@vane/sdk'
 
-import { mcpRole, mcpScopes } from './mcpScopes'
 import { webDatabase } from './webDatabase'
 
 const envSchema = z.object({
@@ -108,8 +106,9 @@ async function openMcpAuth() {
         customAccessTokenClaims: async ({ user, scopes }) => {
           // Use the token's approved role, even on refresh after the browser session expires.
           const role = mcpRole(scopes)
-          const owner = user && role ? await walletAddress(user.id) : undefined
-          return owner && role ? { vane_owner: owner, vane_role: role } : {}
+          if (!user || !role) return {}
+          const owner = await walletAddress(user.id)
+          return owner ? { vane_owner: owner, vane_role: role } : {}
         },
       }),
       cimd({ fetchClientMetadataResource, metadataProfile: 'mcp-2026-07-28' }),
@@ -142,4 +141,29 @@ async function openMcpAuth() {
     signerToken: options.VANE_SIGNER_TOKEN,
     approval: { url: origin, secret: options.VANE_SIGN_SECRET },
   }
+}
+
+/** Serve Better Auth's endpoints and RFC 9728 discovery from their canonical paths. */
+export async function handleMcpAuth(request: Request): Promise<Response> {
+  const runtime = await getMcpAuth()
+  if (!runtime) return new Response(null, { status: 503 })
+  return runtime.auth.handler(request)
+}
+
+/** MCP scopes advertised to both native and hosted OAuth clients. */
+export const mcpScopes = [
+  'vane',
+  'vane:buyer',
+  'vane:underwriter',
+  'offline_access',
+]
+
+/** Resolve the user's single approved Vane role from the access token scopes. */
+function mcpRole(
+  scopes: readonly string[],
+): 'buyer' | 'underwriter' | undefined {
+  const buyer = scopes.includes('vane:buyer')
+  const underwriter = scopes.includes('vane:underwriter')
+  if (buyer === underwriter) return undefined
+  return buyer ? 'buyer' : 'underwriter'
 }

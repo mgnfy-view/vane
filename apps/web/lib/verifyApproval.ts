@@ -1,7 +1,7 @@
 import { type Address } from 'viem'
 
 import { verifyApprovalPayload } from '@vane/mcp/approval'
-import { decodeSignRequest, type Vane } from '@vane/sdk'
+import { type Vane } from '@vane/sdk'
 
 import { type ApprovalReview, signedApprovalSchema } from './approvalSchema'
 
@@ -13,12 +13,11 @@ export async function verifyApproval(
   signer?: Address,
 ): Promise<ApprovalReview> {
   const { payload, signature } = signedApprovalSchema.parse(raw)
-  const expectedSigner = signer ?? decodeSignRequest(payload).signer
   const request = verifyApprovalPayload({
     payload,
     signature,
     secret,
-    signer: expectedSigner,
+    ...(signer !== undefined ? { signer } : {}),
     chainId: sdk.client.chain.id,
   })
   const summaries: string[] = []

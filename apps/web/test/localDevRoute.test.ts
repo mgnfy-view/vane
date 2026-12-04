@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../lib/webRuntime', () => ({ webRuntime: mocks.runtime }))
 vi.mock('../lib/airdropLocal', () => ({ airdropLocal: mocks.airdrop }))
-vi.mock('../lib/reportLocalPrice', () => ({
+vi.mock('../lib/localDev', async (original) => ({
+  ...(await original<typeof import('../lib/localDev')>()),
   reportLocalPrice: mocks.reportPrice,
 }))
 vi.mock('viem', async (original) => ({

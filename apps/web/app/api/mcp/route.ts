@@ -4,8 +4,7 @@ import { z } from 'zod'
 
 import { createSharedMcpHandler } from '@vane/mcp/shared'
 
-import { getMcpAuth } from '../../../lib/mcpAuth'
-import { mcpScopes } from '../../../lib/mcpScopes'
+import { getMcpAuth, mcpScopes } from '../../../lib/mcpAuth'
 import { webRuntime } from '../../../lib/webRuntime'
 
 const identitySchema = z.object({

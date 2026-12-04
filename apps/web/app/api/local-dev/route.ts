@@ -17,9 +17,9 @@ import { airdropLocal } from '../../../lib/airdropLocal'
 import {
   type LocalDevAccess,
   localDevAccess,
-} from '../../../lib/localDevAccess'
-import { readLocalDevEpoch } from '../../../lib/readLocalDevEpoch'
-import { reportLocalPrice } from '../../../lib/reportLocalPrice'
+  readLocalDevEpoch,
+  reportLocalPrice,
+} from '../../../lib/localDev'
 
 const addressSchema = z
   .string()

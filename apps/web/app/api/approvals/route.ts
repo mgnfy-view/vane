@@ -1,8 +1,5 @@
-import { getAddress } from 'viem'
-
 import { verifyApprovalPayload } from '@vane/mcp/approval'
 import { createApprovalStore } from '@vane/mcp/shared'
-import { decodeSignRequest } from '@vane/sdk'
 
 import {
   approvalSubmissionSchema,
@@ -28,7 +25,6 @@ export async function PUT(request: Request): Promise<Response> {
     const approval = verifyApprovalPayload({
       ...signed,
       secret: config.secret,
-      signer: decodeSignRequest(signed.payload).signer,
       chainId: config.sdk.client.chain.id,
     })
     deadlineSec = approval.deadline
@@ -67,7 +63,7 @@ export async function POST(request: Request): Promise<Response> {
       config.sdk,
       config.secret,
       signed,
-      getAddress(signer),
+      signer,
     )
     return reply({ ...approval, payload: signed.payload }, 200)
   } catch {
