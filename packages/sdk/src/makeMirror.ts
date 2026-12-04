@@ -6,7 +6,9 @@ import {
   isAddress,
   isHex,
 } from 'viem'
+import { z } from 'zod'
 
+import { hederaEntityIdSchema } from './constants/decisionTopic.js'
 import { VaneError } from './errors/VaneError.js'
 
 /** A decoded EVM log envelope from the Mirror Node. */
@@ -39,6 +41,36 @@ export type MirrorTopicMessage = {
   readonly topic_id: string
 }
 
+const keySchema = z.object({
+  _type: z.enum(['ECDSA_SECP256K1', 'ED25519', 'ProtobufEncoded']),
+  key: z.string().regex(/^(?:[0-9a-f]{2})+$/i),
+})
+
+const accountInfoSchema = z.object({
+  account: hederaEntityIdSchema,
+  memo: z.string(),
+  key: keySchema.nullable(),
+})
+
+const topicInfoSchema = z.object({
+  topic_id: hederaEntityIdSchema,
+  submit_key: keySchema.nullable(),
+  deleted: z.boolean().nullable(),
+})
+
+const topicCreationSchema = z.object({
+  entity_id: hederaEntityIdSchema.nullish(),
+  name: z.string(),
+  result: z.string(),
+  transaction_id: z.string(),
+})
+
+/** Native account ID, memo, and public key from the Mirror Node. */
+export type MirrorAccountInfo = z.infer<typeof accountInfoSchema>
+
+/** Public topic ID, deletion status, and submit key from the Mirror Node. */
+export type MirrorTopicInfo = z.infer<typeof topicInfoSchema>
+
 /** Paged Mirror Node REST operations. */
 export type MirrorClient = {
   /** Page over logs beginning at an inclusive consensus timestamp. */
@@ -56,6 +88,27 @@ export type MirrorClient = {
     topic: string,
     options?: MirrorPageOptions,
   ) => AsyncGenerator<MirrorTopicMessage>
+  /** Read a single message by its one-based sequence, if indexed. */
+  readonly topicMessage: (
+    topic: string,
+    sequence: bigint,
+    signal?: AbortSignal,
+  ) => Promise<MirrorTopicMessage | undefined>
+  /** Page over topic IDs created with the given agent as payer, newest first. */
+  readonly createdTopics: (
+    agent: string,
+    signal?: AbortSignal,
+  ) => AsyncGenerator<string>
+  /** Resolve the account memo and public key by native ID or EVM address. */
+  readonly accountInfo: (
+    account: string,
+    signal?: AbortSignal,
+  ) => Promise<MirrorAccountInfo | undefined>
+  /** Read topic status and submit key by native topic ID. */
+  readonly topicInfo: (
+    topic: string,
+    signal?: AbortSignal,
+  ) => Promise<MirrorTopicInfo | undefined>
   /** Resolve an EVM alias to a native account ID. */
   readonly accountId: (
     address: Address,
@@ -78,11 +131,16 @@ export function makeMirror(
 ): MirrorClient {
   const origin = new URL(baseUrl)
 
-  async function get(url: URL, signal?: AbortSignal): Promise<unknown> {
+  async function get(
+    url: URL,
+    signal?: AbortSignal,
+    allowMissing = false,
+  ): Promise<unknown> {
     const timeout = AbortSignal.timeout(10_000)
     const response = await fetcher(url, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
+    if (response.status === 404 && allowMissing) return undefined
     if (!response.ok)
       throw new Error(
         `Mirror Node returned HTTP ${response.status} for ${url.pathname}`,
@@ -91,7 +149,7 @@ export function makeMirror(
   }
   async function* pages<Entry>(
     pathname: string,
-    collection: 'logs' | 'messages',
+    collection: 'logs' | 'messages' | 'transactions',
     decode: (row: unknown) => Entry,
     params: URLSearchParams,
     signal?: AbortSignal,
@@ -146,6 +204,55 @@ export function makeMirror(
         params,
         opts.signal,
       )
+    },
+    async topicMessage(topic, sequence, signal) {
+      const url = new URL(
+        `/api/v1/topics/${encodeURIComponent(topic)}/messages/${sequence}`,
+        origin,
+      )
+      const body = await get(url, signal, true)
+      return body === undefined ? undefined : parseTopicMessage(body)
+    },
+    async *createdTopics(agent, signal) {
+      const payer = hederaEntityIdSchema.parse(agent)
+      const params = new URLSearchParams({
+        'account.id': payer,
+        transactiontype: 'CONSENSUSCREATETOPIC',
+        result: 'success',
+        order: 'desc',
+        limit: '100',
+      })
+
+      for await (const tx of pages(
+        '/api/v1/transactions',
+        'transactions',
+        (row) => topicCreationSchema.parse(row),
+        params,
+        signal,
+      )) {
+        if (
+          tx.name === 'CONSENSUSCREATETOPIC' &&
+          tx.result === 'SUCCESS' &&
+          tx.entity_id &&
+          tx.transaction_id.split('-')[0] === payer
+        ) {
+          yield tx.entity_id
+        }
+      }
+    },
+    async accountInfo(account, signal) {
+      const url = new URL(
+        `/api/v1/accounts/${encodeURIComponent(account)}`,
+        origin,
+      )
+      url.searchParams.set('transactions', 'false')
+      const body = await get(url, signal, true)
+      return body === undefined ? undefined : accountInfoSchema.parse(body)
+    },
+    async topicInfo(topic, signal) {
+      const url = new URL(`/api/v1/topics/${encodeURIComponent(topic)}`, origin)
+      const body = await get(url, signal, true)
+      return body === undefined ? undefined : topicInfoSchema.parse(body)
     },
     async accountId(address: Address, signal?: AbortSignal): Promise<string> {
       const url = new URL(

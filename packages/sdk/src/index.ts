@@ -137,6 +137,25 @@ export {
   readBoard,
 } from './actions/read/readBoard.js'
 export {
+  type ReadDecisionProfileErrorType,
+  type ReadDecisionProfileParameters,
+  type ReadDecisionProfileReturnType,
+  readDecisionProfile,
+} from './actions/read/readDecisionProfile.js'
+export {
+  type ReadDecisionTopicErrorType,
+  type ReadDecisionTopicParameters,
+  type ReadDecisionTopicReturnType,
+  readDecisionTopic,
+} from './actions/read/readDecisionTopic.js'
+export {
+  type DecisionTrailEntry,
+  type ReadDecisionTrailErrorType,
+  type ReadDecisionTrailParameters,
+  type ReadDecisionTrailReturnType,
+  readDecisionTrail,
+} from './actions/read/readDecisionTrail.js'
+export {
   type ReadEpochErrorType,
   type ReadEpochReturnType,
   readEpoch,
@@ -182,6 +201,12 @@ export {
   type ReadWalletReturnType,
   readWallet,
 } from './actions/read/readWallet.js'
+export {
+  type VerifyDecisionTopicErrorType,
+  type VerifyDecisionTopicParameters,
+  type VerifyDecisionTopicReturnType,
+  verifyDecisionTopic,
+} from './actions/read/verifyDecisionTopic.js'
 export {
   type WriteBuyCoverErrorType,
   type WriteBuyCoverParameters,
@@ -309,6 +334,11 @@ export {
   writeWithdrawUnlocked,
 } from './actions/write/writeWithdrawUnlocked.js'
 export { abis } from './constants/abis.js'
+export type {
+  AgentProfile,
+  AuditMessage,
+  Decision,
+} from './constants/auditMessageSchemas.js'
 export { defaultGas, type GasOverrides } from './constants/gasLimits.js'
 export {
   hederaTestnet,

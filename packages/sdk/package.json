@@ -7,6 +7,12 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./hcs": {
+      "node": {
+        "types": "./dist/hcs/index.d.ts",
+        "import": "./dist/hcs/index.js"
+      }
     }
   },
   "scripts": {
@@ -18,6 +24,7 @@
     "typecheck": "tsc -p tsconfig.check.json"
   },
   "dependencies": {
+    "@hiero-ledger/sdk": "2.91.0",
     "viem": "2.58.8",
     "zod": "4.6.7"
   }
