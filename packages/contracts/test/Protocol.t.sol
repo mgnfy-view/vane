@@ -114,73 +114,7 @@ contract ProtocolTest is Test {
         _post(secondVault, 0, secondFeed, 0.3e6);
     }
 
-    function testLensEpochReportsSaleAndConcurrentSettlement() public {
-        vm.warp(NEXT_SALE_START);
-        IVaneLens.EpochSnapshot memory epoch = lens.getEpoch();
-        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Sale));
-        assertEq(epoch.epoch, 1);
-        assertEq(epoch.coverStart, COVER_END);
-
-        vm.warp(COVER_END);
-        epoch = lens.getEpoch();
-        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Cover));
-        assertEq(epoch.epoch, 1);
-        assertTrue(epoch.settlementOpen);
-        assertEq(epoch.settlementEpoch, 0);
-    }
-
-    function testLensReadsEachVaultIndependently() public {
-        bytes memory failure = abi.encodeWithSignature("Error(string)", "vault unavailable");
-        vm.mockCallRevert(address(secondVault), abi.encodeCall(IVaneVault.offerTerms, (0)), failure);
-
-        vm.expectRevert(failure);
-        lens.getVaultOffers(address(secondVault), 0);
-        assertEq(lens.getVaultOffers(address(vault), 0).length, 1);
-
-        vm.expectRevert(IVaneLens.VaneLens__UnknownVault.selector);
-        lens.getVaultOffers(buyer, 0);
-    }
-
-    function testVaultCapsDistinctOffersAndAllowsRepricing() public {
-        uint256 cap = vault.MAX_OFFERS_PER_EPOCH();
-        assertEq(cap, 32);
-        address feed = address(firstFeed);
-        uint64 validUntil = SALE_START + QUOTE_LIFETIME;
-        vm.startPrank(pricer);
-        for (uint256 i = 1; i < cap; ++i) {
-            vault.postPrice(0, feed, STRIKE, CEILING + uint128(i), PREMIUM, validUntil);
-        }
-        vault.pauseOffer(0, feed, STRIKE, CEILING);
-        vm.expectRevert(IVaneVault.VaneVault__OfferLimitReached.selector);
-        vault.postPrice(0, feed, STRIKE, CEILING + uint128(cap), PREMIUM, validUntil);
-        vm.stopPrank();
-
-        _post(vault, 0, firstFeed, PREMIUM + 1);
-        IVaneLens.OfferSnapshot[] memory epochOffers = lens.getVaultOffers(address(vault), 0);
-        assertEq(epochOffers.length, cap);
-        assertEq(epochOffers[0].premiumPerUnit, PREMIUM + 1);
-        assertTrue(epochOffers[0].live);
-
-        vm.warp(NEXT_SALE_START);
-        _post(vault, 1, firstFeed, PREMIUM);
-        assertEq(lens.getVaultOffers(address(vault), 1).length, 1);
-        assertEq(lens.getVaultOffers(address(vault), 0).length, cap);
-    }
-
-    function testRemovingFeedStopsPurchasesAndKeepsSettlementOpen() public {
-        _buy(vault, 0, 3);
-        address feed = address(firstFeed);
-        _setCoverCap(feed, DEFAULT_COVER_UNITS);
-        market.removeFeed(feed);
-
-        vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
-        _buy(vault, 0, 1);
-
-        vm.warp(SETTLEMENT_END);
-        market.settlePosition(0);
-        assertEq(market.positionAt(0).payout, 3e6);
-        assertEq(vault.totalLocked(), 0);
-    }
+    // ==================== Purchase and settlement ====================
 
     function testAgentBuysAndSettlesTwoModelsOnHederaFork() public {
         assertEq(factory.walletOf(buyer), address(wallet));
@@ -221,6 +155,21 @@ contract ProtocolTest is Test {
         assertEq(USDC.balanceOf(address(wallet)), 115.4e6);
     }
 
+    function testRemovingFeedStopsPurchasesAndKeepsSettlementOpen() public {
+        _buy(vault, 0, 3);
+        address feed = address(firstFeed);
+        _setCoverCap(feed, DEFAULT_COVER_UNITS);
+        market.removeFeed(feed);
+
+        vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
+        _buy(vault, 0, 1);
+
+        vm.warp(SETTLEMENT_END);
+        market.settlePosition(0);
+        assertEq(market.positionAt(0).payout, 3e6);
+        assertEq(vault.totalLocked(), 0);
+    }
+
     function testBlockedPayoutRemainsReservedAndCanBeRetried() public {
         _buy(vault, 0, 10);
         // Inject a rejected transfer while keeping the forked USDC facade for funding and retries.
@@ -241,6 +190,67 @@ contract ProtocolTest is Test {
         assertEq(vault.totalClaimable(), 0);
     }
 
+    // ==================== Vault offers and risk limits ====================
+
+    function testVaultCapsDistinctOffersAndAllowsRepricing() public {
+        uint256 cap = vault.MAX_OFFERS_PER_EPOCH();
+        assertEq(cap, 32);
+        address feed = address(firstFeed);
+        uint64 validUntil = SALE_START + QUOTE_LIFETIME;
+        vm.startPrank(pricer);
+        for (uint256 i = 1; i < cap; ++i) {
+            vault.postPrice(0, feed, STRIKE, CEILING + uint128(i), PREMIUM, validUntil);
+        }
+        vault.pauseOffer(0, feed, STRIKE, CEILING);
+        vm.expectRevert(IVaneVault.VaneVault__OfferLimitReached.selector);
+        vault.postPrice(0, feed, STRIKE, CEILING + uint128(cap), PREMIUM, validUntil);
+        vm.stopPrank();
+
+        _post(vault, 0, firstFeed, PREMIUM + 1);
+        IVaneLens.OfferSnapshot[] memory epochOffers = lens.getVaultOffers(address(vault), 0);
+        assertEq(epochOffers.length, cap);
+        assertEq(epochOffers[0].premiumPerUnit, PREMIUM + 1);
+        assertTrue(epochOffers[0].live);
+
+        vm.warp(NEXT_SALE_START);
+        _post(vault, 1, firstFeed, PREMIUM);
+        assertEq(lens.getVaultOffers(address(vault), 1).length, 1);
+        assertEq(lens.getVaultOffers(address(vault), 0).length, cap);
+    }
+
+    function testVaultEnforcesCurrentPremiumRateFloor() public {
+        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(CAPITAL, 1_001, 1_000);
+        vm.expectRevert(IVaneVault.VaneVault__Unauthorized.selector);
+        vm.prank(pricer);
+        vault.setRiskLimits(address(firstFeed), limits);
+        vm.prank(writer);
+        vault.setRiskLimits(address(firstFeed), limits);
+
+        vm.expectRevert(IVaneVault.VaneVault__PremiumRateTooLow.selector);
+        market.quote(_order(vault, 0, 1));
+        vm.expectRevert(IVaneVault.VaneVault__PremiumRateTooLow.selector);
+        _post(vault, 0, firstFeed, PREMIUM);
+        _post(vault, 0, firstFeed, 0.2002e6);
+        (uint256 premium,) = market.quote(_order(vault, 0, 1));
+        assertEq(premium, 0.2002e6);
+    }
+
+    function testPricerExpiryStopsWritesAtBoundary() public {
+        uint64 expiry = SALE_START + 1;
+        vm.prank(writer);
+        vault.setPricer(pricer, expiry);
+
+        vm.warp(expiry);
+        vm.expectRevert(IVaneVault.VaneVault__PricerExpired.selector);
+        _post(vault, 0, firstFeed, PREMIUM);
+
+        _buy(vault, 0, 1);
+        vm.prank(writer);
+        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING);
+        vm.expectRevert(IVaneVault.VaneVault__InvalidOffer.selector);
+        market.quote(_order(vault, 0, 1));
+    }
+
     function testVaultRiskAndBatchRollback() public {
         vm.prank(writer);
         vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(12e6, 500, 1_000));
@@ -259,6 +269,8 @@ contract ProtocolTest is Test {
         assertEq(wallet.agentPremiumByEpoch(0), 0);
         assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 0);
     }
+
+    // ==================== Wallet budgets and agent permissions ====================
 
     function testWalletAppliesSharedEpochBudgetToOwnerAndAgent() public {
         vm.prank(buyer);
@@ -378,38 +390,7 @@ contract ProtocolTest is Test {
         _buy(secondVault, 0, 22);
     }
 
-    function testVaultEnforcesCurrentPremiumRateFloor() public {
-        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(CAPITAL, 1_001, 1_000);
-        vm.expectRevert(IVaneVault.VaneVault__Unauthorized.selector);
-        vm.prank(pricer);
-        vault.setRiskLimits(address(firstFeed), limits);
-        vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), limits);
-
-        vm.expectRevert(IVaneVault.VaneVault__PremiumRateTooLow.selector);
-        market.quote(_order(vault, 0, 1));
-        vm.expectRevert(IVaneVault.VaneVault__PremiumRateTooLow.selector);
-        _post(vault, 0, firstFeed, PREMIUM);
-        _post(vault, 0, firstFeed, 0.2002e6);
-        (uint256 premium,) = market.quote(_order(vault, 0, 1));
-        assertEq(premium, 0.2002e6);
-    }
-
-    function testPricerExpiryStopsWritesAtBoundary() public {
-        uint64 expiry = SALE_START + 1;
-        vm.prank(writer);
-        vault.setPricer(pricer, expiry);
-
-        vm.warp(expiry);
-        vm.expectRevert(IVaneVault.VaneVault__PricerExpired.selector);
-        _post(vault, 0, firstFeed, PREMIUM);
-
-        _buy(vault, 0, 1);
-        vm.prank(writer);
-        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING);
-        vm.expectRevert(IVaneVault.VaneVault__InvalidOffer.selector);
-        market.quote(_order(vault, 0, 1));
-    }
+    // ==================== Feed reporting and quote freshness ====================
 
     function testReporterRotationProtectsPriceCheckpoints() public {
         address nextReporter = makeAddr("replacement reporter");
@@ -459,6 +440,37 @@ contract ProtocolTest is Test {
         vm.expectRevert(IVaneVault.VaneVault__StaleOffer.selector);
         market.quote(_order(vault, 0, 1));
     }
+
+    // ==================== Lens views ====================
+
+    function testLensEpochReportsSaleAndConcurrentSettlement() public {
+        vm.warp(NEXT_SALE_START);
+        IVaneLens.EpochSnapshot memory epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Sale));
+        assertEq(epoch.epoch, 1);
+        assertEq(epoch.coverStart, COVER_END);
+
+        vm.warp(COVER_END);
+        epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Cover));
+        assertEq(epoch.epoch, 1);
+        assertTrue(epoch.settlementOpen);
+        assertEq(epoch.settlementEpoch, 0);
+    }
+
+    function testLensReadsEachVaultIndependently() public {
+        bytes memory failure = abi.encodeWithSignature("Error(string)", "vault unavailable");
+        vm.mockCallRevert(address(secondVault), abi.encodeCall(IVaneVault.offerTerms, (0)), failure);
+
+        vm.expectRevert(failure);
+        lens.getVaultOffers(address(secondVault), 0);
+        assertEq(lens.getVaultOffers(address(vault), 0).length, 1);
+
+        vm.expectRevert(IVaneLens.VaneLens__UnknownVault.selector);
+        lens.getVaultOffers(buyer, 0);
+    }
+
+    // ==================== Test helpers ====================
 
     function _assertAssociated(address _account) private view {
         // HIP-719's isAssociated requires an account on the mirror node. Check the emulator's slot for a local clone.
