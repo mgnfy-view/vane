@@ -5,20 +5,28 @@
   "dependencies": {
     "@hiero-ledger/sdk": "2.91.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@vane/sdk": "workspace:*",
+    "express": "5.3.0",
+    "pg": "8.23.1",
     "viem": "2.58.8",
-    "zod": "4.6.7",
-    "@vane/sdk": "workspace:*"
+    "zod": "4.6.7"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/src/index.js",
+    "start": "node dist/src/shared/startShared.js",
     "test": "vitest run --dir test",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start:standalone": "node dist/src/index.js",
+    "start:signer": "node dist/src/shared/startSigner.js"
   },
   "exports": {
     "./approval": {
       "types": "./dist/src/approval/index.d.ts",
       "import": "./dist/src/approval/index.js"
     }
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/pg": "8.23.1"
   }
 }

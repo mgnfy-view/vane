@@ -15,38 +15,31 @@ The hackathon target is Hedera Testnet, chain ID `296`. The SDK's HCS flow gives
 
 ## Development environments
 
-Use Node 24 and pnpm 10.25.0. Install workspace dependencies once with `pnpm install --frozen-lockfile`.
+Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install --frozen-lockfile`.
 
-| | Local Anvil | Hedera Testnet |
+| Command | Environment | MCP |
 | --- | --- | --- |
-| Start | `pnpm dev:local` | `pnpm dev:testnet` |
-| Smoke | `pnpm smoke:local` | `pnpm smoke:testnet` |
-| Chain | `31337` | `296` |
-| Web | `http://127.0.0.1:3000` | `http://127.0.0.1:3001` |
-| MCP | Buyer `:8787/mcp`, underwriter `:8788/mcp` | Read-only `:8790/mcp`, optional buyer `:8791/mcp` and underwriter `:8792/mcp` |
-| State | Anvil fork of Hedera Testnet at block 43,922,759 | Existing deployment and Testnet state |
-| Activity | RPC logs | Mirror Node logs and optional HCS decision trails |
-
-HTTP services bind to loopback. Each command reads only its own root profile and writes per-role MCP URLs and bearer tokens to the temporary private connection file printed at startup. Connect an MCP client to the desired URL with `Authorization: Bearer <token>`. Stop a pipeline with Ctrl-C. Its temporary connection file is removed when it shuts down.
+| `pnpm dev:shared:local` | Hedera Testnet fork on Anvil chain 31337, with web on `:3000` | Shared OAuth endpoint at `http://127.0.0.1:8789/mcp` |
+| `pnpm dev:local` | The same Hedera fork and web app | Isolated buyer and underwriter endpoints on `:8787` and `:8788` |
+| `pnpm dev:testnet` | Existing Hedera Testnet deployment on chain 296, with web on `:3001` | Shared OAuth endpoint at `http://127.0.0.1:8791/mcp` |
 
 ### Local Anvil
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
-2. Run `pnpm dev:local`. It seeds a model feed with one live offer, a funded policy wallet and buyer agent, and a funded vault and pricer. Contract calls use Testnet USDC with the Soldeer-pinned HTS emulator.
-3. To sign an owner approval, add the printed local RPC URL as chain `31337` in your browser wallet and import the appropriate disposable owner key from the private connection file. Reimport the fresh key after a restart.
+2. Run `pnpm dev:local` for the seeded buyer and underwriter. For shared OAuth onboarding, start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:shared:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
+3. Add the printed local RPC to your browser wallet and import a disposable owner from the private connection file. The shared runner puts funded onboarding accounts in `localUsers`. Add the shared URL to an OAuth-capable MCP client, connect the wallet, and ask the agent to set up a policy wallet or vault.
 
-The optional root `.env.local` accepts the port overrides `VANE_LOCAL_RPC_PORT` (default `8545`), `VANE_WEB_PORT`, `VANE_BUYER_PORT`, and `VANE_UNDERWRITER_PORT`. `pnpm smoke:local` runs on ephemeral ports and exercises the live quote, buyer purchase, RPC activity, owner approval, and settlement using only the local deployment. Hedera RPC and Mirror Node supply the fork state, and all transactions execute on Anvil.
+Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Both local runners require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
 
-Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`.
+`pnpm smoke:local` exercises purchases, approvals, and settlement without Postgres. `pnpm smoke:shared:local` adds Postgres and verifies shared onboarding, delegate isolation, and retries. Both use disposable accounts and ephemeral service ports.
 
 ### Hedera Testnet
 
-1. Copy [the Testnet profile example](.env.testnet.example) to root `.env.testnet`. Set `VANE_DEPLOYMENT_FILE` to a manifest for the existing deployment. The startup commands attach to that deployment and make only read calls during startup. See the [contracts deployment guide](packages/contracts/README.md#deployment-and-review) for the separate deployment process.
-2. Provide a JSON manifest with `environment: "testnet"`, `chainId: 296`, and the deployed EVM addresses in `market`, `factory`, `lens`, and `usdc`. Optional fields are `feeds` (an array of feed addresses) and `registryTopic` (an HCS topic ID).
-3. Run `pnpm dev:testnet` for the web app and read-only MCP. To enable a signing role, set its owner address and delegated key in the profile. For an agent transaction, the delegate needs Testnet HBAR and authorization on the corresponding wallet or vault. The web app asks owners to approve setup and policy changes in their own wallets.
-4. Run `pnpm smoke:testnet` to verify contract wiring, web health, and MCP epoch and feed reads. The smoke starts only a read-only MCP and does not require signer credentials.
+1. Copy [the Testnet profile example](.env.testnet.example) to root `.env.testnet`. Set `VANE_DEPLOYMENT_FILE` to a manifest with `environment: "testnet"`, `chainId: 296`, and the deployed EVM addresses in `market`, `factory`, `lens`, and `usdc`. The `feeds` and `registryTopic` fields are optional.
+2. Run `pnpm smoke:testnet` for read-only checks of the deployment, web health, epoch, and feeds.
+3. Add `DATABASE_URL` and a persistent `VANE_SIGNER_MASTER_KEY` to `.env.testnet`. Run `pnpm dev:testnet`, then connect to the shared MCP URL. Initial setup and funding are signed in the owner's wallet. Agent transactions require HBAR in the delegate account.
 
-Optional HCS writes require the corresponding role's native account ID and UAID in `.env.testnet`. Keep profiles and the printed connection files private. The Testnet app passes public addresses and chain information to the browser. Keep relay credentials and approval signing secrets on the server.
+See [deployment and connection details](packages/mcp/README.md) for the hosted setup and signer recovery.
 
 ## Testing
 

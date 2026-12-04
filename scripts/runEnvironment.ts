@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createPublicClient, type Hex, http } from 'viem'
+import {
+  type Address,
+  createPublicClient,
+  createTestClient,
+  type Hex,
+  http,
+  parseEther,
+} from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
 import {
   createVane,
@@ -21,8 +29,10 @@ import { connectMcp } from './connectMcp.ts'
 import { hederaFork } from './hederaFork.ts'
 import { type RoleConfig, readProfile } from './readProfile.ts'
 import { reservePorts } from './reservePorts.ts'
+import { seedForkUsdc } from './seedForkUsdc.ts'
 import { type LocalFixture, seedLocal } from './seedLocal.ts'
 import { smokeLocal } from './smokeLocal.ts'
+import { smokeShared } from './smokeShared.ts'
 import { startHederaFork } from './startHederaFork.ts'
 import { type Service, supervise } from './supervise.ts'
 import { waitReady } from './waitReady.ts'
@@ -36,15 +46,37 @@ async function main() {
   const [network, flag] = process.argv.slice(2)
   if (
     (network !== 'local' && network !== 'testnet') ||
-    (flag && flag !== '--smoke')
+    (network === 'testnet' && flag !== undefined && flag !== '--smoke') ||
+    (flag &&
+      flag !== '--smoke' &&
+      flag !== '--shared' &&
+      flag !== '--shared-smoke')
   )
     throw new Error(
-      'Use pnpm dev:local, dev:testnet, smoke:local, or smoke:testnet.',
+      'Use the workspace dev or smoke command for local Anvil or Testnet.',
     )
-  const isSmoke = flag === '--smoke'
-  const profile = await readProfile({ root, network, isSmoke })
+  const isSharedSmoke = flag === '--shared-smoke'
+  const isSmoke = flag === '--smoke' || isSharedSmoke
+  const isShared =
+    isSharedSmoke ||
+    (!isSmoke && (network === 'testnet' || flag === '--shared'))
+  const profile = await readProfile({ root, network })
+  const options = profile.options
+  const databaseUrl =
+    options.DATABASE_URL ??
+    (network === 'local'
+      ? 'postgresql://vane:vane@127.0.0.1:5432/vane'
+      : undefined)
+  const signerKey =
+    options.VANE_SIGNER_MASTER_KEY ??
+    (network === 'local' ? randomBytes(32).toString('hex') : undefined)
+  if (isShared && (!databaseUrl || !signerKey)) {
+    throw new Error(
+      'Set DATABASE_URL and VANE_SIGNER_MASTER_KEY in .env.testnet.',
+    )
+  }
 
-  const ports = await reservePorts(activePorts(profile), isSmoke)
+  const ports = await reservePorts(activePorts(profile, isShared), isSmoke)
   const portFor = (name: string) => {
     const port = ports[name]
     assert(port, `No port assigned to ${name}`)
@@ -157,7 +189,7 @@ async function main() {
       deploymentPath = join(scratch, 'deployment.json')
       await writePrivate(deploymentPath, fixture.deployment)
       viewOwner = fixture.buyer.owner.address
-      for (const name of ['buyer', 'underwriter'] as const) {
+      for (const name of isShared ? [] : (['buyer', 'underwriter'] as const)) {
         const { owner, agentKey } = fixture[name]
         roles.push({
           name,
@@ -181,16 +213,10 @@ async function main() {
       deploymentPath = join(scratch, 'deployment.json')
       await writePrivate(deploymentPath, deployment)
       mirrorUrl = profile.options.VANE_MIRROR_URL
-      viewOwner =
-        profile.options.VANE_VIEW_OWNER ??
-        profile.buyer?.VANE_OWNER ??
-        profile.underwriter?.VANE_OWNER
+      viewOwner = profile.options.VANE_VIEW_OWNER
       secret = profile.options.VANE_SIGN_SECRET ?? secret
-      roles.push({ name: 'readonly', port: portFor('VANE_READONLY_PORT') })
-      for (const name of ['buyer', 'underwriter'] as const) {
-        const config = profile[name]
-        if (config) roles.push({ name, config, port: portFor(rolePort(name)) })
-      }
+      if (!isShared)
+        roles.push({ name: 'readonly', port: portFor('VANE_READONLY_PORT') })
     }
 
     const webPort = portFor('VANE_WEB_PORT')
@@ -239,6 +265,84 @@ async function main() {
       services.push(service)
       return { name, service, url, token, network } as const
     })
+
+    let sharedUrl: string | undefined
+    const localUsers: { address: Address; privateKey: Hex }[] = []
+    if (isShared && databaseUrl && signerKey) {
+      const signerToken = randomBytes(32).toString('base64url')
+      const signerPort = portFor('VANE_SIGNER_PORT')
+      const sharedPort = portFor('VANE_SHARED_MCP_PORT')
+      const signer = launch(
+        'Vane delegate signer',
+        process.execPath,
+        ['packages/mcp/dist/src/shared/startSigner.js'],
+        root,
+        {
+          PORT: String(signerPort),
+          VANE_SIGNER_CHAIN_ID: String(networks[network].chain.id),
+          VANE_SIGNER_DATABASE_URL:
+            options.VANE_SIGNER_DATABASE_URL ?? databaseUrl,
+          VANE_SIGNER_MASTER_KEY: signerKey,
+          VANE_SIGNER_TOKEN: signerToken,
+        },
+      )
+      services.push(signer)
+      const shared = launch(
+        'Shared MCP',
+        process.execPath,
+        ['packages/mcp/dist/src/shared/startShared.js'],
+        root,
+        {
+          ...common,
+          DATABASE_URL: databaseUrl,
+          PORT: String(sharedPort),
+          VANE_MCP_ORIGIN: origin(sharedPort),
+          VANE_WEB_URL: webUrl,
+          VANE_SIGN_SECRET: secret,
+          VANE_SIGNER_URL: origin(signerPort),
+          VANE_SIGNER_TOKEN: signerToken,
+          ...(mirrorUrl ? { VANE_MIRROR_URL: mirrorUrl } : {}),
+        },
+      )
+      services.push(shared)
+      sharedUrl = `${origin(sharedPort)}/mcp`
+      await waitReady({
+        name: 'Shared MCP',
+        service: shared,
+        signal,
+        probe: async () =>
+          (
+            await fetch(new URL('/health', origin(sharedPort)), {
+              signal: AbortSignal.timeout(2_000),
+            })
+          ).ok,
+      })
+      if (fixture) {
+        const relay = createTestClient({
+          chain: networks.local.chain,
+          mode: 'anvil',
+          transport: http(rpcUrl),
+        })
+        const buyer = createVane({
+          network: 'local',
+          rpcUrl,
+          deployment: fixture.deployment,
+          account: fixture.buyer.owner,
+        })
+        for (const _ of [1, 2]) {
+          const privateKey = generatePrivateKey()
+          const account = privateKeyToAccount(privateKey)
+          const { address } = account
+          await relay.setBalance({ address, value: parseEther('10') })
+          await seedForkUsdc({ rpcUrl, account })
+          await buyer.write.transferUsdc({
+            recipient: address,
+            amountUsdc: 100_000_000n,
+          })
+          localUsers.push({ address, privateKey })
+        }
+      }
+    }
 
     await waitReady({
       name: 'Vane app',
@@ -290,10 +394,19 @@ async function main() {
       console.log(
         `Hedera Testnet fork at block ${hederaFork.block} · USDC ${hederaFork.usdc}`,
       )
+    if (sharedUrl) console.log(`MCP (shared): ${sharedUrl}`)
     if (fixture)
       console.log(`Local RPC: ${rpcUrl}\nLocal manifest: ${deploymentPath}`)
     if (isSmoke) {
-      if (fixture) {
+      if (fixture && sharedUrl) {
+        await smokeShared({
+          mcpUrl: sharedUrl,
+          fixture,
+          rpcUrl,
+          secret,
+          users: localUsers,
+        })
+      } else if (fixture) {
         const buyer = endpoints.find(({ name }) => name === 'buyer')
         const underwriter = endpoints.find(({ name }) => name === 'underwriter')
         assert(buyer && underwriter)
@@ -317,9 +430,12 @@ async function main() {
       environment: network,
       chainId: networks[network].chain.id,
       deploymentFile: deploymentPath,
-      mcp: Object.fromEntries(
-        endpoints.map(({ name, url, token }) => [name, { url, token }]),
-      ),
+      mcp: sharedUrl
+        ? { shared: { url: sharedUrl } }
+        : Object.fromEntries(
+            endpoints.map(({ name, url, token }) => [name, { url, token }]),
+          ),
+      ...(localUsers.length ? { localUsers } : {}),
       ...(fixture
         ? {
             rpcUrl,
@@ -361,8 +477,18 @@ async function main() {
 
 function activePorts(
   profile: Awaited<ReturnType<typeof readProfile>>,
+  isShared: boolean,
 ): Record<string, number> {
   const { options } = profile
+  if (isShared)
+    return {
+      VANE_WEB_PORT: options.VANE_WEB_PORT,
+      VANE_SHARED_MCP_PORT: options.VANE_SHARED_MCP_PORT,
+      VANE_SIGNER_PORT: options.VANE_SIGNER_PORT,
+      ...(profile.network === 'local'
+        ? { VANE_LOCAL_RPC_PORT: profile.options.VANE_LOCAL_RPC_PORT }
+        : {}),
+    }
   if (profile.network === 'local') {
     return {
       VANE_WEB_PORT: profile.options.VANE_WEB_PORT,
@@ -374,10 +500,6 @@ function activePorts(
   return {
     VANE_WEB_PORT: options.VANE_WEB_PORT,
     VANE_READONLY_PORT: profile.options.VANE_READONLY_PORT,
-    ...(profile.buyer ? { VANE_BUYER_PORT: options.VANE_BUYER_PORT } : {}),
-    ...(profile.underwriter
-      ? { VANE_UNDERWRITER_PORT: options.VANE_UNDERWRITER_PORT }
-      : {}),
   }
 }
 

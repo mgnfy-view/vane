@@ -31,6 +31,13 @@ export type Runtime = {
     | undefined
   /** Optional HCS identity using the same agent key. */
   readonly audit: Audit | undefined
+  /** Bind a shared write to an idempotent request before executing a tool. */
+  readonly sharedWrite?: (
+    requestId: string,
+    name: string,
+    input: unknown,
+    run: () => Promise<unknown>,
+  ) => Promise<unknown>
   /** Run a write while preventing competing submissions from this process. */
   readonly write: <T>(action: () => Promise<T>) => Promise<T>
 }

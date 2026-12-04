@@ -1,34 +1,29 @@
 # Vane MCP
 
-Connect any MCP client to a Vane environment (Anvil chain 31337 or Hedera Testnet chain 296). A process is scoped to one role and owner. Use separate configurations, agent keys, and bearer tokens for a buyer and a pricer.
+One shared Streamable HTTP endpoint serves buyers and underwriters. Every request resolves its owner and role from a wallet-authenticated OAuth grant.
 
-## Start MCP
+## Connect an agent
 
-Use `pnpm dev:local` or `pnpm dev:testnet` from the repository root to start matching MCP and web services. The runner prints a private file with the role URLs and bearer tokens. See the [workspace setup](../../README.md#development-environments).
+1. Start `pnpm dev:shared:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
+2. Open the client’s authorization URL, choose buyer or underwriter, and sign the wallet challenge in your browser. Call `get_connection` to inspect the owner, role, and delegate.
+3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
+4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
 
-For a standalone MCP process, build the SDK and server from the repo root.
+## Deploy shared MCP
 
-```sh
-pnpm --filter @vane/mcp... run build
-```
+Build with `pnpm --filter @vane/mcp... run build`. On Railway, run the shared MCP and signer as separate Node services. Give the MCP service an HTTPS origin and keep the signer on the private network. The web app can run separately with the same deployment and approval secret.
 
-Copy [.env.example](.env.example) to `packages/mcp/.env`. Set `VANE_ENV` and point `VANE_DEPLOYMENT_FILE` at a manifest tagged with the same environment and chain ID. Run `node --env-file=packages/mcp/.env packages/mcp/dist/src/index.js` from the repository root, or use the following MCP client configuration with absolute paths.
+| Service | Start command | Environment |
+| --- | --- | --- |
+| Public MCP | `pnpm --filter @vane/mcp start` | `DATABASE_URL`, `VANE_ENV`, `VANE_DEPLOYMENT_FILE`, `VANE_MCP_ORIGIN`, `VANE_SIGNER_URL`, `VANE_SIGNER_TOKEN`, `VANE_WEB_URL`, `VANE_SIGN_SECRET`, `VANE_HTTP_HOST=0.0.0.0`, and platform `PORT`. Set `VANE_TRUST_PROXY=true` when the service is reached through one trusted reverse proxy. |
+| Private signer | `pnpm --filter @vane/mcp start:signer` | `VANE_SIGNER_DATABASE_URL`, `VANE_SIGNER_MASTER_KEY`, `VANE_SIGNER_TOKEN`, `VANE_SIGNER_CHAIN_ID=296`, `VANE_SIGNER_HOST=::`, and platform `PORT`. |
+| Web | `pnpm --filter @vane/web start` | Use the same chain, contract manifest, and `VANE_SIGN_SECRET`. |
 
-```json
-{
-  "mcpServers": {
-    "vane": {
-      "command": "node",
-      "args": [
-        "--env-file=/path/to/vane-protocol/packages/mcp/.env",
-        "/path/to/vane-protocol/packages/mcp/dist/src/index.js"
-      ]
-    }
-  }
-}
-```
+Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKEN` only between MCP and signer. Use separate DB credentials and databases for those services in hosted environments. The signer stores delegate keys encrypted in its database. Generate its 32-byte master key with `openssl rand -hex 32` and keep it stable with the signer backups. If the master key is lost, the affected owners can revoke the delegates onchain and authorize replacements from a fresh signer database. Only the owner can authorize, revoke, or rotate a delegate onchain.
 
-For Streamable HTTP, set `VANE_TRANSPORT=http` and `VANE_HTTP_TOKEN` to a random base64url token of at least 32 characters. Configure the client to send `Authorization: Bearer <token>` to `http://127.0.0.1:8787/mcp`. Terminate TLS at a proxy before exposing the endpoint outside the host.
+## Standalone fixture and stdio
+
+`pnpm dev:local` starts the isolated buyer and underwriter endpoints on the Hedera Testnet fork. A standalone stdio client can also run `node --env-file=packages/mcp/.env packages/mcp/dist/src/index.js` from the repo root with [the standalone example](.env.example). Use this fixed-role process for a single owner under their own control.
 
 ## Tools and roles
 
@@ -36,7 +31,7 @@ For Streamable HTTP, set `VANE_TRANSPORT=http` and `VANE_HTTP_TOKEN` to a random
 | --- | --- |
 | Read-only | Inspect epochs, model prices and history, offers, exact-size quotes, wallet limits, vault exposure, recent positions, and agent decision trails. |
 | Buyer | Compare quotes, evaluate the agent's own price scenarios, and call `buy_cover` with exact offer terms, per-order premium ceilings, and a rationale. An order exceeding the remaining agent allowance can produce an owner approval. |
-| Underwriter | Evaluate the pricer's own price scenarios, publish or replace an offer table, pause individual offers or all sales, and settle cover from the configured vault. Each posted offer is a separate transaction. A partial response reports the completed transactions and the first failure. |
+| Underwriter | Evaluate the pricer's own price scenarios, publish or replace offers, pause individual offers or all sales, and settle cover from the configured vault. Each posted offer is a separate transaction. |
 | Owner via approval link | Create and fund a policy wallet or underwriting vault, authorize the configured delegate, update limits, withdraw funds, and resume vault sales. The owner reviews and signs each request in their wallet. |
 
 Tool results include `environment` and `chainId`. On-chain amounts and Unix timestamps use decimal strings. Prices are USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post. The server submits only named actions with a delegated key, and the contracts enforce guardrails during simulation and execution.
@@ -45,7 +40,7 @@ Set `VANE_WEB_URL` and `VANE_SIGN_SECRET` to enable owner proposals. The server 
 
 ## Decision audit trail
 
-On Testnet, enable HCS with `VANE_HCS_ACCOUNT_ID` and `VANE_AGENT_UAID`. Use the native account controlled by the same key as `VANE_AGENT_KEY`. Call `setup_decision_topic` during onboarding and retry it if the profile is still indexing. Setup reuses the agent's account memo and one canonical topic.
+With the standalone Testnet process, enable HCS with `VANE_HCS_ACCOUNT_ID` and `VANE_AGENT_UAID`. Use the native account controlled by the same key as `VANE_AGENT_KEY`. Call `setup_decision_topic` during onboarding and retry it if the profile is still indexing. Setup reuses the agent's account memo and one canonical topic.
 
 Purchases, repricing, pauses, settlement and buy approvals include an HCS audit status in the tool response. Use `log_decision` for a skip, rejection, or review. Messages are public, so include only reasoning suitable for publication. If an action is confirmed while its audit is pending, check the topic before logging again. If relay confirmation is pending, check the returned transaction hash before retrying the action.
 
@@ -57,4 +52,4 @@ pnpm --filter @vane/mcp typecheck
 pnpm --filter @vane/mcp test
 ```
 
-The tests use an MCP client and exercise role isolation, authenticated HTTP, decimal-string amounts, and owner approval verification. A live demo requires actual Testnet deployment addresses, a funded delegate, and a configured wallet or vault.
+Run `pnpm smoke:shared:local` from the root for wallet authorization, owner isolation, delegate revocation, and transaction retries against Postgres and Anvil.

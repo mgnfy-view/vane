@@ -1,7 +1,9 @@
 import {
+  type Address,
   type Chain,
   createPublicClient,
   createWalletClient,
+  type Hash,
   http,
   type LocalAccount,
   type PublicClient,
@@ -14,8 +16,17 @@ import { type Network, networks } from './constants/networks.js'
 import { type Deployment, deploymentFor } from './deploymentFor.js'
 import { makeMirror } from './makeMirror.js'
 import { resolveRpcUrl } from './resolveRpcUrl.js'
+import { type UnsignedCall } from './types.js'
 
 // ==================== Types ====================
+
+/** A signer that persists and submits prebuilt calls outside the SDK. */
+export type ManagedSigner = {
+  /** Address used for simulation and onchain authorization. */
+  readonly address: Address
+  /** Sign and submit the call or recover its prior submission. */
+  readonly submit: (call: UnsignedCall) => Promise<Hash>
+}
 
 /** Network, deployment, and optional signer for the Vane client. */
 export type VaneConfig = {
@@ -31,6 +42,8 @@ export type VaneConfig = {
   readonly transport?: Transport
   /** Optional local EVM signer. */
   readonly account?: LocalAccount
+  /** Optional signer backed by an external submission service. */
+  readonly managedSigner?: ManagedSigner
   /** Optional connected wallet client. */
   readonly walletClient?: WalletClient
   /** Gas-limit overrides in EVM gas units. */
@@ -51,6 +64,8 @@ type ClientBase = {
   readonly walletClient: WalletClient | undefined
   /** Configured local signer, if present. */
   readonly account: LocalAccount | undefined
+  /** Managed signer, when supplied. */
+  readonly managedSigner?: ManagedSigner
   /** Gas-limit overrides by action. */
   readonly gas: GasOverrides
   /** Whether to pin reads to a block. */
@@ -97,6 +112,7 @@ export function createVaneClient(config: VaneConfig): VaneClient {
     publicClient,
     walletClient,
     account,
+    ...(config.managedSigner ? { managedSigner: config.managedSigner } : {}),
     gas: config.gas ?? {},
     pinReads: config.pinReads ?? true,
   }

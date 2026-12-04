@@ -46,9 +46,10 @@ export async function writeCall(
   parameters: WriteCallParameters,
 ): Promise<WriteCallReturnType> {
   const { call, build, onSubmitted } = parameters
-  const { walletClient, publicClient, chain } = client
-  const signer = client.account ?? walletClient?.account
-  if (!walletClient || !signer)
+  const { walletClient, publicClient, chain, managedSigner } = client
+  const signer =
+    managedSigner?.address ?? client.account ?? walletClient?.account
+  if ((!walletClient && !managedSigner) || !signer)
     throw new VaneError('A wallet client and signer are required to write.', {
       code: 'missingSigner',
     })
@@ -57,7 +58,10 @@ export async function writeCall(
     const transaction = call ?? build()
     if (
       transaction.chainId !== chain.id ||
-      (await walletClient.getChainId()) !== chain.id
+      (await (managedSigner
+        ? publicClient
+        : (walletClient ?? publicClient)
+      ).getChainId()) !== chain.id
     ) {
       throw new VaneError(
         'Switch your wallet to the transaction’s Hedera network.',
@@ -68,14 +72,20 @@ export async function writeCall(
     const { to, data, value, gas } = transaction
     await publicClient.call({ account: signer, to, data, value, gas })
 
-    const hash = await walletClient.sendTransaction({
-      account: signer,
-      chain,
-      to,
-      data,
-      value,
-      gas,
-    })
+    const hash = managedSigner
+      ? await managedSigner.submit(transaction)
+      : await walletClient?.sendTransaction({
+          account: signer,
+          chain,
+          to,
+          data,
+          value,
+          gas,
+        })
+    if (!hash)
+      throw new VaneError('A wallet client is required to write.', {
+        code: 'missingSigner',
+      })
     try {
       onSubmitted?.(hash)
     } catch {

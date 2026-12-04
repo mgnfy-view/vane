@@ -13,8 +13,10 @@
     "format:check": "biome format . && pnpm --filter @vane/contracts run format:check",
     "typecheck": "pnpm -r run typecheck && tsc --noEmit -p scripts/tsconfig.json",
     "dev:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local",
+    "dev:shared:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local --shared",
     "dev:testnet": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts testnet",
     "smoke:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local --smoke",
+    "smoke:shared:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local --shared-smoke",
     "smoke:testnet": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts testnet --smoke"
   },
   "devDependencies": {

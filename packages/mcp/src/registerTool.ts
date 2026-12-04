@@ -1,5 +1,5 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { type z } from 'zod'
+import { z } from 'zod'
 
 import { explain } from '@vane/sdk'
 
@@ -20,7 +20,14 @@ export function registerTool<Schema extends z.ZodObject>(
   const { name, description, schema, run, access } = tool
   const { network: environment, chain } = runtime.sdk.client
   const context = { environment, chainId: chain.id }
-  const inputSchema: z.ZodObject = schema
+  const sharedWrite = access === 'write' ? runtime.sharedWrite : undefined
+  const inputSchema: z.ZodObject = sharedWrite
+    ? schema.extend({
+        requestId: z
+          .uuid()
+          .describe('Stable request ID. Reuse it when retrying this action.'),
+      })
+    : schema
   server.registerTool(
     name,
     {
@@ -35,11 +42,14 @@ export function registerTool<Schema extends z.ZodObject>(
     },
     async (input: unknown) => {
       try {
-        // MCP applies this tool’s exact schema before dispatching its callback.
+        const output = sharedWrite
+          ? await runShared(input, sharedWrite, name, run)
+          : // MCP applies this tool's exact schema before dispatching its callback.
+            await run(input as z.output<Schema>)
         return result({
           ...context,
           ok: true,
-          result: await run(input as z.output<Schema>),
+          result: output,
         })
       } catch (error) {
         const { code, sentence, data } = explain(error)
@@ -63,4 +73,20 @@ function result(body: Record<string, unknown>, isError = false) {
     content: [{ type: 'text' as const, text }],
     isError,
   }
+}
+
+async function runShared<Input>(
+  input: unknown,
+  sharedWrite: NonNullable<Runtime['sharedWrite']>,
+  name: string,
+  run: (input: Input) => unknown,
+) {
+  // MCP has validated both the UUID and the original tool fields.
+  const { requestId, ...parameters } = input as { requestId: string } & Record<
+    string,
+    unknown
+  >
+  return sharedWrite(requestId, name, parameters, async () =>
+    run(parameters as Input),
+  )
 }

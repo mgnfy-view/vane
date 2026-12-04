@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vane
+      POSTGRES_USER: vane
+      POSTGRES_PASSWORD: vane
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - vane-postgres:/var/lib/postgresql/data
+
+volumes:
+  vane-postgres:

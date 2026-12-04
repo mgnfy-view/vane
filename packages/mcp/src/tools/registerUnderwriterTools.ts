@@ -28,8 +28,9 @@ export function registerUnderwriterTools(
   const { sdk, write } = runtime
   registerTool(server, runtime, {
     name: 'post_prices',
-    description:
-      'Publish or replace up to eight offers for the current sale epoch. Each offer is a separate transaction. The batch stops at the first failure.',
+    description: runtime.sharedWrite
+      ? 'Publish or replace one offer for the current sale epoch.'
+      : 'Publish or replace up to eight offers for the current sale epoch. Each offer is a separate transaction. The batch stops at the first failure.',
     schema: z.strictObject({
       epoch: uint,
       summary,
@@ -44,7 +45,7 @@ export function registerUnderwriterTools(
           }),
         )
         .min(1)
-        .max(8),
+        .max(runtime.sharedWrite ? 1 : 8),
     }),
     access: 'write',
     run: ({ epoch, summary, offers }) =>
