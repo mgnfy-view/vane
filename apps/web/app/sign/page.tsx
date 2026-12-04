@@ -1,4 +1,5 @@
 import { type Metadata } from 'next'
+import Link from 'next/link'
 import { type ReactNode } from 'react'
 
 import { networks } from '@vane/sdk'
@@ -11,7 +12,7 @@ import { webRuntime } from '../../lib/webRuntime'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
-  title: 'Approvals',
+  title: 'Sign',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 }
@@ -27,9 +28,12 @@ export default async function Sign({
   const query = await searchParams
   return (
     <>
+      <Link href="/approvals" className="textLink backLink">
+        Approvals <span aria-hidden>→</span>
+      </Link>
       <div className="pageHeading">
         <div>
-          <h1>Approvals</h1>
+          <h1>Sign</h1>
           <p>
             Review the calls your agent proposed and sign them with the owner
             wallet.
@@ -85,7 +89,7 @@ async function Review({
     )
   } catch {
     return (
-      <StateNotice>
+      <StateNotice warning>
         This approval could not be verified. Ask the agent for a fresh link.
       </StateNotice>
     )

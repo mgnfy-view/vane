@@ -7,12 +7,16 @@ import { WalletButton } from '../components/WalletButton'
 import { WalletProvider } from '../components/WalletProvider'
 import { webRuntime } from '../lib/webRuntime'
 
+import '@fontsource-variable/schibsted-grotesk'
+import '@fontsource/ibm-plex-mono/latin-500.css'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: { default: 'Vane · Compute insurance', template: '%s · Vane' },
-  description:
-    'Explore compute cover, manage your Vane positions, and review agent approvals.',
+  title: {
+    default: 'Vane · Cover for the cost of thinking',
+    template: '%s · Vane',
+  },
+  description: 'AI agents that hedge their own compute costs.',
 }
 
 export default async function Layout({
@@ -39,34 +43,24 @@ export default async function Layout({
             runtime.status === 'ready' ? runtime.localRpcUrl : undefined
           }
         >
-          <div className="shell">
-            <aside className="sidebar">
-              <Link href="/" className="brand" aria-label="Vane market home">
-                <span className="brandMark" aria-hidden>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>Vane</span>
+          <a href="#main" className="skipLink">
+            Skip to content
+          </a>
+          <header className="siteHeader">
+            <div className="siteFrame headerGrid">
+              <Link href="/" aria-label="Vane home" className="wordmark">
+                Vane
               </Link>
               <Navigation />
-              <div className="sidebarBottom">
-                <span
-                  className="networkDot"
-                  data-active={runtime.status === 'ready'}
-                  aria-hidden
-                />
-                {network}
-              </div>
-            </aside>
-            <div className="workspace">
-              <header className="topbar">
-                <span className="topbarLabel">Compute insurance</span>
+              <div className="headerActions">
+                <span className="networkLabel label">{network}</span>
                 <WalletButton />
-              </header>
-              <main className="mainContent">{children}</main>
+              </div>
             </div>
-          </div>
+          </header>
+          <main id="main" className="siteFrame mainContent">
+            {children}
+          </main>
         </WalletProvider>
       </body>
     </html>

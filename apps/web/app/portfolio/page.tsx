@@ -11,7 +11,9 @@ import {
   type Vane,
 } from '@vane/sdk'
 
+import { MarketNavigation } from '../../components/MarketNavigation'
 import { RefreshButton } from '../../components/RefreshButton'
+import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
 import { UseConnectedOwner } from '../../components/UseConnectedOwner'
 import { dateTime, short, usdc } from '../../lib/format'
@@ -42,6 +44,7 @@ export default async function Portfolio({
 
   return (
     <>
+      <MarketNavigation current="/portfolio" />
       <div className="pageHeading">
         <div>
           <h1>Portfolio</h1>
@@ -117,13 +120,13 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
         ) : positions.length === 0 ? (
           <StateNotice>No recent cover positions for this owner.</StateNotice>
         ) : (
-          <div className="tablePanel">
+          <ScrollableTable label="Recent cover positions">
             <table>
               <caption className="srOnly">Recent cover positions</caption>
               <thead>
                 <tr>
                   <th>Position</th>
-                  <th>Epoch</th>
+                  <th>Tide</th>
                   <th>Units</th>
                   <th>Premium</th>
                   <th>Cover end</th>
@@ -134,21 +137,35 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
               <tbody>
                 {positions.map((position) => (
                   <tr key={position.id.toString()}>
-                    <td className="primaryCell">#{position.id.toString()}</td>
-                    <td>{position.epoch.toString()}</td>
-                    <td>{position.units.toString()}</td>
-                    <td>{usdc(position.premium)} USDC</td>
+                    <td className="primaryCell figure">
+                      #{position.id.toString()}
+                    </td>
+                    <td className="figure">{position.epoch.toString()}</td>
+                    <td className="figure">{position.units.toString()}</td>
                     <td>
+                      <span className="figure">{usdc(position.premium)}</span>{' '}
+                      USDC
+                    </td>
+                    <td className="figure">
                       {position.coverEndSec
                         ? dateTime(position.coverEndSec)
                         : '—'}
                     </td>
                     <td>
-                      {position.settled ? `${usdc(position.payout)} USDC` : '—'}
+                      {position.settled ? (
+                        <>
+                          <span className="figure payoutFigure">
+                            {usdc(position.payout)}
+                          </span>{' '}
+                          USDC
+                        </>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                     <td>
                       <span
-                        className={position.settled ? 'pill' : 'pill pillLive'}
+                        className={position.settled ? 'pill' : 'pill pillCover'}
                       >
                         {position.settled ? 'Settled' : 'Unsettled'}
                       </span>
@@ -157,7 +174,7 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollableTable>
         )}
       </section>
     </>
@@ -233,7 +250,7 @@ function WalletCard({ wallet }: { wallet: ReadWalletReturnType | undefined }) {
                     <span title={feed.feed} className="mono">
                       {short(feed.feed)}
                     </span>
-                    <strong>
+                    <strong className="figure">
                       {feed.usedThisEpoch.toString()} / {feed.cap.toString()}{' '}
                       units{feed.explicit ? ' · override' : ''}
                     </strong>
@@ -255,7 +272,7 @@ function VaultCard({ vault }: { vault: ReadVaultReturnType | undefined }) {
         <h2>Underwriting vault</h2>
         {vault?.vault && vault.vault !== zeroAddress && (
           <span
-            className={vault.salesPaused ? 'pill pillWarn' : 'pill pillLive'}
+            className={vault.salesPaused ? 'pill pillWarn' : 'pill pillSale'}
           >
             {vault.salesPaused ? 'Sales paused' : 'Sales enabled'}
           </span>
@@ -291,7 +308,7 @@ function VaultCard({ vault }: { vault: ReadVaultReturnType | undefined }) {
                     <span title={feed.feed} className="mono">
                       {short(feed.feed)}
                     </span>
-                    <strong>
+                    <strong className="figure">
                       {usdc(feed.locked)} / {usdc(feed.limits.maxExposure)} USDC
                       · {units.bpsToPercent(feed.limits.minPremiumRateBps)}%
                       floor
@@ -311,7 +328,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd className="figure">{value}</dd>
     </div>
   )
 }

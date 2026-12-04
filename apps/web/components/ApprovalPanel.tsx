@@ -1,6 +1,5 @@
 'use client'
 
-import { ArrowUpRight, Check, ShieldCheck } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { type Hash, isAddressEqual, isHash } from 'viem'
 import { useConnection, useWalletClient } from 'wagmi'
@@ -107,21 +106,18 @@ export function ApprovalPanel({
     <section className="panel approvalPanel">
       <div className="panelHeading">
         <h2>{approval.label}</h2>
-        <span className="pill">
-          <ShieldCheck size={13} aria-hidden />
-          &nbsp; Verified link
-        </span>
+        <span className="pill pillSale">Verified link</span>
       </div>
       <div className="approvalMeta">
         <div>
-          <span>Required signer</span>
+          <span className="label">Required signer</span>
           <strong className="mono" title={approval.signer}>
             {short(approval.signer)}
           </strong>
         </div>
         <div>
-          <span>Expires</span>
-          <strong>{dateTime(approval.deadlineSec)}</strong>
+          <span className="label">Expires</span>
+          <strong className="figure">{dateTime(approval.deadlineSec)}</strong>
         </div>
       </div>
       <ol className="approvalSteps">
@@ -132,7 +128,7 @@ export function ApprovalPanel({
       {localRpcUrl && (
         <p className="signHint">
           Wallet RPC for this local deployment <code>{localRpcUrl}</code>. Chain
-          ID {approval.chainId}.
+          ID <span className="figure">{approval.chainId}</span>.
         </p>
       )}
       {!address ? (
@@ -140,12 +136,12 @@ export function ApprovalPanel({
           Connect the required signer using the wallet button above.
         </p>
       ) : !isOwner ? (
-        <StateNotice>
+        <StateNotice warning>
           Switch accounts to the required owner address.
         </StateNotice>
       ) : null}
       {next < 0 ? (
-        <span className="pill pillLive">All transactions confirmed</span>
+        <span className="pill pillCover">All transactions confirmed</span>
       ) : (
         <div className="approvalActions">
           <button
@@ -161,21 +157,22 @@ export function ApprovalPanel({
                 : `Sign transaction ${next + 1} of ${approval.summaries.length}`}
           </button>
           <span className="muted">
-            {completed} of {approval.summaries.length} confirmed
+            <span className="figure">
+              {completed} of {approval.summaries.length}
+            </span>{' '}
+            confirmed
           </span>
         </div>
       )}
-      {status && <StateNotice>{status}</StateNotice>}
+      {status && <StateNotice warning>{status}</StateNotice>}
       <ul className="approvalProgress">
         {progress.map(
           (entry, index) =>
             entry && (
               <li key={entry.hash}>
-                {entry.status === 'confirmed' && (
-                  <Check size={16} aria-hidden />
-                )}
                 <span>
-                  Transaction {index + 1} {entry.status}
+                  Transaction <span className="figure">{index + 1}</span>{' '}
+                  {entry.status}
                 </span>
                 {explorer ? (
                   <a
@@ -184,7 +181,7 @@ export function ApprovalPanel({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {short(entry.hash)} <ArrowUpRight size={14} aria-hidden />
+                    {short(entry.hash)} <span aria-hidden>↗</span>
                   </a>
                 ) : (
                   <code title={entry.hash}>{short(entry.hash)}</code>

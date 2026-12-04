@@ -1,6 +1,5 @@
 'use client'
 
-import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useTransition } from 'react'
 
@@ -11,17 +10,11 @@ export function RefreshButton(): ReactNode {
   return (
     <button
       type="button"
-      className="button iconButton"
-      aria-label="Refresh live data"
-      title="Refresh live data"
+      className="button"
       disabled={isPending}
       onClick={() => startTransition(() => router.refresh())}
     >
-      <RefreshCw
-        size={16}
-        className={isPending ? 'spinning' : undefined}
-        aria-hidden
-      />
+      {isPending ? 'Refreshing…' : 'Refresh'}
     </button>
   )
 }

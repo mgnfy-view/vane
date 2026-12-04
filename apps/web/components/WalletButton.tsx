@@ -1,6 +1,5 @@
 'use client'
 
-import { Wallet } from 'lucide-react'
 import { type ReactNode } from 'react'
 import { useConnect, useConnection, useConnectors, useDisconnect } from 'wagmi'
 
@@ -18,15 +17,15 @@ export function WalletButton(): ReactNode {
   return (
     <div className="walletControl">
       <button
-        className="button buttonWallet"
+        className={address ? 'button figure' : 'button'}
         type="button"
+        aria-label={address ? `Disconnect wallet ${short(address)}` : undefined}
         disabled={connect.isPending || (!address && !connector)}
         onClick={() => {
           if (address) disconnect.mutate()
           else if (connector) connect.mutate({ connector })
         }}
       >
-        <Wallet size={16} aria-hidden />
         {address
           ? short(address)
           : connect.isPending

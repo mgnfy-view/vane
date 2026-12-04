@@ -1,7 +1,6 @@
-import { ArrowUpRight } from 'lucide-react'
 import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
-import { isAddress } from 'viem'
+import { isAddress, isHash } from 'viem'
 
 import {
   type DecisionTrailEntry,
@@ -14,13 +13,26 @@ import {
   verifyDecisionTopic,
 } from '@vane/sdk'
 
+import { MarketNavigation } from '../../components/MarketNavigation'
 import { RefreshButton } from '../../components/RefreshButton'
+import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Agent activity' }
+
+const decisionLabels = {
+  buy: 'Buy cover',
+  skip: 'Skip cover',
+  proposal: 'Owner proposal',
+  reprice: 'Post a price',
+  pause: 'Pause sales',
+  settle: 'Settle cover',
+  review: 'Review',
+  rejected: 'Declined',
+}
 
 export default async function Activity({
   searchParams,
@@ -32,6 +44,7 @@ export default async function Activity({
   const runtime = await webRuntime()
   return (
     <>
+      <MarketNavigation current="/activity" />
       <div className="pageHeading">
         <div>
           <h1>Agent activity</h1>
@@ -109,20 +122,39 @@ async function ActivityData({
                 target="_blank"
                 rel="noreferrer"
               >
-                View topic <ArrowUpRight size={15} aria-hidden />
+                View topic <span aria-hidden>↗</span>
               </a>
             </div>
             <ol className="hcsList">
               {decisions.entries.map(({ sequence, timestamp, message }) => (
                 <li key={sequence.toString()}>
-                  <strong>
-                    {message.kind === 'profile'
-                      ? `Profile · ${message.role}`
-                      : message.summary}
-                  </strong>
-                  <div className="muted">
-                    {message.kind} · {dateTime(timestamp)}
+                  <div className="decisionHeading">
+                    <h3>
+                      {message.kind === 'profile'
+                        ? 'Agent profile'
+                        : decisionLabels[message.kind]}
+                    </h3>
+                    <time className="small muted figure">
+                      {dateTime(timestamp)}
+                    </time>
                   </div>
+                  <p>
+                    {message.kind === 'profile'
+                      ? `${message.uaid} · ${message.role}`
+                      : message.summary}
+                  </p>
+                  {message.kind !== 'profile' &&
+                    message.tx &&
+                    isHash(message.tx) && (
+                      <a
+                        className="textLink"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={links.tx(message.tx)}
+                      >
+                        View transaction <span aria-hidden>↗</span>
+                      </a>
+                    )}
                 </li>
               ))}
             </ol>
@@ -187,7 +219,7 @@ function Transactions({
   if (entries.length === 0)
     return <StateNotice>No recent purchases or settlements.</StateNotice>
   return (
-    <div className="tablePanel">
+    <ScrollableTable label="Market transaction history">
       <table>
         <caption className="srOnly">Market transaction history</caption>
         <thead>
@@ -205,7 +237,7 @@ function Transactions({
               <td>
                 <span
                   className={
-                    entry.kind === 'purchase' ? 'pill pillLive' : 'pill'
+                    entry.kind === 'purchase' ? 'pill pillSale' : 'pill'
                   }
                 >
                   {entry.kind === 'purchase'
@@ -213,16 +245,26 @@ function Transactions({
                     : 'Cover settled'}
                 </span>
               </td>
-              <td className="primaryCell">#{entry.positionId.toString()}</td>
+              <td className="primaryCell figure">
+                #{entry.positionId.toString()}
+              </td>
               <td>
-                {usdc(
-                  entry.kind === 'purchase'
-                    ? entry.premiumUsdc
-                    : entry.payoutUsdc,
-                )}{' '}
+                <span
+                  className={
+                    entry.kind === 'purchase' ? 'figure' : 'figure payoutFigure'
+                  }
+                >
+                  {usdc(
+                    entry.kind === 'purchase'
+                      ? entry.premiumUsdc
+                      : entry.payoutUsdc,
+                  )}
+                </span>{' '}
                 USDC {entry.kind === 'purchase' ? 'premium' : 'payout'}
               </td>
-              <td>{entry.timestamp ? dateTime(entry.timestamp) : '—'}</td>
+              <td className="figure">
+                {entry.timestamp ? dateTime(entry.timestamp) : '—'}
+              </td>
               <td>
                 {links ? (
                   <a
@@ -231,7 +273,7 @@ function Transactions({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {short(entry.tx)} <ArrowUpRight size={13} aria-hidden />
+                    {short(entry.tx)} <span aria-hidden>↗</span>
                   </a>
                 ) : (
                   <span className="mono" title={entry.tx}>
@@ -243,6 +285,6 @@ function Transactions({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollableTable>
   )
 }
