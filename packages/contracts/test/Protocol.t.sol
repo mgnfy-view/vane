@@ -7,12 +7,14 @@ import { Test } from "forge-std/src/Test.sol";
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
+import { IVaneLens } from "src/interfaces/IVaneLens.sol";
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 import { IVaneWalletFactory } from "src/interfaces/IVaneWalletFactory.sol";
 
 import { VaneFeed } from "src/VaneFeed.sol";
+import { VaneLens } from "src/VaneLens.sol";
 import { VaneMarket } from "src/VaneMarket.sol";
 import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 import { Hedera } from "src/libraries/Hedera.sol";
@@ -111,6 +113,7 @@ contract ProtocolTest is Test {
     MockUsdc private usdc;
     VaneMarket private market;
     VaneWalletFactory private factory;
+    VaneLens private lens;
     IVaneWallet private wallet;
     IVaneVault private vault;
     IVaneVault private secondVault;
@@ -128,6 +131,7 @@ contract ProtocolTest is Test {
             )
         );
         factory = new VaneWalletFactory(market);
+        lens = new VaneLens(market, factory);
 
         firstFeed = new VaneFeed(
             address(this),
@@ -180,6 +184,158 @@ contract ProtocolTest is Test {
         assertEq(listedVaults.length, 2);
         assertEq(listedVaults[0], address(vault));
         assertEq(listedVaults[1], address(secondVault));
+    }
+
+    function testLensEpochReportsSaleAndConcurrentSettlement() public {
+        vm.warp(SALE_START - 1);
+        IVaneLens.EpochSnapshot memory epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Funding));
+        assertEq(epoch.epoch, 0);
+        assertFalse(epoch.settlementOpen);
+
+        vm.warp(NEXT_SALE_START);
+        epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Sale));
+        assertEq(epoch.epoch, 1);
+        assertEq(epoch.saleStart, NEXT_SALE_START);
+        assertEq(epoch.coverStart, COVER_END);
+        assertEq(epoch.coverEnd, NEXT_COVER_END);
+        assertEq(epoch.settlementEnd, NEXT_COVER_END + market.settlementDuration());
+
+        vm.warp(COVER_END);
+        epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Cover));
+        assertEq(epoch.epoch, 1);
+        assertTrue(epoch.settlementOpen);
+        assertEq(epoch.settlementEpoch, 0);
+
+        vm.warp(SETTLEMENT_END);
+        epoch = lens.getEpoch();
+        assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Sale));
+        assertEq(epoch.epoch, 2);
+        assertFalse(epoch.settlementOpen);
+    }
+
+    function testLensReadsRegisteredFeedMetadataAndCurrentObservation() public {
+        assertEq(lens.getFeeds().length, 2);
+        market.removeFeed(address(secondFeed));
+        vm.warp(SALE_START + 1);
+        vm.prank(reporter);
+        firstFeed.reportPrice(3.1e6);
+
+        IVaneLens.FeedSnapshot[] memory feeds = lens.getFeeds();
+        assertEq(feeds.length, 1);
+        assertEq(feeds[0].feed, address(firstFeed));
+        assertEq(feeds[0].provider, "First Provider");
+        assertEq(feeds[0].modelId, "first-model");
+        assertEq(feeds[0].currentPrice, 3.1e6);
+        assertEq(feeds[0].observationCount, 2);
+    }
+
+    function testLensListsEachOfferOnceAndReportsQuoteFailures() public {
+        _post(vault, 0, firstFeed, 0.22e6);
+        _buy(vault, 0, 1);
+        uint64 expiry = SALE_START + QUOTE_LIFETIME;
+        vm.prank(pricer);
+        vault.postPrice(0, address(firstFeed), STRIKE, CEILING + 1, PREMIUM, expiry);
+        vm.prank(writer);
+        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING + 1);
+        market.removeFeed(address(secondFeed));
+
+        IVaneLens.VaultOffers[] memory board = lens.getOfferBoard(0);
+        assertEq(board.length, 2);
+        assertEq(board[0].vault, address(vault));
+        assertEq(board[0].offers.length, 2);
+        IVaneLens.OfferSnapshot memory offer = board[0].offers[0];
+        assertEq(offer.feed, address(firstFeed));
+        assertEq(offer.strike, STRIKE);
+        assertEq(offer.ceiling, CEILING);
+        assertEq(offer.premiumPerUnit, 0.22e6);
+        assertEq(offer.validUntil, expiry);
+        assertEq(offer.availableExposure, CAPITAL - 2e6);
+        assertTrue(offer.live);
+        assertFalse(board[0].offers[1].live);
+        assertEq(board[1].vault, address(secondVault));
+        assertEq(board[1].offers.length, 2);
+        assertTrue(board[1].offers[0].live);
+        assertEq(board[1].offers[1].feed, address(secondFeed));
+        assertFalse(board[1].offers[1].live);
+
+        vm.warp(expiry);
+        board = lens.getOfferBoard(0);
+        assertFalse(board[0].offers[0].live);
+        assertFalse(board[1].offers[0].live);
+        assertEq(lens.getOfferBoard(1)[0].offers.length, 0);
+    }
+
+    function testLensReadsWalletUsageForDisplayedEpoch() public {
+        _buy(vault, 0, 2);
+        vm.prank(buyer);
+        wallet.buyCover(_single(_order(vault, 0, 3)));
+
+        IVaneLens.WalletSnapshot memory summary = lens.getWallet(buyer);
+        assertEq(summary.wallet, address(wallet));
+        assertEq(summary.agent, agent);
+        assertEq(summary.agentExpiry, AGENT_EXPIRY);
+        assertEq(summary.limits.epochPremiumBudget, 10e6);
+        assertEq(summary.limits.agentAllowance, 3e6);
+        assertEq(summary.limits.maxPremiumRateBps, 2_000);
+        assertEq(summary.balance, 99e6);
+        assertEq(summary.epoch, 0);
+        assertEq(summary.premium, 1e6);
+        assertEq(summary.agentPremium, 0.4e6);
+        assertEq(summary.feeds.length, 2);
+        assertEq(summary.feeds[0].feed, address(firstFeed));
+        assertEq(summary.feeds[0].maxCoverUnits, 24);
+        assertEq(summary.feeds[0].coveredUnits, 5);
+        assertEq(summary.feeds[1].maxCoverUnits, 12);
+        assertEq(summary.feeds[1].coveredUnits, 0);
+
+        vm.warp(NEXT_SALE_START);
+        summary = lens.getWallet(buyer);
+        assertEq(summary.epoch, 1);
+        assertEq(summary.premium, 0);
+        assertEq(summary.agentPremium, 0);
+        assertEq(summary.feeds[0].coveredUnits, 0);
+    }
+
+    function testLensReadsVaultCapitalAndFeedRisk() public {
+        _buy(vault, 0, 2);
+        vm.prank(pricer);
+        vault.setSalesPaused(true);
+
+        IVaneLens.VaultSnapshot memory summary = lens.getVault(writer);
+        assertEq(summary.vault, address(vault));
+        assertEq(summary.pricer, pricer);
+        assertEq(summary.pricerExpiry, PRICER_EXPIRY);
+        assertTrue(summary.salesPaused);
+        assertEq(summary.balance, 100.4e6);
+        assertEq(summary.availableCapital, 96.4e6);
+        assertEq(summary.totalLocked, 4e6);
+        assertEq(summary.feeds.length, 2);
+        assertEq(summary.feeds[0].feed, address(firstFeed));
+        assertEq(summary.feeds[0].limits.maxExposure, CAPITAL);
+        assertEq(summary.feeds[0].limits.minPremiumRateBps, 500);
+        assertEq(summary.feeds[0].limits.maxIndexMoveBps, 1_000);
+        assertEq(summary.feeds[0].locked, 4e6);
+        assertEq(summary.feeds[1].feed, address(secondFeed));
+        assertEq(summary.feeds[1].limits.maxExposure, 0);
+        assertEq(summary.feeds[1].locked, 0);
+    }
+
+    function testLensReturnsEmptySnapshotsForMissingAccounts() public view {
+        IVaneLens.WalletSnapshot memory walletSummary = lens.getWallet(agent);
+        IVaneLens.VaultSnapshot memory vaultSummary = lens.getVault(agent);
+        assertEq(walletSummary.wallet, address(0));
+        assertEq(walletSummary.feeds.length, 0);
+        assertEq(vaultSummary.vault, address(0));
+        assertEq(vaultSummary.feeds.length, 0);
+    }
+
+    function testLensRejectsFactoryFromAnotherMarket() public {
+        VaneMarket otherMarket = new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 100, 200, 100));
+        vm.expectRevert(IVaneLens.VaneLens__InvalidConfiguration.selector);
+        new VaneLens(otherMarket, factory);
     }
 
     function testCannotRegisterFeedWithDifferentQuoteToken() public {

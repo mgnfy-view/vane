@@ -68,6 +68,9 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Published terms and price anchor for each offer key.
     mapping(bytes32 offerId => Offer offer) public offers;
 
+    /// @notice Published offer terms by epoch, in first publication order.
+    mapping(uint256 epoch => OfferTerms[] terms) private offerTermsByEpoch;
+
     // ==================== Initialization ====================
 
     /// @notice Bind the vault to the deploying market and its owner, token, and pricer.
@@ -177,6 +180,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         if (indexPrice == 0) revert VaneVault__InvalidOffer();
         bytes32 id = offerId(_epoch, _index, _strike, _ceiling);
 
+        // Sales start after timestamp zero, so a zero publication time means the offer is new.
+        if (offers[id].postedAt == 0) offerTermsByEpoch[_epoch].push(OfferTerms(_index, _strike, _ceiling));
         offers[id] = Offer(indexPrice, timestamp, _premiumPerUnit, _validUntil, true);
         emit PricePosted(_epoch, _index, id, _strike, _ceiling, _premiumPerUnit, indexPrice, _validUntil);
     }
@@ -352,6 +357,15 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Reject calls from accounts other than the deploying market.
     function _requireMarket() private view {
         if (msg.sender != market) revert VaneVault__Unauthorized();
+    }
+
+    // ==================== External views ====================
+
+    /// @notice List the terms of every offer published for an epoch, including paused and expired offers.
+    /// @param _epoch Epoch to list.
+    /// @return Offer terms in first publication order.
+    function offerTerms(uint256 _epoch) external view returns (OfferTerms[] memory) {
+        return offerTermsByEpoch[_epoch];
     }
 
     // ==================== Public views ====================

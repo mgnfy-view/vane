@@ -9,6 +9,7 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 | `VaneMarket` | Registers approved feeds, lists underwriter vaults, executes purchases, and settles positions against the epoch's fixed cover interval. |
 | `VaneWallet` | Enforces a shared premium budget per epoch and a cover-unit cap for each model feed. Agent purchases also require a current authorization, room under the agent's epoch allowance, and a premium rate within the cap for each order. |
 | `VaneWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
+| `VaneLens` | Aggregates the epoch, feeds, offer board, wallet, and vault for read-only clients. |
 
 ## Reporting model prices
 
@@ -39,9 +40,21 @@ For each agent order, `maxPremiumRateBps` caps the premium as a share of its max
 
 Vault and wallet creation call the [Hiero HTS association interface](https://github.com/hiero-ledger/hiero-contracts/blob/v0.2.0/contracts/token-service/IHederaTokenService.sol) at `0x167`. USDC transfers and allowances use the token's ERC-20 facade. [Circle lists](https://www.circle.com/multi-chain-usdc/hedera) testnet USDC as `0.0.429274` (`0x0000000000000000000000000000000000068cda`) and mainnet USDC as `0.0.456858` (`0x000000000000000000000000000000000006f89a`).
 
+## Dashboard reads
+
+| Call | Data |
+| --- | --- |
+| `getEpoch()` | Sale epoch when sales are open, active cover epoch between sales, or epoch zero before the first sale. Returns all four boundaries and flags any concurrent settlement window. |
+| `getFeeds()` | Registered feeds with provider, model ID, latest price, and observation count. |
+| `getOfferBoard(epoch)` | Published offers grouped by vault. `live` means a one-unit vault quote succeeds. Expired and paused offers stay visible. |
+| `getWallet(owner)` | Wallet, agent, limits, USDC balance, and spend and cover usage for the same epoch as `getEpoch()`. |
+| `getVault(owner)` | Vault, pricer, pause status, collateral totals, and risk and locked exposure for each currently registered feed. |
+
+The wallet and vault reads return a zero address and empty feed list for owners without the corresponding account.
+
 ## Deployment and review
 
-`script/DeployVane.s.sol` creates the market and wallet factory, then deploys and registers two model feeds. The broadcaster becomes the market owner and can transfer ownership through `transferOwnership` followed by `acceptOwnership` from the new owner. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
+`script/DeployVane.s.sol` creates the market and wallet factory, deploys and registers two model feeds, and deploys the lens. The broadcaster becomes the market owner and can transfer ownership through `transferOwnership` followed by `acceptOwnership` from the new owner. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
 
 | Inputs | Meaning |
 | --- | --- |

@@ -10,12 +10,13 @@ import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 
 import { VaneFeed } from "src/VaneFeed.sol";
+import { VaneLens } from "src/VaneLens.sol";
 import { VaneMarket } from "src/VaneMarket.sol";
 import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 
 /// @title Vane protocol deployment.
 /// @author Sahil Gujrati (@mgnfy-view).
-/// @notice Deploy the cover market, wallet factory, and two model feeds.
+/// @notice Deploy the cover market, wallet factory, two model feeds, and read-only lens.
 /// @dev Reads public configuration. Foundry only broadcasts when the operator supplies broadcast options.
 contract DeployVane is Script {
     // ==================== Types ====================
@@ -49,12 +50,13 @@ contract DeployVane is Script {
 
     // ==================== User actions ====================
 
-    /// @notice Deploy the initial market and register both model feeds.
+    /// @notice Deploy the market and wallet factory, register both feeds, and bind the lens.
     /// @dev Leaves vault creation and funding to each underwriter. Signing uses Foundry CLI wallet options.
     /// @return Newly deployed market.
     /// @return Factory bound to that market.
     /// @return The model feeds in deployment order.
-    function run() external returns (VaneMarket, VaneWalletFactory, IVaneFeed[] memory) {
+    /// @return Lens that reads from the market and wallet factory.
+    function run() external returns (VaneMarket, VaneWalletFactory, IVaneFeed[] memory, VaneLens) {
         Config memory config = _loadConfig();
         // Leave time to configure and fund the vaults before the first sale.
         // forge-lint: disable-next-line(block-timestamp)
@@ -82,9 +84,10 @@ contract DeployVane is Script {
         );
         market.addFeed(address(feeds[0]));
         market.addFeed(address(feeds[1]));
+        VaneLens lens = new VaneLens(market, factory);
         vm.stopBroadcast();
 
-        return (market, factory, feeds);
+        return (market, factory, feeds, lens);
     }
 
     // ==================== Internal functions ====================

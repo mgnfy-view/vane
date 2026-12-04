@@ -33,6 +33,16 @@ interface IVaneVault {
         bool active;
     }
 
+    /// @notice Terms identifying a published offer within one vault epoch.
+    struct OfferTerms {
+        /// @notice Model feed pricing the cover.
+        address index;
+        /// @notice Price per cover unit where the payout starts, in USDC base units.
+        uint128 strike;
+        /// @notice Price per cover unit where the payout is capped, in USDC base units.
+        uint128 ceiling;
+    }
+
     // ==================== Events ====================
 
     /// @notice The vault changed its pricing authority and expiry.
@@ -145,6 +155,7 @@ interface IVaneVault {
     function availableCapital() external view returns (uint256);
     function availableExposure(address _index) external view returns (uint256);
     function offerId(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling) external pure returns (bytes32);
+    function offerTerms(uint256 _epoch) external view returns (OfferTerms[] memory);
     function quote(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling, uint128 _units)
         external
         view
