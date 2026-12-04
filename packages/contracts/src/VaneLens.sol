@@ -77,6 +77,20 @@ contract VaneLens is IVaneLens {
         return result;
     }
 
+    /// @notice Read the offer snapshots for one registered vault and epoch.
+    /// @param _vault Vault that published the offers.
+    /// @param _epoch Epoch to list.
+    /// @return Published offers in first publication order.
+    function _vaultOfferSnapshots(IVaneVault _vault, uint256 _epoch) private view returns (OfferSnapshot[] memory) {
+        IVaneVault.OfferTerms[] memory terms = _vault.offerTerms(_epoch);
+        OfferSnapshot[] memory result = new OfferSnapshot[](terms.length);
+        for (uint256 i; i < terms.length; ++i) {
+            result[i] = _offerSnapshot(_vault, _epoch, terms[i]);
+        }
+
+        return result;
+    }
+
     // ==================== External views ====================
 
     /// @notice Read the displayed epoch, its boundaries, and any concurrent settlement window.
@@ -112,22 +126,29 @@ contract VaneLens is IVaneLens {
 
     /// @notice Read every offer published for the epoch, grouped by vault.
     /// @dev Expired, paused, or otherwise unquotable offers are included with live set to false.
+    ///      Read individual vaults with getVaultOffers to bound the scope of each RPC call.
     /// @param _epoch Epoch to list.
     /// @return Offer groups in vault creation order.
     function getOfferBoard(uint256 _epoch) external view returns (VaultOffers[] memory) {
         address[] memory vaultAddresses = market.vaults();
         VaultOffers[] memory result = new VaultOffers[](vaultAddresses.length);
         for (uint256 i; i < vaultAddresses.length; ++i) {
-            IVaneVault vault = IVaneVault(vaultAddresses[i]);
-            IVaneVault.OfferTerms[] memory terms = vault.offerTerms(_epoch);
-            OfferSnapshot[] memory offers = new OfferSnapshot[](terms.length);
-            for (uint256 j; j < terms.length; ++j) {
-                offers[j] = _offerSnapshot(vault, _epoch, terms[j]);
-            }
-            result[i] = VaultOffers(address(vault), offers);
+            address vault = vaultAddresses[i];
+            result[i] = VaultOffers(vault, _vaultOfferSnapshots(IVaneVault(vault), _epoch));
         }
 
         return result;
+    }
+
+    /// @notice Read offers from one registered vault for an epoch.
+    /// @dev Expired, paused, or otherwise unquotable offers are included with live set to false.
+    /// @param _vault Registered vault to query.
+    /// @param _epoch Epoch to list.
+    /// @return Published offers in first publication order.
+    function getVaultOffers(address _vault, uint256 _epoch) external view returns (OfferSnapshot[] memory) {
+        if (!market.isVault(_vault)) revert VaneLens__UnknownVault();
+
+        return _vaultOfferSnapshots(IVaneVault(_vault), _epoch);
     }
 
     /// @notice Read a buyer's wallet configuration, balance, and displayed-epoch usage.

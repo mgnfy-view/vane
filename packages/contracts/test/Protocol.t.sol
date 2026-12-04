@@ -226,6 +226,8 @@ contract ProtocolTest is Test {
 
         IVaneLens.VaultOffers[] memory board = lens.getOfferBoard(0);
         assertEq(board.length, 2);
+        assertEq(abi.encode(lens.getVaultOffers(address(vault), 0)), abi.encode(board[0].offers));
+        assertEq(abi.encode(lens.getVaultOffers(address(secondVault), 0)), abi.encode(board[1].offers));
         assertEq(board[0].vault, address(vault));
         assertEq(board[0].offers.length, 2);
         IVaneLens.OfferSnapshot memory offer = board[0].offers[0];
@@ -247,7 +249,45 @@ contract ProtocolTest is Test {
         board = lens.getOfferBoard(0);
         assertFalse(board[0].offers[0].live);
         assertFalse(board[1].offers[0].live);
-        assertEq(lens.getOfferBoard(1)[0].offers.length, 0);
+        assertEq(lens.getVaultOffers(address(vault), 1).length, 0);
+    }
+
+    function testLensReadsEachVaultIndependently() public {
+        bytes memory failure = abi.encodeWithSignature("Error(string)", "vault unavailable");
+        vm.mockCallRevert(address(secondVault), abi.encodeCall(IVaneVault.offerTerms, (0)), failure);
+
+        vm.expectRevert(failure);
+        lens.getVaultOffers(address(secondVault), 0);
+        assertEq(lens.getVaultOffers(address(vault), 0).length, 1);
+
+        vm.expectRevert(IVaneLens.VaneLens__UnknownVault.selector);
+        lens.getVaultOffers(buyer, 0);
+    }
+
+    function testVaultCapsDistinctOffersAndAllowsRepricing() public {
+        uint256 cap = vault.MAX_OFFERS_PER_EPOCH();
+        assertEq(cap, 32);
+        address feed = address(firstFeed);
+        uint64 validUntil = SALE_START + QUOTE_LIFETIME;
+        vm.startPrank(pricer);
+        for (uint256 i = 1; i < cap; ++i) {
+            vault.postPrice(0, feed, STRIKE, CEILING + uint128(i), PREMIUM, validUntil);
+        }
+        vault.pauseOffer(0, feed, STRIKE, CEILING);
+        vm.expectRevert(IVaneVault.VaneVault__OfferLimitReached.selector);
+        vault.postPrice(0, feed, STRIKE, CEILING + uint128(cap), PREMIUM, validUntil);
+        vm.stopPrank();
+
+        _post(vault, 0, firstFeed, PREMIUM + 1);
+        IVaneLens.OfferSnapshot[] memory epochOffers = lens.getVaultOffers(address(vault), 0);
+        assertEq(epochOffers.length, cap);
+        assertEq(epochOffers[0].premiumPerUnit, PREMIUM + 1);
+        assertTrue(epochOffers[0].live);
+
+        vm.warp(NEXT_SALE_START);
+        _post(vault, 1, firstFeed, PREMIUM);
+        assertEq(lens.getVaultOffers(address(vault), 1).length, 1);
+        assertEq(lens.getVaultOffers(address(vault), 0).length, cap);
     }
 
     function testLensReadsWalletUsageForDisplayedEpoch() public {

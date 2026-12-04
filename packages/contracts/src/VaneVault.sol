@@ -28,6 +28,9 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Maximum count of later index updates evaluated for an offer.
     uint256 public constant MAX_QUOTE_UPDATES = 16;
 
+    /// @notice Maximum distinct offers the vault can publish in one epoch.
+    uint256 public constant MAX_OFFERS_PER_EPOCH = 32;
+
     // ==================== Immutables ====================
 
     /// @notice Native USDC token facade.
@@ -152,6 +155,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
 
     /// @notice Post or refresh the premium per unit, expiry, and index anchor.
     /// @dev Only an active pricer can post during sales. The premium must meet the owner's rate floor.
+    ///      Each feed, strike, and ceiling combination occupies one slot for the epoch, even if paused or expired.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
@@ -181,7 +185,12 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         bytes32 id = offerId(_epoch, _index, _strike, _ceiling);
 
         // Sales start after timestamp zero, so a zero publication time means the offer is new.
-        if (offers[id].postedAt == 0) offerTermsByEpoch[_epoch].push(OfferTerms(_index, _strike, _ceiling));
+        if (offers[id].postedAt == 0) {
+            OfferTerms[] storage terms = offerTermsByEpoch[_epoch];
+            if (terms.length >= MAX_OFFERS_PER_EPOCH) revert VaneVault__OfferLimitReached();
+
+            terms.push(OfferTerms(_index, _strike, _ceiling));
+        }
         offers[id] = Offer(indexPrice, timestamp, _premiumPerUnit, _validUntil, true);
         emit PricePosted(_epoch, _index, id, _strike, _ceiling, _premiumPerUnit, indexPrice, _validUntil);
     }

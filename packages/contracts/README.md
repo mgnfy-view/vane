@@ -46,9 +46,12 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 | --- | --- |
 | `getEpoch()` | Sale epoch when sales are open, active cover epoch between sales, or epoch zero before the first sale. Returns all four boundaries and flags any concurrent settlement window. |
 | `getFeeds()` | Registered feeds with provider, model ID, latest price, and observation count. |
-| `getOfferBoard(epoch)` | Published offers grouped by vault. `live` means a one-unit vault quote succeeds. Expired and paused offers stay visible. |
+| `getVaultOffers(vault, epoch)` | Up to 32 published offers from one vault. `live` means a one-unit vault quote succeeds. Expired and paused offers stay visible. |
+| `getOfferBoard(epoch)` | All published offers grouped by vault in one aggregate read. |
 | `getWallet(owner)` | Wallet, agent, limits, USDC balance, and spend for the same epoch as `getEpoch()`, plus each registered feed's effective cap, override flag, and units used. |
 | `getVault(owner)` | Vault, pricer, pause status, collateral totals, and risk and locked exposure for each currently registered feed. |
+
+For the offer board, read the addresses with `VaneMarket.vaults()` and call `getVaultOffers(vault, epoch)` for each address. If a vault exceeds the RPC gas budget or otherwise fails, the client can skip that vault and keep the offers from the other calls. Each distinct feed, strike, and ceiling combination occupies one of the vault's 32 slots for the epoch. Repricing reuses its slot, and paused or expired offers still count.
 
 The wallet and vault reads return a zero address and empty feed list for owners without the corresponding account.
 

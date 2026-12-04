@@ -147,12 +147,15 @@ interface IVaneLens {
 
     /// @notice A dependency is missing or the wallet factory belongs to another market.
     error VaneLens__InvalidConfiguration();
+    /// @notice The vault address is absent from the market's vault registry.
+    error VaneLens__UnknownVault();
 
     // ==================== Views ====================
 
     function getEpoch() external view returns (EpochSnapshot memory);
     function getFeeds() external view returns (FeedSnapshot[] memory);
     function getOfferBoard(uint256 _epoch) external view returns (VaultOffers[] memory);
+    function getVaultOffers(address _vault, uint256 _epoch) external view returns (OfferSnapshot[] memory);
     function getWallet(address _owner) external view returns (WalletSnapshot memory);
     function getVault(address _owner) external view returns (VaultSnapshot memory);
     function market() external view returns (IVaneMarket);

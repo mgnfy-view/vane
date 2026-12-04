@@ -113,6 +113,8 @@ interface IVaneVault {
     error VaneVault__InvalidPhase();
     /// @notice The offer is inactive or its terms fail validation.
     error VaneVault__InvalidOffer();
+    /// @notice The vault has published the maximum number of distinct offers for the epoch.
+    error VaneVault__OfferLimitReached();
     /// @notice The market has not approved this feed for new cover.
     error VaneVault__UnregisteredFeed();
     /// @notice The premium is below the owner's minimum rate for the offer's maximum payout.
@@ -162,6 +164,7 @@ interface IVaneVault {
         view
         returns (uint256, uint256);
     function MAX_QUOTE_UPDATES() external view returns (uint256);
+    function MAX_OFFERS_PER_EPOCH() external view returns (uint256);
     function usdc() external view returns (IERC20);
     function owner() external view returns (address);
     function market() external view returns (address);
