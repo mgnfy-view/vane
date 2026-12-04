@@ -1,14 +1,13 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { type Runtime } from '../createRuntime.js'
 import { executeBuyerPositionAction } from '../executeBuyerPositionAction.js'
 import { purchaseCover } from '../purchaseCover.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import { order, summary, uint } from '../schemas.js'
 
 /** Register buyer transactions that can only use the configured delegated agent. */
-export function registerBuyerTools(server: McpServer, runtime: Runtime): void {
+export function registerBuyerTools(server: ToolServer, runtime: Runtime): void {
   registerTool(server, runtime, {
     name: 'buy_cover',
     description:

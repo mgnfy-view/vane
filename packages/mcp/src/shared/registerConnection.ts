@@ -1,12 +1,11 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { type Hash } from 'viem'
 import { z } from 'zod'
 
 import { type Runtime } from '../createRuntime.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 
 /** Expose the active shared connection and its gas-funding address. */
-export function registerConnection(server: McpServer, runtime: Runtime): void {
+export function registerConnection(server: ToolServer, runtime: Runtime): void {
   if (!runtime.sharedWrite) return
   const { network, chain } = runtime.sdk.client
   const agentIdentity =

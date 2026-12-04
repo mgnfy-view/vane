@@ -1,13 +1,30 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { explain } from '@vane/sdk'
 
 import { type Runtime } from './createRuntime.js'
 
+/** Tool registration shared by the standalone and shared MCP SDK versions. */
+export type ToolServer = {
+  registerTool(
+    name: string,
+    config: {
+      description: string
+      inputSchema: z.ZodObject
+      annotations: {
+        readOnlyHint: boolean
+        destructiveHint: boolean
+        idempotentHint: boolean
+        openWorldHint: boolean
+      }
+    },
+    run: (input: unknown) => Promise<ReturnType<typeof result>>,
+  ): unknown
+}
+
 /** Register a validated Vane tool with JSON-safe amounts and sanitized failures. */
 export function registerTool<Schema extends z.ZodObject>(
-  server: McpServer,
+  server: ToolServer,
   runtime: Runtime,
   tool: {
     name: string

@@ -20,7 +20,7 @@ const sharedSettings = {
     .string()
     .regex(/^[a-f0-9]{64}$/i)
     .optional(),
-  VANE_SHARED_MCP_PORT: port.default(8789),
+  BETTER_AUTH_SECRET: secret.optional(),
   VANE_SIGNER_PORT: port.default(8794),
 }
 const localSchema = z.strictObject({
@@ -35,7 +35,6 @@ const localSchema = z.strictObject({
 })
 const testnetSchema = z.strictObject({
   ...sharedSettings,
-  VANE_SHARED_MCP_PORT: port.default(8791),
   VANE_SIGNER_PORT: port.default(8795),
   VANE_ENV: z.literal('testnet').optional(),
   VANE_DEPLOYMENT_FILE: z.string().min(1),

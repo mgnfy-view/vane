@@ -330,6 +330,11 @@ tbody tr:hover { background: var(--foam); }
 .approvalSteps li { padding: var(--space-2) var(--space-1); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .approvalSteps li::marker { font-family: var(--mono); color: var(--tide); }
 .signHint { margin-block-end: var(--space-2); color: var(--ink-muted); overflow-wrap: anywhere; }
+.mcpWalletAuth { display: grid; justify-items: start; gap: var(--space-2); }
+.mcpWalletAuth .buttonRow { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.mcpWalletAuth fieldset { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; margin: 0; border: 0; }
+.mcpWalletAuth fieldset label { display: flex; align-items: center; min-block-size: 44px; gap: var(--space-1); }
+.mcpWalletAuth .figure { overflow-wrap: anywhere; }
 .approvalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .approvalProgress { list-style: none; padding: 0; }
 .approvalProgress li { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; padding-block-start: var(--space-2); }

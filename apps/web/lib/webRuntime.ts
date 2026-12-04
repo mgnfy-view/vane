@@ -10,6 +10,7 @@ import {
   parseDeploymentManifest,
   resolveRpcUrl,
   type Vane,
+  type VaneConfig,
   VaneError,
   verifyDeployment,
 } from '@vane/sdk'
@@ -33,6 +34,7 @@ export type WebRuntime =
   | {
       readonly status: 'ready'
       readonly sdk: Vane
+      readonly chainConfig: VaneConfig
       readonly owner: ReturnType<typeof getAddress> | undefined
       readonly secret: string | undefined
       readonly localRpcUrl: string | undefined
@@ -70,17 +72,19 @@ async function loadRuntime(): Promise<WebRuntime> {
       env.VANE_ENV,
     )
     const rpcUrl = resolveRpcUrl(env.VANE_ENV, env.VANE_RPC_URL)
-    const sdk = createVane({
+    const chainConfig: VaneConfig = {
       network: env.VANE_ENV,
       deployment,
       rpcUrl,
       ...(env.VANE_MIRROR_URL ? { mirrorUrl: env.VANE_MIRROR_URL } : {}),
       pinReads: false,
-    })
+    }
+    const sdk = createVane(chainConfig)
     await verifyDeployment(sdk.client)
     return {
       status: 'ready',
       sdk,
+      chainConfig,
       owner: env.VANE_VIEW_OWNER,
       secret: env.VANE_SIGN_SECRET,
       localRpcUrl: env.VANE_ENV === 'local' ? rpcUrl : undefined,

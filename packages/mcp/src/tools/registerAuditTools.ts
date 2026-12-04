@@ -1,4 +1,3 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import {
@@ -11,11 +10,11 @@ import {
 
 import { type Runtime } from '../createRuntime.js'
 import { recordAudit } from '../recordAudit.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, uint } from '../schemas.js'
 
 /** Expose public audit history and the configured agent’s own HCS tools. */
-export function registerAuditTools(server: McpServer, runtime: Runtime): void {
+export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
   const { sdk, audit } = runtime
   const { mirror, links } = sdk
   if (!mirror || !links) return

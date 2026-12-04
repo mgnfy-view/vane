@@ -1,4 +1,3 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { type Call, VaneError } from '@vane/sdk'
@@ -6,7 +5,7 @@ import { type Call, VaneError } from '@vane/sdk'
 import { buildApproval } from '../buildApproval.js'
 import { type Runtime } from '../createRuntime.js'
 import { readManagedContract } from '../readManagedContract.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import {
   address,
   coverCap,
@@ -24,13 +23,13 @@ const valueWeibar = uint
   .optional()
 
 /** Register the owner proposals relevant to the configured agent role. */
-export function registerOwnerTools(server: McpServer, runtime: Runtime): void {
+export function registerOwnerTools(server: ToolServer, runtime: Runtime): void {
   if (!runtime.approval) return
   if (runtime.role === 'buyer') registerWalletApprovals(server, runtime)
   if (runtime.role === 'underwriter') registerVaultApprovals(server, runtime)
 }
 
-function registerWalletApprovals(server: McpServer, runtime: Runtime) {
+function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
   registerTool(server, runtime, {
@@ -83,7 +82,7 @@ function registerWalletApprovals(server: McpServer, runtime: Runtime) {
   registerWalletPolicyApprovals(server, runtime)
 }
 
-function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
+function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
   registerTool(server, runtime, {
@@ -140,7 +139,7 @@ function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
   })
 }
 
-function registerVaultApprovals(server: McpServer, runtime: Runtime) {
+function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
   registerTool(server, runtime, {
@@ -185,7 +184,7 @@ function registerVaultApprovals(server: McpServer, runtime: Runtime) {
   registerVaultPolicyApprovals(server, runtime)
 }
 
-function registerVaultPolicyApprovals(server: McpServer, runtime: Runtime) {
+function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
   registerTool(server, runtime, {

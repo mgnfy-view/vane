@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers/promises'
 
 import {
@@ -16,6 +16,7 @@ import { verifyApprovalPayload } from '@vane/mcp/approval'
 import { createVane, type Vane, vaneLocal } from '@vane/sdk'
 
 import { connectMcp, type McpConnection } from './connectMcp.ts'
+import { connectSmokeOAuth } from './connectSmokeOAuth.ts'
 import { type LocalFixture } from './seedLocal.ts'
 
 type Account = ReturnType<typeof privateKeyToAccount>
@@ -40,38 +41,34 @@ export async function smokeShared(parameters: {
     privateKeyToAccount(privateKey),
   )
   assert(first && second)
-  const origin = new URL(mcpUrl).origin
-  const metadata = await fetch(
-    `${origin}/.well-known/oauth-protected-resource/mcp`,
-  )
-  assert.equal(metadata.status, 200)
-  assert.equal((await metadata.json()).resource, mcpUrl)
-  assert.equal((await fetch(mcpUrl, { method: 'POST' })).status, 401)
-
-  const clientId = z.object({ client_id: z.string() }).parse(
-    await jsonRequest(`${origin}/register`, {
-      client_name: 'Vane integration smoke',
-      token_endpoint_auth_method: 'none',
-      redirect_uris: ['http://127.0.0.1:9191/oauth'],
-      grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'],
-    }),
-  ).client_id
+  const signIn = await connectSmokeOAuth(mcpUrl)
 
   const accounts = [first, second]
   const clients: McpConnection[] = []
   try {
     for (const account of accounts) {
-      const token = await login(
-        mcpUrl,
-        clientId,
-        account,
-        account === first ? second : first,
-      )
+      const token = await signIn(account, account === first ? second : first)
       clients.push(await connectMcp({ url: mcpUrl, token, network: 'local' }))
     }
     const [firstClient, secondClient] = clients
     assert(firstClient && secondClient)
+    const underwriter = await connectMcp({
+      url: mcpUrl,
+      network: 'local',
+      token: await signIn(first, second, 'underwriter'),
+    })
+    clients.push(underwriter)
+    assert.deepEqual(
+      (
+        (await underwriter.call('get_connection')) as {
+          owner: string
+          role: string
+        }
+      ).owner,
+      first.address,
+    )
+    assert((await underwriter.tools()).includes('post_prices'))
+    assert(!(await underwriter.tools()).includes('buy_cover'))
     const sdk = (account: Account) =>
       createVane({
         network: 'local',
@@ -185,13 +182,7 @@ export async function smokeShared(parameters: {
       firstClient.call('buy_cover', { ...input, requestId: randomUUID() }),
       /delegateInactive/,
     )
-    const pricerToken = await login(
-      mcpUrl,
-      clientId,
-      second,
-      first,
-      'underwriter',
-    )
+    const pricerToken = await signIn(second, first, 'underwriter')
     const pricer = await connectMcp({
       url: mcpUrl,
       token: pricerToken,
@@ -301,123 +292,6 @@ async function retryPending(
     status: 'confirmed',
     tx: hash,
   })
-}
-
-async function login(
-  resource: string,
-  clientId: string,
-  account: Account,
-  wrong: Account,
-  role: 'buyer' | 'underwriter' = 'buyer',
-) {
-  const origin = new URL(resource).origin
-  const redirect = 'http://127.0.0.1:9191/oauth'
-  const state = randomUUID()
-  const verifier = randomBytes(32).toString('base64url')
-  const url = new URL('/authorize', origin)
-  url.search = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: redirect,
-    resource,
-    state,
-    response_type: 'code',
-    code_challenge_method: 'S256',
-    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-    scope: 'vane',
-  }).toString()
-  const consent = await fetch(url, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-  })
-  assert.equal(consent.status, 303, await consent.text())
-  const location = consent.headers.get('location')
-  assert(location)
-  const consentUrl = new URL(location, origin)
-  const request = consentUrl.searchParams.get('request')
-  assert(request)
-  const page = await fetch(consentUrl)
-  assert.match(await page.text(), /Vane integration smoke/)
-  const identity = { request, address: account.address, role }
-  const { message } = z
-    .object({ message: z.string() })
-    .parse(await jsonRequest(`${origin}/wallet/challenge`, identity, origin))
-  await assert.rejects(
-    jsonRequest(
-      `${origin}/wallet/approve`,
-      {
-        ...identity,
-        signature: await wrong.signMessage({ message }),
-      },
-      origin,
-    ),
-    /403/,
-  )
-  const proof = {
-    ...identity,
-    signature: await account.signMessage({ message }),
-  }
-  const completed = z
-    .object({ redirect: z.string() })
-    .parse(await jsonRequest(`${origin}/wallet/approve`, proof, origin))
-  await assert.rejects(
-    jsonRequest(`${origin}/wallet/approve`, proof, origin),
-    /403/,
-  )
-  const callback = new URL(completed.redirect)
-  assert.equal(callback.searchParams.get('state'), state)
-  const code = callback.searchParams.get('code')
-  assert(code)
-  const exchange = (codeVerifier: string) =>
-    fetch(`${origin}/token`, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: clientId,
-        code,
-        code_verifier: codeVerifier,
-        redirect_uri: redirect,
-        resource,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    })
-  assert.equal(
-    (await exchange(randomBytes(32).toString('base64url'))).status,
-    400,
-  )
-  const response = await exchange(verifier)
-  assert.equal(response.status, 200)
-  const tokens = z.object({
-    access_token: z.string(),
-    refresh_token: z.string(),
-  })
-  const token = tokens.parse(await response.json())
-  assert.equal((await exchange(verifier)).status, 400)
-  const refresh = () =>
-    fetch(`${origin}/token`, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: clientId,
-        refresh_token: token.refresh_token,
-        resource,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    })
-  const rotated = await refresh()
-  assert.equal(rotated.status, 200)
-  const fresh = tokens.parse(await rotated.json())
-  assert.equal((await refresh()).status, 400)
-  assert.equal(
-    (
-      await fetch(resource, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token.access_token}` },
-        signal: AbortSignal.timeout(10_000),
-      })
-    ).status,
-    401,
-  )
-  return fresh.access_token
 }
 
 async function jsonRequest(

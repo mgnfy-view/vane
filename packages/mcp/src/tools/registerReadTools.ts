@@ -1,15 +1,14 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { zeroAddress } from 'viem'
 import { z } from 'zod'
 
 import { readIndex, readPositions, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, order, uint } from '../schemas.js'
 
 /** Register market discovery, quotes, and owner portfolio reads. */
-export function registerReadTools(server: McpServer, runtime: Runtime): void {
+export function registerReadTools(server: ToolServer, runtime: Runtime): void {
   const { sdk } = runtime
   registerTool(server, runtime, {
     name: 'get_epoch',
@@ -76,7 +75,7 @@ export function registerReadTools(server: McpServer, runtime: Runtime): void {
   registerPortfolioTools(server, runtime)
 }
 
-function registerPortfolioTools(server: McpServer, runtime: Runtime) {
+function registerPortfolioTools(server: ToolServer, runtime: Runtime) {
   const { sdk } = runtime
   const ownerInput = z.strictObject({ owner: address.optional() })
   type OwnerInput = z.output<typeof ownerInput>

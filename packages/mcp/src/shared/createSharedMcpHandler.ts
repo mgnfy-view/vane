@@ -1,0 +1,127 @@
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
+import { type Pool } from 'pg'
+import { type Address, isAddressEqual } from 'viem'
+
+import { createVane, type VaneConfig, VaneError } from '@vane/sdk'
+
+import { buildApproval } from '../buildApproval.js'
+import { type Runtime } from '../createRuntime.js'
+import { registerServerTools, serverInstructions } from '../createServer.js'
+import { readManagedContract } from '../readManagedContract.js'
+import { agentIdentityStore } from './agentIdentityStore.js'
+import { createAgentIdentity } from './createAgentIdentity.js'
+import { delegateClient } from './delegateClient.js'
+import { transactionJournal } from './transactionJournal.js'
+
+/** Serve the shared tools for the owner and role verified by the web server. */
+export async function createSharedMcpHandler(parameters: {
+  readonly pool: Pool
+  readonly chain: VaneConfig
+  readonly mcpUrl: string
+  readonly signerUrl: URL
+  readonly signerToken: string
+  readonly approval: NonNullable<Runtime['approval']>
+  readonly owner: Address
+  readonly role: 'buyer' | 'underwriter'
+}): Promise<(request: Request) => Promise<Response>> {
+  const { pool, chain, mcpUrl, signerUrl, signerToken, approval, owner, role } =
+    parameters
+  const sdk = createVane(chain)
+  const {
+    publicClient,
+    chain: { id: chainId },
+    deployment,
+  } = sdk.client
+  const delegate = await delegateClient({
+    url: signerUrl,
+    token: signerToken,
+    chainId,
+    market: deployment.market,
+    owner,
+    role,
+  })
+  const signer = delegate.address
+  const journal = transactionJournal({
+    pool,
+    chainId,
+    signer,
+    client: publicClient,
+    sign: delegate.sign,
+    authorize: async () => authorizeDelegate(runtime),
+  })
+  const agentIdentity =
+    chain.network === 'testnet' && chainId === 296
+      ? createAgentIdentity({
+          sdk,
+          owner,
+          role,
+          delegate,
+          mcpUrl,
+          store: agentIdentityStore({
+            pool,
+            chainId,
+            market: deployment.market,
+            owner,
+            role,
+          }),
+          approve: (label, calls, deadline) =>
+            buildApproval(runtime, label, calls, deadline),
+          readManagedAccount: () => readAuthorizedDelegate(runtime),
+        })
+      : undefined
+  const runtime: Runtime = {
+    sdk: createVane({
+      ...chain,
+      managedSigner: { address: signer, submit: journal.submit },
+    }),
+    role,
+    owner,
+    signer,
+    approval,
+    audit: undefined,
+    ...(agentIdentity ? { agentIdentity } : {}),
+    sharedWrite: journal.run,
+    write: async (action) => action(),
+  }
+  const handler = createMcpHandler(
+    () => {
+      const server = new McpServer(
+        { name: 'vane', version: '0.1.0' },
+        { instructions: serverInstructions(runtime) },
+      )
+      registerServerTools(server, runtime)
+      return server
+    },
+    { legacy: 'stateless' },
+  )
+  return (request) => handler.fetch(request)
+}
+
+async function authorizeDelegate(runtime: Runtime) {
+  const { signer, sdk } = runtime
+  const now = (await sdk.client.publicClient.getBlock({ blockTag: 'latest' }))
+    .timestamp
+  const grant = await readAuthorizedDelegate(runtime)
+  if (!signer || !isAddressEqual(grant.delegate, signer) || grant.expiry <= now)
+    throw new VaneError(
+      'Authorize the current delegate from the owner wallet before writing.',
+      {
+        code: 'delegateInactive',
+      },
+    )
+}
+
+async function readAuthorizedDelegate(runtime: Runtime) {
+  if (runtime.role === 'buyer') {
+    const { wallet, agent, agentExpiry } = await readManagedContract(
+      runtime,
+      'wallet',
+    )
+    return { address: wallet, delegate: agent, expiry: agentExpiry }
+  }
+  const { vault, pricer, pricerExpiry } = await readManagedContract(
+    runtime,
+    'vault',
+  )
+  return { address: vault, delegate: pricer, expiry: pricerExpiry }
+}

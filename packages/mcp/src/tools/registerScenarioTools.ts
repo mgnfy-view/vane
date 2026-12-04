@@ -1,10 +1,9 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import { order, uint128 } from '../schemas.js'
 
 const basis = 10_000n
@@ -31,7 +30,7 @@ const scenarios = z
 
 /** Register optional, deterministic scenario calculations driven by agent-supplied assumptions. */
 export function registerScenarioTools(
-  server: McpServer,
+  server: ToolServer,
   runtime: Runtime,
 ): void {
   if (runtime.role !== 'underwriter') registerBuyerAnalysis(server, runtime)
@@ -90,7 +89,7 @@ export function registerScenarioTools(
     })
 }
 
-function registerBuyerAnalysis(server: McpServer, runtime: Runtime) {
+function registerBuyerAnalysis(server: ToolServer, runtime: Runtime) {
   const { sdk } = runtime
   registerTool(server, runtime, {
     name: 'analyze_cover',

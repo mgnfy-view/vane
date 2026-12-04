@@ -19,14 +19,14 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install 
 
 | Command | Environment | MCP |
 | --- | --- | --- |
-| `pnpm dev:local` | Hedera Testnet fork on Anvil chain 31337, with web on `:3000` | Shared OAuth endpoint at `http://127.0.0.1:8789/mcp` |
-| `pnpm dev:testnet` | Existing Hedera Testnet deployment on chain 296, with web on `:3001` | Shared OAuth endpoint at `http://127.0.0.1:8791/mcp` |
+| `pnpm dev:local` | Hedera Testnet fork on Anvil chain 31337, with web on `:3000` | Shared OAuth endpoint at `http://127.0.0.1:3000/api/mcp` |
+| `pnpm dev:testnet` | Existing Hedera Testnet deployment on chain 296, with web on `:3001` | Shared OAuth endpoint at `http://127.0.0.1:3001/api/mcp` |
 
 ### Local Anvil
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
 2. Start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
-3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with ETH and USDC. Add the shared `/mcp` URL to an OAuth-capable MCP client, choose a role, and sign in with your wallet. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
+3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with ETH and USDC. Add the shared `/api/mcp` URL to an OAuth-capable MCP client, sign in with your wallet, and choose a role. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
 
 `pnpm dev:local` deploys the protocol with one baseline model feed and an empty market. Use **Dev tools** to fund an address, advance the Anvil clock by an interval or to an epoch boundary, and report the model price. Each restart discards the previous Anvil state and deploys fresh contracts. The runner prints the path to `connections.json`, which contains the local RPC, deployment manifest path, and shared MCP URL.
 

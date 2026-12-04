@@ -1,11 +1,10 @@
-import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import { VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
-import { registerTool } from '../registerTool.js'
+import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, timestamp, uint, uint128 } from '../schemas.js'
 
 // ==================== Constants ====================
@@ -22,7 +21,7 @@ const offer = {
 
 /** Publish, pause, and settle offers through the configured pricer. */
 export function registerUnderwriterTools(
-  server: McpServer,
+  server: ToolServer,
   runtime: Runtime,
 ): void {
   const { sdk, write } = runtime
@@ -107,7 +106,7 @@ export function registerUnderwriterTools(
 
 // ==================== Internal helpers ====================
 
-function registerSettlementTools(server: McpServer, runtime: Runtime) {
+function registerSettlementTools(server: ToolServer, runtime: Runtime) {
   const { sdk, write } = runtime
   registerTool(server, runtime, {
     name: 'settle_batch',

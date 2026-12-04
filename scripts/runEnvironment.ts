@@ -28,6 +28,7 @@ import {
 import { connectMcp } from './connectMcp.ts'
 import { deployLocal } from './deployLocal.ts'
 import { hederaFork } from './hederaFork.ts'
+import { readDevelopmentAuthSecret } from './readDevelopmentAuthSecret.ts'
 import { type RoleConfig, readProfile } from './readProfile.ts'
 import { reservePorts } from './reservePorts.ts'
 import { seedForkUsdc } from './seedForkUsdc.ts'
@@ -229,6 +230,45 @@ async function main() {
       VANE_RPC_URL: rpcUrl,
       VANE_DEPLOYMENT_FILE: deploymentPath,
     }
+    const shared =
+      isShared && databaseUrl && signerKey
+        ? {
+            databaseUrl,
+            signerToken: randomBytes(32).toString('base64url'),
+            signerPort: portFor('VANE_SIGNER_PORT'),
+            signerKey,
+          }
+        : undefined
+    const sharedUrl = shared ? `${webUrl}/api/mcp` : undefined
+    if (shared) {
+      const signer = launch(
+        'Vane delegate signer',
+        process.execPath,
+        ['packages/mcp/dist/src/shared/startSigner.js'],
+        root,
+        {
+          PORT: String(shared.signerPort),
+          VANE_SIGNER_CHAIN_ID: String(networks[network].chain.id),
+          VANE_SIGNER_DATABASE_URL:
+            options.VANE_SIGNER_DATABASE_URL ?? shared.databaseUrl,
+          VANE_SIGNER_MASTER_KEY: shared.signerKey,
+          VANE_SIGNER_TOKEN: shared.signerToken,
+        },
+      )
+      services.push(signer)
+      await waitReady({
+        name: 'Vane delegate signer',
+        service: signer,
+        signal,
+        probe: async () =>
+          (
+            await fetch(`${origin(shared.signerPort)}/health`, {
+              headers: { Authorization: `Bearer ${shared.signerToken}` },
+              signal: AbortSignal.timeout(2_000),
+            })
+          ).ok,
+      })
+    }
     await copyFile(join(web, 'tsconfig.json'), tsconfig)
     const webService = launch(
       'Vane app',
@@ -242,6 +282,17 @@ async function main() {
         VANE_MIRROR_URL: mirrorUrl ?? '',
         VANE_VIEW_OWNER: viewOwner ?? '',
         VANE_SIGN_SECRET: secret,
+        ...(shared
+          ? {
+              DATABASE_URL: shared.databaseUrl,
+              VANE_PUBLIC_ORIGIN: webUrl,
+              VANE_SIGNER_TOKEN: shared.signerToken,
+              VANE_SIGNER_URL: origin(shared.signerPort),
+              BETTER_AUTH_SECRET:
+                options.BETTER_AUTH_SECRET ??
+                (await readDevelopmentAuthSecret(root)),
+            }
+          : {}),
         ...(localReporter ? { VANE_LOCAL_DEV_REPORTER: localReporter } : {}),
       },
     )
@@ -270,81 +321,30 @@ async function main() {
       return { name, service, url, token, network } as const
     })
 
-    let sharedUrl: string | undefined
-    const localUsers: { address: Address; privateKey: Hex }[] = []
-    if (isShared && databaseUrl && signerKey) {
-      const signerToken = randomBytes(32).toString('base64url')
-      const signerPort = portFor('VANE_SIGNER_PORT')
-      const sharedPort = portFor('VANE_SHARED_MCP_PORT')
-      const signer = launch(
-        'Vane delegate signer',
-        process.execPath,
-        ['packages/mcp/dist/src/shared/startSigner.js'],
-        root,
-        {
-          PORT: String(signerPort),
-          VANE_SIGNER_CHAIN_ID: String(networks[network].chain.id),
-          VANE_SIGNER_DATABASE_URL:
-            options.VANE_SIGNER_DATABASE_URL ?? databaseUrl,
-          VANE_SIGNER_MASTER_KEY: signerKey,
-          VANE_SIGNER_TOKEN: signerToken,
-        },
-      )
-      services.push(signer)
-      const shared = launch(
-        'Shared MCP',
-        process.execPath,
-        ['packages/mcp/dist/src/shared/startShared.js'],
-        root,
-        {
-          ...common,
-          DATABASE_URL: databaseUrl,
-          PORT: String(sharedPort),
-          VANE_MCP_ORIGIN: origin(sharedPort),
-          VANE_WEB_URL: webUrl,
-          VANE_SIGN_SECRET: secret,
-          VANE_SIGNER_URL: origin(signerPort),
-          VANE_SIGNER_TOKEN: signerToken,
-          ...(mirrorUrl ? { VANE_MIRROR_URL: mirrorUrl } : {}),
-        },
-      )
-      services.push(shared)
-      sharedUrl = `${origin(sharedPort)}/mcp`
-      await waitReady({
-        name: 'Shared MCP',
-        service: shared,
-        signal,
-        probe: async () =>
-          (
-            await fetch(new URL('/health', origin(sharedPort)), {
-              signal: AbortSignal.timeout(2_000),
-            })
-          ).ok,
+    const sharedSmokeUsers: { address: Address; privateKey: Hex }[] = []
+    if (isSharedSmoke && fixture) {
+      const relay = createTestClient({
+        chain: networks.local.chain,
+        mode: 'anvil',
+        transport: http(rpcUrl),
       })
-      if (isSharedSmoke && fixture) {
-        const relay = createTestClient({
-          chain: networks.local.chain,
-          mode: 'anvil',
-          transport: http(rpcUrl),
+      const buyer = createVane({
+        network: 'local',
+        rpcUrl,
+        deployment: fixture.deployment,
+        account: fixture.buyer.owner,
+      })
+      for (const _ of [1, 2]) {
+        const privateKey = generatePrivateKey()
+        const account = privateKeyToAccount(privateKey)
+        const { address } = account
+        await relay.setBalance({ address, value: parseEther('10') })
+        await seedForkUsdc({ rpcUrl, account })
+        await buyer.write.transferUsdc({
+          recipient: address,
+          amountUsdc: 100_000_000n,
         })
-        const buyer = createVane({
-          network: 'local',
-          rpcUrl,
-          deployment: fixture.deployment,
-          account: fixture.buyer.owner,
-        })
-        for (const _ of [1, 2]) {
-          const privateKey = generatePrivateKey()
-          const account = privateKeyToAccount(privateKey)
-          const { address } = account
-          await relay.setBalance({ address, value: parseEther('10') })
-          await seedForkUsdc({ rpcUrl, account })
-          await buyer.write.transferUsdc({
-            recipient: address,
-            amountUsdc: 100_000_000n,
-          })
-          localUsers.push({ address, privateKey })
-        }
+        sharedSmokeUsers.push({ address, privateKey })
       }
     }
 
@@ -364,6 +364,19 @@ async function main() {
         )
       },
     })
+    if (sharedUrl)
+      await waitReady({
+        name: 'Shared MCP',
+        service: webService,
+        signal,
+        probe: async () =>
+          (
+            await fetch(sharedUrl, {
+              method: 'POST',
+              signal: AbortSignal.timeout(10_000),
+            })
+          ).status === 401,
+      })
     for (const endpoint of endpoints) {
       await waitReady({
         name: `${endpoint.name} MCP`,
@@ -408,7 +421,7 @@ async function main() {
           fixture,
           rpcUrl,
           secret,
-          users: localUsers,
+          users: sharedSmokeUsers,
         })
       } else if (fixture) {
         const buyer = endpoints.find(({ name }) => name === 'buyer')
@@ -469,7 +482,6 @@ function activePorts(
   if (isShared)
     return {
       VANE_WEB_PORT: options.VANE_WEB_PORT,
-      VANE_SHARED_MCP_PORT: options.VANE_SHARED_MCP_PORT,
       VANE_SIGNER_PORT: options.VANE_SIGNER_PORT,
       ...(profile.network === 'local'
         ? { VANE_LOCAL_RPC_PORT: profile.options.VANE_LOCAL_RPC_PORT }

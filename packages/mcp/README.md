@@ -4,8 +4,8 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 
 ## Connect an agent
 
-1. Start `pnpm dev:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
-2. Open the client’s authorization URL, choose buyer or underwriter, and sign the wallet challenge in your browser. Call `get_connection` to inspect the owner, role, and delegate.
+1. Start `pnpm dev:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/api/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
+2. Open the client’s authorization URL, connect an installed wallet such as Rabby or MetaMask, and sign in. Choose buyer or underwriter and select **Authorize agent**. Call `get_connection` to inspect the owner, role, and delegate.
 3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
 4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
 
@@ -19,13 +19,14 @@ When the owner has already authorized a replacement delegate that the private si
 
 ## Deploy shared MCP
 
-Build with `pnpm --filter @vane/mcp... run build`. On Railway, run the shared MCP and signer as separate Node services. Give the MCP service an HTTPS origin and keep the signer on the private network. The web app can run separately with the same deployment and approval secret.
+Build with `pnpm --filter @vane/web... run build`. On Railway, run Next.js as the public web and MCP service. Run the signer on the private network. Better Auth creates its Postgres tables on first use. Configure clients with `https://<public-origin>/api/mcp` and sign in again when replacing the retired Express endpoint.
 
 | Service | Start command | Environment |
 | --- | --- | --- |
-| Public MCP | `pnpm --filter @vane/mcp start` | `DATABASE_URL`, `VANE_ENV`, `VANE_DEPLOYMENT_FILE`, `VANE_MCP_ORIGIN`, `VANE_SIGNER_URL`, `VANE_SIGNER_TOKEN`, `VANE_WEB_URL`, `VANE_SIGN_SECRET`, `VANE_HTTP_HOST=0.0.0.0`, and platform `PORT`. Set `VANE_TRUST_PROXY=true` when the service is reached through one trusted reverse proxy. |
+| Public web and MCP | `pnpm --filter @vane/web start` | `DATABASE_URL`, `VANE_ENV`, `VANE_DEPLOYMENT_FILE`, `VANE_PUBLIC_ORIGIN`, `BETTER_AUTH_SECRET`, `VANE_SIGNER_URL`, `VANE_SIGNER_TOKEN`, `VANE_SIGN_SECRET`, and platform `PORT`. |
 | Private signer | `pnpm --filter @vane/mcp start:signer` | `VANE_SIGNER_DATABASE_URL`, `VANE_SIGNER_MASTER_KEY`, `VANE_SIGNER_TOKEN`, `VANE_SIGNER_CHAIN_ID=296`, `VANE_SIGNER_HOST=::`, and platform `PORT`. |
-| Web | `pnpm --filter @vane/web start` | Use the same chain, contract manifest, and `VANE_SIGN_SECRET`. |
+
+Generate a stable `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Use an HTTPS public origin for hosted MCP. The development runner uses a loopback origin and creates a private, gitignored `.env.vane-auth` file when the profile omits the secret. Keep the secret stable for each database so Better Auth can decrypt its signing keys after a restart.
 
 Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKEN` only between MCP and signer. Use separate DB credentials and databases for those services in hosted environments. The signer stores delegate keys encrypted in its database. Generate its 32-byte master key with `openssl rand -hex 32` and keep it stable with the signer backups. If the master key is lost, the affected owners can revoke the delegates onchain and authorize replacements from a fresh signer database. Only the owner can authorize, revoke, or rotate a delegate onchain.
 

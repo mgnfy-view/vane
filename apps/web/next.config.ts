@@ -13,7 +13,15 @@ function configure(phase: string): NextConfig {
     devIndicators: false,
     experimental: { agentUpgrade: false },
     // Approval URLs include a signed request in the query string.
-    logging: { incomingRequests: { ignore: [/^\/sign(?:[/?]|$)/] } },
+    logging: {
+      incomingRequests: {
+        ignore: [
+          /^\/sign(?:[/?]|$)/,
+          /^\/mcp\/(?:login|consent)(?:[/?]|$)/,
+          /^\/api\/auth(?:[/?]|$)/,
+        ],
+      },
+    },
     serverExternalPackages: ['@vane/mcp'],
     transpilePackages: ['@vane/sdk'],
     // Multiple Vane environments may run from one checkout.
