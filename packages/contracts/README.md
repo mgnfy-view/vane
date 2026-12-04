@@ -78,9 +78,9 @@ The design relies on the approved model feeds and their reporters. An oracle tha
 
 ## Tests
 
-Run `pnpm deps`, `pnpm build`, `pnpm test`, and `pnpm format:check` from this directory. Use `pnpm format` to apply formatting. The protocol integration suite runs against Hedera mainnet at block `72_433_403`, with native USDC `0.0.456858` and the pinned HTS emulator. It uses [Hedera Forking](https://github.com/hashgraph/hedera-forking).
+Run `pnpm deps`, `pnpm build`, `pnpm test`, and `pnpm format:check` from this directory. Use `pnpm format` to apply formatting. The protocol integration suite runs against Hedera Testnet at block `43_922_759`, with native USDC `0.0.429274` and the pinned HTS emulator. It uses [Hedera Forking](https://github.com/hashgraph/hedera-forking).
 
-The fork defaults to the public Hashio RPC and uses the Hedera Mirror Node to read token state. Set `HEDERA_FORK_RPC_URL` to use a different mainnet RPC that serves the pinned block. `pnpm test` enables Foundry FFI so the emulator can call `curl` and `cast`. The tests execute locally without credentials.
+The fork defaults to the public Hashio Testnet RPC and uses the Testnet Mirror Node to read token state. Set `HEDERA_FORK_RPC_URL` to use a different Testnet RPC that serves the pinned block. `pnpm test` enables Foundry FFI so the emulator can call `curl` and `cast`. The tests execute locally without credentials.
 
 `ProtocolTest` follows a delegated purchase through settlement and checks agent spending, pricer and reporter permissions, quote refresh after feed updates, and per-vault board reads. It exercises vault and wallet association and native USDC transfers on the fork. When the RPC exposes USDC as an EIP-7702 delegation, the fixture installs the emulator's HIP-719 proxy at the same forked address. The deferred-payout and board-isolation tests inject failures in the relevant calls.
 

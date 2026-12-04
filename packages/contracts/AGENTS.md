@@ -11,4 +11,4 @@
 ## Verification
 
 - Run `pnpm format`, `pnpm build`, and `pnpm test` from this package after Solidity changes.
-- Exercise authorization and failure paths when changing purchases, custody, or settlement. `pnpm test` runs the focused suite in `test/Protocol.t.sol` on a pinned Hedera mainnet fork. The fork uses upstream HTS emulation. Report live Testnet results separately.
+- Exercise authorization and failure paths when changing purchases, custody, or settlement. `pnpm test` runs the focused suite in `test/Protocol.t.sol` on a pinned Hedera Testnet fork. The fork uses upstream HTS emulation. Report live Testnet results separately.

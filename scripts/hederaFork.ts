@@ -1,9 +1,9 @@
-/** Hedera mainnet state used by both the USDC facade and HTS storage adapter. */
+/** Hedera Testnet state used by both the USDC facade and HTS storage adapter. */
 export const hederaFork = {
-  block: 72_433_403,
-  chainId: 295,
+  block: 43_922_759,
+  chainId: 296,
   hts: '0x0000000000000000000000000000000000000167',
-  usdc: '0x000000000000000000000000000000000006f89a',
-  rpcUrl: 'https://mainnet.hashio.io/api',
-  mirrorUrl: 'https://mainnet.mirrornode.hedera.com/api/v1/',
+  usdc: '0x0000000000000000000000000000000000068cda',
+  rpcUrl: 'https://testnet.hashio.io/api',
+  mirrorUrl: 'https://testnet.mirrornode.hedera.com/api/v1/',
 } as const

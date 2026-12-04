@@ -1,9 +1,14 @@
 import { type getHtsStorageAt } from '@hashgraph/system-contracts-forking'
 import { z } from 'zod'
 
-type ForkMirror = Parameters<typeof getHtsStorageAt>[3]
+type ForkMirror = Parameters<typeof getHtsStorageAt>[3] & {
+  readonly readBlockHash: (block: number) => Promise<string>
+}
 const record = z.record(z.string(), z.unknown())
-const blockSchema = z.object({ timestamp: z.object({ to: z.string() }) })
+const blockSchema = z.object({
+  hash: z.string().regex(/^(?:0x)?[\da-f]{96}$/i),
+  timestamp: z.object({ to: z.string() }),
+})
 const accountSchema = z.object({
   account: z.string(),
   evm_address: z.string().nullish(),
@@ -37,14 +42,21 @@ export function createForkMirror(baseUrl: string): ForkMirror {
     return value === null ? null : schema.parse(value)
   }
 
-  async function atBlock(block: number) {
+  async function readBlock(block: number) {
     const state = await get(`blocks/${block}`, blockSchema)
     if (!state)
       throw new Error('The Hedera fork block is missing from the Mirror Node.')
-    return `timestamp=${state.timestamp.to}`
+    return state
+  }
+
+  async function atBlock(block: number) {
+    return `timestamp=${(await readBlock(block)).timestamp.to}`
   }
 
   return {
+    async readBlockHash(block) {
+      return (await readBlock(block)).hash
+    },
     async getTokenById(id, block) {
       return get(`tokens/${id}?${await atBlock(block)}`, record)
     },

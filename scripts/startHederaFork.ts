@@ -5,7 +5,7 @@ import {
   getHtsStorageAt,
   setLedgerId,
 } from '@hashgraph/system-contracts-forking'
-import { type Hex } from 'viem'
+import { type Hex, toHex } from 'viem'
 import { z } from 'zod'
 
 import { createForkMirror } from './createForkMirror.ts'
@@ -52,10 +52,33 @@ export async function startHederaFork(parameters: {
     }),
   )
   if (Number(chain.result) !== hederaFork.chainId)
-    throw new Error('The fork RPC must serve Hedera mainnet chain 295.')
+    throw new Error('The fork RPC must serve Hedera Testnet chain 296.')
+
+  const mirror = createForkMirror(mirrorUrl)
+  const [block, mirrorHash] = await Promise.all([
+    upstream(rpcUrl, {
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'eth_getBlockByNumber',
+      params: [toHex(hederaFork.block), false],
+    }),
+    mirror.readBlockHash(hederaFork.block),
+  ])
+  const { hash } = z
+    .object({ hash: z.string().regex(/^0x[\da-f]{64}$/i) })
+    .parse(block.result)
+  // The JSON-RPC relay exposes the first 32 bytes of Hedera's 48-byte block hash.
+  if (
+    !mirrorHash
+      .toLowerCase()
+      .replace(/^0x/, '')
+      .startsWith(hash.toLowerCase().slice(2))
+  )
+    throw new Error(
+      'The Testnet RPC and Mirror Node disagree on the pinned fork block.',
+    )
 
   setLedgerId(hederaFork.chainId)
-  const mirror = createForkMirror(mirrorUrl)
   const reads = async (request: ForkRequest) => {
     const [rawAddress, slot] = request.params
     const address =

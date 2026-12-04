@@ -13,7 +13,7 @@ additional_compiler_profiles = [{ name = "hedera-fork", via_ir = true }]
 compilation_restrictions = [{ paths = "dependencies/hedera-forking-*/contracts/**", via_ir = true }]
 
 [rpc_endpoints]
-hedera_mainnet = "https://mainnet.hashio.io/api"
+hedera_testnet = "https://testnet.hashio.io/api"
 
 [fmt]
 line_length = 120

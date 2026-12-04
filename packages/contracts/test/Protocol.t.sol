@@ -27,10 +27,10 @@ contract ForkHts is HtsSystemContractJson {
 }
 
 contract ProtocolTest is Test {
-    uint256 private constant FORK_BLOCK = 72_433_403;
-    IERC20 private constant USDC = IERC20(0x000000000000000000000000000000000006f89a);
+    uint256 private constant FORK_BLOCK = 43_922_759;
+    IERC20 private constant USDC = IERC20(0x0000000000000000000000000000000000068cDa);
     // Sales begin ten seconds after the pinned block's timestamp.
-    uint64 private constant SALE_START = 1_733_457_374;
+    uint64 private constant SALE_START = 1_796_392_853;
     uint64 private constant COVER_START = SALE_START + 100;
     uint64 private constant COVER_END = COVER_START + 200;
     uint64 private constant SETTLEMENT_END = COVER_END + 100;
@@ -61,8 +61,8 @@ contract ProtocolTest is Test {
     VaneFeed private secondFeed;
 
     function setUp() public {
-        vm.createSelectFork(vm.envOr("HEDERA_FORK_RPC_URL", vm.rpcUrl("hedera_mainnet")), FORK_BLOCK);
-        assertEq(block.chainid, 295);
+        vm.createSelectFork(vm.envOr("HEDERA_FORK_RPC_URL", vm.rpcUrl("hedera_testnet")), FORK_BLOCK);
+        assertEq(block.chainid, 296);
         Hsc.htsSetup();
         // Hashio exposes the HTS facade as an EIP-7702 designation. The emulator expects HIP-719 proxy calldata.
         if (keccak256(address(USDC).code) == keccak256(abi.encodePacked(hex"ef0100", HTS_ADDRESS))) {

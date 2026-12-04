@@ -288,7 +288,7 @@ async function main() {
     for (const { name, url } of endpoints) console.log(`MCP (${name}): ${url}`)
     if (fork)
       console.log(
-        `Hedera mainnet fork at block ${hederaFork.block} · USDC ${hederaFork.usdc}`,
+        `Hedera Testnet fork at block ${hederaFork.block} · USDC ${hederaFork.usdc}`,
       )
     if (fixture)
       console.log(`Local RPC: ${rpcUrl}\nLocal manifest: ${deploymentPath}`)

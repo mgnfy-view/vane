@@ -24,7 +24,7 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies once with `pnpm ins
 | Chain | `31337` | `296` |
 | Web | `http://127.0.0.1:3000` | `http://127.0.0.1:3001` |
 | MCP | Buyer `:8787/mcp`, underwriter `:8788/mcp` | Read-only `:8790/mcp`, optional buyer `:8791/mcp` and underwriter `:8792/mcp` |
-| State | Anvil fork of Hedera mainnet at block 72,433,403 | Existing deployment and Testnet state |
+| State | Anvil fork of Hedera Testnet at block 43,922,759 | Existing deployment and Testnet state |
 | Activity | RPC logs | Mirror Node logs and optional HCS decision trails |
 
 HTTP services bind to loopback. Each command reads only its own root profile and writes per-role MCP URLs and bearer tokens to the temporary private connection file printed at startup. Connect an MCP client to the desired URL with `Authorization: Bearer <token>`. Stop a pipeline with Ctrl-C. Its temporary connection file is removed when it shuts down.
@@ -32,7 +32,7 @@ HTTP services bind to loopback. Each command reads only its own root profile and
 ### Local Anvil
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
-2. Run `pnpm dev:local`. It seeds a model feed with one live offer, a funded policy wallet and buyer agent, and a funded vault and pricer. Contract calls use mainnet USDC with the Soldeer-pinned HTS emulator.
+2. Run `pnpm dev:local`. It seeds a model feed with one live offer, a funded policy wallet and buyer agent, and a funded vault and pricer. Contract calls use Testnet USDC with the Soldeer-pinned HTS emulator.
 3. To sign an owner approval, add the printed local RPC URL as chain `31337` in your browser wallet and import the appropriate disposable owner key from the private connection file. Reimport the fresh key after a restart.
 
 The optional root `.env.local` accepts the port overrides `VANE_LOCAL_RPC_PORT` (default `8545`), `VANE_WEB_PORT`, `VANE_BUYER_PORT`, and `VANE_UNDERWRITER_PORT`. `pnpm smoke:local` runs on ephemeral ports and exercises the live quote, buyer purchase, RPC activity, owner approval, and settlement using only the local deployment. Hedera RPC and Mirror Node supply the fork state, and all transactions execute on Anvil.
@@ -52,5 +52,5 @@ Optional HCS writes require the corresponding role's native account ID and UAID 
 
 - `pnpm --filter @vane/mcp test` runs client-to-server tests for role isolation, HTTP authentication, and approval requests.
 - `pnpm --filter @vane/sdk test` runs the focused Vitest suite in `packages/sdk/test/` with mocked network calls.
-- `pnpm --filter @vane/contracts test` runs the protocol suite against a pinned Hedera mainnet fork. It needs access to the public relay and Mirror Node and runs without a signer.
+- `pnpm --filter @vane/contracts test` runs the protocol suite against a pinned Hedera Testnet fork. It needs access to the Testnet relay and Mirror Node and runs without a signer.
 - `pnpm --filter @vane/sdk smoke` submits one live Testnet purchase and checks its events. Run it with a deployment, a funded wallet and agent, and a live offer. See the [SDK smoke instructions](packages/sdk/README.md#verification).

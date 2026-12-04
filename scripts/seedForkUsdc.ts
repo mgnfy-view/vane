@@ -65,11 +65,11 @@ export async function seedForkUsdc(parameters: {
   })
   if (exists)
     throw new Error(
-      'The disposable account unexpectedly exists on Hedera mainnet.',
+      'The disposable account unexpectedly exists on Hedera Testnet.',
     )
   const accountSlot = (signature: string) =>
     concatHex([toFunctionSelector(signature), toHex(id, { size: 28 })])
-  // The emulator's public isAssociated() expects a mainnet account. Check the bit it wrote for this local alias.
+  // The emulator's public isAssociated() expects an upstream account. Check the bit it wrote for this local alias.
   const association = await relay.getStorageAt({
     address: hederaFork.usdc,
     slot: accountSlot('isAssociated()'),
