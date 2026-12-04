@@ -1,0 +1,53 @@
+import { timingSafeEqual } from 'node:crypto'
+
+import { type Address, isAddressEqual } from 'viem'
+
+import { decodeSignRequest, networks, type SignRequest } from '@vane/sdk'
+
+import { signApprovalPayload } from '../signApprovalPayload.js'
+
+/** Server-side inputs for verifying an owner approval link. */
+export type VerifyApprovalParameters = {
+  /** Exact encoded payload from the query string. */
+  readonly payload: string
+  /** Base64url HMAC from the query string. */
+  readonly signature: string
+  /** Shared server-only secret. */
+  readonly secret: string
+  /** Verified active wallet address. */
+  readonly signer: Address
+  /** Current Unix seconds, injectable for verification. */
+  readonly nowSec?: bigint
+}
+
+/** Validate authentication, expected party, deadline, and Testnet before displaying a request. */
+export function verifyApprovalPayload(
+  parameters: VerifyApprovalParameters,
+): SignRequest {
+  const {
+    payload,
+    signature,
+    secret,
+    signer,
+    nowSec = BigInt(Math.floor(Date.now() / 1000)),
+  } = parameters
+  if (
+    secret.length < 32 ||
+    payload.length > 96_000 ||
+    !/^[A-Za-z0-9_-]{43}$/.test(signature)
+  )
+    throw new Error('Invalid approval link.')
+
+  const expected = signApprovalPayload(payload, secret)
+  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(signature)))
+    throw new Error('Invalid approval signature.')
+
+  const request = decodeSignRequest(payload)
+  if (
+    request.chainId !== networks.testnet.chain.id ||
+    !isAddressEqual(request.signer, signer)
+  )
+    throw new Error('This approval belongs to a different signer or network.')
+  if (request.deadline <= nowSec) throw new Error('This approval has expired.')
+  return request
+}

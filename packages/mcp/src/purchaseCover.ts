@@ -1,0 +1,84 @@
+import { isAddressEqual } from 'viem'
+
+import { type Order, VaneError } from '@vane/sdk'
+
+import { buildApproval } from './buildApproval.js'
+import { type Runtime } from './createRuntime.js'
+import { readManagedContract } from './readManagedContract.js'
+import { recordAudit } from './recordAudit.js'
+
+/** Execute a delegated purchase or return an owner approval if the agent allowance is exceeded. */
+export async function purchaseCover(
+  runtime: Runtime,
+  { orders, summary }: { orders: readonly Order[]; summary: string },
+): Promise<unknown> {
+  const { sdk, signer } = runtime
+  const firstOrder = orders[0]
+  if (!firstOrder || orders.some((order) => order.epoch !== firstOrder.epoch))
+    throw new VaneError('Submit at least one order, all for the same epoch.', {
+      code: 'invalidOrderEpochs',
+    })
+
+  const { epoch } = firstOrder
+  const wallet = await readManagedContract(runtime, 'wallet')
+  if (!signer || !isAddressEqual(wallet.agent, signer))
+    throw new VaneError(
+      'The configured account is not this wallet’s buyer agent.',
+      { code: 'wrongAgent' },
+    )
+
+  try {
+    const receipt = await sdk.write.buyCover({ wallet: wallet.wallet, orders })
+    const tx = receipt.transactionHash
+    const audit = await recordAudit(runtime, {
+      kind: 'buy',
+      epoch,
+      summary,
+      tx,
+    })
+    return {
+      status: 'confirmed',
+      tx,
+      link: sdk.links.tx(tx),
+      events: receipt.events,
+      audit,
+    }
+  } catch (error) {
+    const reason = sdk.explain(error, { epoch, address: wallet.wallet, wallet })
+    if (
+      reason.code !== 'VaneWallet__AgentAllowanceExceeded' ||
+      !runtime.approval ||
+      !runtime.owner
+    ) {
+      if (reason.code !== 'confirmationPending')
+        await recordAudit(runtime, {
+          kind: 'rejected',
+          epoch,
+          summary,
+          data: { code: reason.code },
+        })
+      throw new VaneError(reason.sentence, {
+        code: reason.code,
+        data: reason.data,
+        cause: error,
+      })
+    }
+
+    const call = sdk.build.buyCover({ wallet: wallet.wallet, orders })
+    // The owner still has the epoch budget, per-model cap, and order slippage limits.
+    await sdk.client.publicClient.call({ ...call, account: runtime.owner })
+    const sale = await sdk.read.epoch()
+    const request = await buildApproval(
+      runtime,
+      'Approve cover purchase',
+      [call],
+      sale.coverStart,
+    )
+    const audit = await recordAudit(runtime, {
+      kind: 'proposal',
+      epoch,
+      summary,
+    })
+    return { ...request, reason, audit }
+  }
+}

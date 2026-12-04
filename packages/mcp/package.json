@@ -1,5 +1,24 @@
 {
   "name": "@vane/mcp",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.91.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "viem": "2.58.8",
+    "zod": "4.6.7",
+    "@vane/sdk": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/index.js",
+    "test": "vitest run --dir test",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "exports": {
+    "./approval": {
+      "types": "./dist/src/approval/index.d.ts",
+      "import": "./dist/src/approval/index.js"
+    }
+  }
 }

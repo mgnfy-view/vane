@@ -1,0 +1,100 @@
+import { PrivateKey } from '@hiero-ledger/sdk'
+import { type Address } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+
+import { createVane, type Vane, VaneError } from '@vane/sdk'
+import { createHcs, type Hcs } from '@vane/sdk/hcs'
+
+import { type Config } from './readConfig.js'
+
+type Audit = {
+  readonly client: Hcs
+  readonly accountId: string
+  readonly uaid: string
+  readonly role: 'buyer' | 'underwriter'
+  topicId: string | undefined
+}
+
+/** Shared client, agent identity, and transaction serialization for a server. */
+export type Runtime = {
+  /** SDK bound to the server's deployment and delegated signer. */
+  readonly sdk: Vane
+  /** Role used for tool discovery. */
+  readonly role: 'readonly' | 'buyer' | 'underwriter'
+  /** Human signer and owner of the managed contract. */
+  readonly owner: Address | undefined
+  /** Address derived from the delegated key. */
+  readonly signer: Address | undefined
+  /** Approval service URL and shared authentication secret. */
+  readonly approval:
+    | { readonly url: string; readonly secret: string }
+    | undefined
+  /** Optional HCS identity using the same agent key. */
+  readonly audit: Audit | undefined
+  /** Run a write while preventing competing submissions from this process. */
+  readonly write: <T>(action: () => Promise<T>) => Promise<T>
+}
+
+/** Construct the configured SDK clients once for stdio or HTTP. */
+export function createRuntime(config: Config): Runtime {
+  const {
+    VANE_AGENT_KEY: key,
+    VANE_HCS_ACCOUNT_ID: accountId,
+    VANE_AGENT_UAID: uaid,
+    VANE_ROLE: role,
+    VANE_OWNER: owner,
+  } = config
+  const account = key ? privateKeyToAccount(key) : undefined
+  if (account && owner === account.address)
+    throw new Error(
+      'MCP requires a delegated agent key distinct from the owner.',
+    )
+
+  const { feeds, registryTopic, ...contracts } = config.deployment
+  const sdk = createVane({
+    network: 'testnet',
+    deployment: {
+      ...contracts,
+      ...(feeds ? { feeds } : {}),
+      ...(registryTopic ? { registryTopic } : {}),
+    },
+    ...(account ? { account } : {}),
+    ...(config.VANE_RPC_URL ? { rpcUrl: config.VANE_RPC_URL } : {}),
+    pinReads: config.VANE_PIN_READS === 'true',
+  })
+  const audit: Audit | undefined =
+    key && accountId && uaid && role !== 'readonly'
+      ? {
+          client: createHcs({
+            network: 'testnet',
+            accountId,
+            agentKey: PrivateKey.fromStringECDSA(key.slice(2)),
+          }),
+          accountId,
+          uaid,
+          role,
+          topicId: undefined,
+        }
+      : undefined
+
+  let isWriting = false
+  async function write<T>(action: () => Promise<T>): Promise<T> {
+    if (isWriting)
+      throw new VaneError(
+        'Another agent action is in progress. Wait for its result.',
+        { code: 'agentBusy' },
+      )
+    isWriting = true
+    try {
+      return await action()
+    } finally {
+      isWriting = false
+    }
+  }
+
+  const approval =
+    config.VANE_WEB_URL && config.VANE_SIGN_SECRET
+      ? { url: config.VANE_WEB_URL, secret: config.VANE_SIGN_SECRET }
+      : undefined
+  return { sdk, role, owner, signer: account?.address, approval, audit, write }
+}
