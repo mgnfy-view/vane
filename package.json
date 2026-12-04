@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@hashgraph/system-contracts-forking": "0.1.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "^24.19.4",
     "@vane/mcp": "workspace:*",

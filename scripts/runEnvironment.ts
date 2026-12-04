@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createPublicClient, http } from 'viem'
+import { createPublicClient, type Hex, http } from 'viem'
 
 import {
   createVane,
@@ -18,10 +18,12 @@ import {
 } from '@vane/sdk'
 
 import { connectMcp } from './connectMcp.ts'
+import { hederaFork } from './hederaFork.ts'
 import { type RoleConfig, readProfile } from './readProfile.ts'
 import { reservePorts } from './reservePorts.ts'
 import { type LocalFixture, seedLocal } from './seedLocal.ts'
 import { smokeLocal } from './smokeLocal.ts'
+import { startHederaFork } from './startHederaFork.ts'
 import { type Service, supervise } from './supervise.ts'
 import { waitReady } from './waitReady.ts'
 
@@ -55,6 +57,7 @@ async function main() {
   const tsconfig = join(web, `.vane-${instance}.tsconfig.json`)
   const services: Service[] = []
   const credentials = join(scratch, 'connections.json')
+  let fork: Awaited<ReturnType<typeof startHederaFork>> | undefined
 
   try {
     let fixture: LocalFixture | undefined
@@ -70,14 +73,47 @@ async function main() {
     }[] = []
 
     if (profile.network === 'local') {
+      const remappings = await readFile(
+        join(contracts, 'remappings.txt'),
+        'utf8',
+      )
+      const dependency = /^hedera-forking\/=(.+)$/m.exec(remappings)?.[1]
+      assert(
+        dependency,
+        'Install the locked Soldeer dependencies before starting the fork.',
+      )
       const build = launch(
         'Foundry build',
         'forge',
-        ['build', '--offline', '--skip', 'test', '--no-lint'],
+        [
+          'build',
+          '--offline',
+          '--skip',
+          'test',
+          '--no-lint',
+          'src',
+          'script',
+          join(dependency, 'contracts/HtsSystemContract.sol'),
+        ],
         contracts,
       )
       const error = await build.exited
       if (error) throw new Error(error)
+      const artifact = join(
+        contracts,
+        'out/HtsSystemContract.sol/HtsSystemContract.json',
+      )
+      const { deployedBytecode } = JSON.parse(
+        await readFile(artifact, 'utf8'),
+      ) as {
+        deployedBytecode: { object: Hex }
+      }
+      fork = await startHederaFork({
+        htsCode: deployedBytecode.object,
+        rpcUrl: profile.options.HEDERA_FORK_RPC_URL ?? hederaFork.rpcUrl,
+        mirrorUrl:
+          profile.options.HEDERA_FORK_MIRROR_URL ?? hederaFork.mirrorUrl,
+      })
       const rpcPort = portFor('VANE_LOCAL_RPC_PORT')
       rpcUrl = origin(rpcPort)
       const chain = networks.local.chain
@@ -93,6 +129,13 @@ async function main() {
           String(chain.id),
           '--hardfork',
           'prague',
+          '--fork-url',
+          fork.url,
+          '--fork-block-number',
+          String(hederaFork.block),
+          '--fork-state-by-number',
+          '--no-storage-caching',
+          '--no-fork-node-info',
           '--accounts',
           '0',
           '--quiet',
@@ -243,6 +286,10 @@ async function main() {
       `Vane ${network} · chain ${networks[network].chain.id}\nWeb: ${webUrl}`,
     )
     for (const { name, url } of endpoints) console.log(`MCP (${name}): ${url}`)
+    if (fork)
+      console.log(
+        `Hedera mainnet fork at block ${hederaFork.block} · USDC ${hederaFork.usdc}`,
+      )
     if (fixture)
       console.log(`Local RPC: ${rpcUrl}\nLocal manifest: ${deploymentPath}`)
     if (isSmoke) {
@@ -302,6 +349,7 @@ async function main() {
     if (!signal.aborted) throw error
   } finally {
     await supervisor.stop()
+    await fork?.close()
     await rm(tsconfig, { force: true })
     await rm(join(web, '.next', `vane-${instance}`), {
       recursive: true,

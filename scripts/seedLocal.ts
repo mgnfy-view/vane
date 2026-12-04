@@ -24,17 +24,27 @@ import {
   verifyDeployment,
 } from '@vane/sdk'
 
+import { hederaFork } from './hederaFork.ts'
+import { seedForkUsdc } from './seedForkUsdc.ts'
+
 /** Deploy a fresh protocol and seed funded buyer and underwriting roles on Anvil. */
 export async function seedLocal(parameters: {
   readonly contracts: string
   readonly rpcUrl: string
 }): Promise<LocalFixture> {
   const { contracts, rpcUrl } = parameters
-  const transport = http(rpcUrl, { timeout: 2_000, retryCount: 0 })
+  const transport = http(rpcUrl, {
+    timeout: 15_000,
+    retryCount: 0,
+  })
   const relay = createPublicClient({ chain: vaneLocal, transport })
   assert.equal(await relay.getChainId(), vaneLocal.id)
 
   const test = createTestClient({ chain: vaneLocal, transport, mode: 'anvil' })
+  // The historical block time precedes current browser approval deadlines.
+  const nowSec = BigInt(Math.floor(Date.now() / 1_000))
+  await test.setNextBlockTimestamp({ timestamp: nowSec })
+  await test.mine({ blocks: 1 })
   const buyer = makeRole()
   const underwriter = makeRole()
   for (const role of [buyer, underwriter]) {
@@ -53,12 +63,8 @@ export async function seedLocal(parameters: {
     transport,
     account: buyer.owner,
   })
-  const deploy = async (
-    name: string,
-    args: readonly unknown[] = [],
-    file = name,
-  ) => {
-    const { abi, bytecode } = await artifact(contracts, name, file)
+  const deploy = async (name: string, args: readonly unknown[] = []) => {
+    const { abi, bytecode } = await artifact(contracts, name)
     const hash = await deployer.deployContract({
       abi,
       bytecode: bytecode.object,
@@ -73,23 +79,24 @@ export async function seedLocal(parameters: {
     return receipt.contractAddress
   }
 
-  // Wallets and vaults execute the normal HTS call against a fixture on this chain.
-  const { deployedBytecode } = await artifact(
-    contracts,
-    'LocalHts',
-    'LocalFixtures',
-  )
-  await test.setCode({
-    address: '0x0000000000000000000000000000000000000167',
-    bytecode: deployedBytecode.object,
+  const usdc = hederaFork.usdc
+  const symbol = await relay.readContract({
+    address: usdc,
+    abi: abis.usdc,
+    functionName: 'symbol',
   })
-
-  const usdc = await deploy('LocalUsdc', [], 'LocalFixtures')
-  const nowSec = (await relay.getBlock()).timestamp
+  assert.equal(symbol, 'USDC')
+  await seedForkUsdc({
+    rpcUrl,
+    account: buyer.owner,
+    balanceUsdc: usdcValue('1000000'),
+  })
+  await seedForkUsdc({ rpcUrl, account: underwriter.owner })
+  const seededAtSec = (await relay.getBlock()).timestamp
   const market = await deploy('VaneMarket', [
     usdc,
     {
-      firstSaleStart: nowSec - 1n,
+      firstSaleStart: seededAtSec - 1n,
       saleDuration: 86_400n,
       coverDuration: 604_800n,
       settlementDuration: 86_400n,
@@ -141,7 +148,7 @@ export async function seedLocal(parameters: {
   await verifyDeployment(buyerSdk.client)
 
   const { epoch, coverStart, coverEnd } = await buyerSdk.read.epoch()
-  const expirySec = nowSec + 2_592_000n
+  const expirySec = seededAtSec + 2_592_000n
   await buyerSdk.write.createWallet({
     agent: buyer.agent.address,
     expirySec,
@@ -231,15 +238,13 @@ function makeRole() {
 async function artifact(
   contracts: string,
   name: string,
-  file: string,
 ): Promise<{
   abi: Abi
   bytecode: { object: Hex }
-  deployedBytecode: { object: Hex }
 }> {
   return JSON.parse(
     await readFile(
-      join(contracts, 'out', `${file}.sol`, `${name}.json`),
+      join(contracts, 'out', `${name}.sol`, `${name}.json`),
       'utf8',
     ),
   )

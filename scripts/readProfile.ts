@@ -15,6 +15,8 @@ const secret = z.string().min(32)
 const port = z.coerce.number().int().min(1024).max(65_535)
 const localSchema = z.strictObject({
   VANE_ENV: z.literal('local').optional(),
+  HEDERA_FORK_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
+  HEDERA_FORK_MIRROR_URL: z.url({ protocol: /^https?$/ }).optional(),
   VANE_LOCAL_RPC_PORT: port.default(8545),
   VANE_WEB_PORT: port.default(3000),
   VANE_BUYER_PORT: port.default(8787),
@@ -85,8 +87,13 @@ export async function readProfile(parameters: {
     if (value === '') delete values[key]
   }
 
-  if (network === 'local')
+  if (network === 'local') {
+    if (process.env.HEDERA_FORK_RPC_URL)
+      values.HEDERA_FORK_RPC_URL = process.env.HEDERA_FORK_RPC_URL
+    if (process.env.HEDERA_FORK_MIRROR_URL)
+      values.HEDERA_FORK_MIRROR_URL = process.env.HEDERA_FORK_MIRROR_URL
     return { network, options: validate(localSchema, values, network) }
+  }
 
   const options = validate(testnetSchema, values, network)
   return {

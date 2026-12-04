@@ -1,3 +1,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+
+packageExtensions:
+  '@hashgraph/system-contracts-forking@0.1.2':
+    peerDependenciesMeta:
+      hardhat:
+        optional: true
