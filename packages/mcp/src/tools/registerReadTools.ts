@@ -3,8 +3,8 @@ import { z } from 'zod'
 
 import { readIndex, readPositions, VaneError } from '@vane/sdk'
 
-import { buildVaultFundingApproval } from '../buildVaultFundingApproval.js'
 import { type Runtime } from '../createRuntime.js'
+import { buildVaultFundingApproval } from '../fundingApprovals.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, order, uint } from '../schemas.js'
 

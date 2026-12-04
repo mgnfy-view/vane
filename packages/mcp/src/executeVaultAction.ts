@@ -4,7 +4,7 @@ import { type UnsignedCall, VaneError } from '@vane/sdk'
 import { type Decision } from '@vane/sdk/hcs'
 
 import { type Runtime } from './createRuntime.js'
-import { readManagedContract } from './readManagedContract.js'
+import { readManagedVault } from './managedContracts.js'
 import { recordAudit } from './recordAudit.js'
 
 /** Execute one bounded underwriter action from its configured delegated pricer. */
@@ -16,7 +16,7 @@ export async function executeVaultAction(
   ) => UnsignedCall,
 ): Promise<unknown> {
   const { sdk, signer } = runtime
-  const state = await readManagedContract(runtime, 'vault')
+  const state = await readManagedVault(runtime)
   if (!signer || !isAddressEqual(state.pricer, signer))
     throw new VaneError('The configured account is not this vault’s pricer.', {
       code: 'wrongPricer',

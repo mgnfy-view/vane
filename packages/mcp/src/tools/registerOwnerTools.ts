@@ -2,10 +2,10 @@ import { z } from 'zod'
 
 import { type Call, VaneError } from '@vane/sdk'
 
-import { buildApproval } from '../buildApproval.js'
-import { buildUsdcFundingApproval } from '../buildUsdcFundingApproval.js'
 import { type Runtime } from '../createRuntime.js'
-import { readManagedContract } from '../readManagedContract.js'
+import { buildUsdcFundingApproval } from '../fundingApprovals.js'
+import { readManagedVault, readManagedWallet } from '../managedContracts.js'
+import { buildApproval } from '../ownerApprovals.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import {
   address,
@@ -62,7 +62,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ amountUsdc }),
     access: 'approval',
     run: async ({ amountUsdc }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildUsdcFundingApproval(runtime, wallet, amountUsdc)
     },
   })
@@ -72,7 +72,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ amountUsdc }),
     access: 'approval',
     run: async ({ amountUsdc }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Withdraw from policy wallet', [
         sdk.build.withdraw({ wallet, amountUsdc }),
       ])
@@ -91,7 +91,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ limits }),
     access: 'approval',
     run: async ({ limits }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Change policy wallet limits', [
         sdk.build.setLimits({ wallet, limits }),
       ])
@@ -104,7 +104,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ caps: z.array(coverCap).min(1).max(16) }),
     access: 'approval',
     run: async ({ caps }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Set model cover caps', [
         sdk.build.setCoverCaps({ wallet, caps }),
       ])
@@ -117,7 +117,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ feeds: z.array(address).min(1).max(16) }),
     access: 'approval',
     run: async ({ feeds }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Clear model cover caps', [
         sdk.build.clearCoverCaps({ wallet, feeds }),
       ])
@@ -130,7 +130,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ expirySec: timestamp }),
     access: 'approval',
     run: async ({ expirySec }) => {
-      const { wallet } = await readManagedContract(runtime, 'wallet')
+      const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Authorize buyer agent', [
         sdk.build.setAgent({ wallet, agent: signer, expirySec }),
       ])
@@ -161,7 +161,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ amountUsdc }),
     access: 'approval',
     run: async ({ amountUsdc }) => {
-      const { vault } = await readManagedContract(runtime, 'vault')
+      const { vault } = await readManagedVault(runtime)
       return buildUsdcFundingApproval(runtime, vault, amountUsdc)
     },
   })
@@ -172,7 +172,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ amountUsdc }),
     access: 'approval',
     run: async ({ amountUsdc }) => {
-      const { vault } = await readManagedContract(runtime, 'vault')
+      const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Withdraw unlocked vault capital', [
         sdk.build.withdrawUnlocked({ vault, amountUsdc }),
       ])
@@ -196,7 +196,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
     }),
     access: 'approval',
     run: async ({ models }) => {
-      const { vault } = await readManagedContract(runtime, 'vault')
+      const { vault } = await readManagedVault(runtime)
       return buildApproval(
         runtime,
         'Set vault risk limits',
@@ -211,7 +211,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({ expirySec: timestamp }),
     access: 'approval',
     run: async ({ expirySec }) => {
-      const { vault } = await readManagedContract(runtime, 'vault')
+      const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Authorize vault pricer', [
         sdk.build.setPricer({ vault, pricer: signer, expirySec }),
       ])
@@ -223,7 +223,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
     schema: z.strictObject({}),
     access: 'approval',
     run: async () => {
-      const { vault } = await readManagedContract(runtime, 'vault')
+      const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Resume vault sales', [
         sdk.build.setSalesPaused({ vault, isPaused: false }),
       ])

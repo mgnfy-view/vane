@@ -4,10 +4,10 @@ import { type Address, isAddressEqual } from 'viem'
 
 import { createVane, type VaneConfig, VaneError } from '@vane/sdk'
 
-import { buildApproval } from '../buildApproval.js'
 import { type Runtime } from '../createRuntime.js'
 import { registerServerTools, serverInstructions } from '../createServer.js'
-import { readManagedContract } from '../readManagedContract.js'
+import { readManagedVault, readManagedWallet } from '../managedContracts.js'
+import { buildApproval } from '../ownerApprovals.js'
 import { agentIdentityStore } from './agentIdentityStore.js'
 import { createAgentIdentity } from './createAgentIdentity.js'
 import { createApprovalStore } from './createApprovalStore.js'
@@ -114,15 +114,9 @@ async function authorizeDelegate(runtime: Runtime) {
 
 async function readAuthorizedDelegate(runtime: Runtime) {
   if (runtime.role === 'buyer') {
-    const { wallet, agent, agentExpiry } = await readManagedContract(
-      runtime,
-      'wallet',
-    )
+    const { wallet, agent, agentExpiry } = await readManagedWallet(runtime)
     return { address: wallet, delegate: agent, expiry: agentExpiry }
   }
-  const { vault, pricer, pricerExpiry } = await readManagedContract(
-    runtime,
-    'vault',
-  )
+  const { vault, pricer, pricerExpiry } = await readManagedVault(runtime)
   return { address: vault, delegate: pricer, expiry: pricerExpiry }
 }

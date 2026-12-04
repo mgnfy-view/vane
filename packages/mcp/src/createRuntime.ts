@@ -5,7 +5,7 @@ import { privateKeyToAccount } from 'viem/accounts'
 import { createVane, type Vane, VaneError } from '@vane/sdk'
 import { createHcs, type Hcs } from '@vane/sdk/hcs'
 
-import { publishApproval } from './publishApproval.js'
+import { publishApproval } from './ownerApprovals.js'
 import { type Config } from './readConfig.js'
 import { type createAgentIdentity } from './shared/createAgentIdentity.js'
 import { type createApprovalStore } from './shared/createApprovalStore.js'

@@ -1,4 +1,4 @@
 export {
   type VerifyApprovalParameters,
   verifyApprovalPayload,
-} from './verifyApprovalPayload.js'
+} from './signatures.js'

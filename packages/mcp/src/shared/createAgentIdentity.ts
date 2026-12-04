@@ -12,7 +12,7 @@ import {
   VaneError,
 } from '@vane/sdk'
 
-import { type buildApproval } from '../buildApproval.js'
+import { type buildApproval } from '../ownerApprovals.js'
 import {
   type agentIdentityStore,
   type IdentityState,

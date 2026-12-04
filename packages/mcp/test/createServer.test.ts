@@ -12,7 +12,7 @@ import { z } from 'zod'
 
 import { abis, createVane } from '@vane/sdk'
 
-import { verifyApprovalPayload } from '../src/approval/verifyApprovalPayload.js'
+import { verifyApprovalPayload } from '../src/approval/index.js'
 import { createRuntime, type Runtime } from '../src/createRuntime.js'
 import { createServer } from '../src/createServer.js'
 import { startHttp } from '../src/startHttp.js'
@@ -168,7 +168,6 @@ test('returns a short link for an approval bound to the owner, chain, payload, a
       payload,
       signature,
       secret,
-      signer: owner,
       chainId: 296,
     }
     const request = verifyApprovalPayload(parameters)
@@ -178,6 +177,9 @@ test('returns a short link for an approval bound to the owner, chain, payload, a
       signer: owner,
       calls: [{ to: deployment.factory, value: 0n }],
     })
+    expect(verifyApprovalPayload({ ...parameters, signer: owner })).toEqual(
+      request,
+    )
     expect(() =>
       verifyApprovalPayload({ ...parameters, payload: `${payload}x` }),
     ).toThrow('signature')

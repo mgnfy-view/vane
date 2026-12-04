@@ -3,7 +3,7 @@ import { isAddressEqual } from 'viem'
 import { VaneError } from '@vane/sdk'
 
 import { type Runtime } from './createRuntime.js'
-import { readManagedContract } from './readManagedContract.js'
+import { readManagedWallet } from './managedContracts.js'
 import { recordAudit } from './recordAudit.js'
 
 /** Settle the buyer's position or retry delivery of its reserved payout. */
@@ -13,7 +13,7 @@ export async function executeBuyerPositionAction(
 ): Promise<unknown> {
   const { id, summary, kind } = parameters
   const { sdk, signer } = runtime
-  const { wallet, agent } = await readManagedContract(runtime, 'wallet')
+  const { wallet, agent } = await readManagedWallet(runtime)
   if (!signer || !isAddressEqual(agent, signer))
     throw new VaneError(
       'The configured account is not this wallet’s buyer agent.',

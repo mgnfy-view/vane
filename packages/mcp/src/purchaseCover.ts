@@ -2,10 +2,10 @@ import { isAddressEqual } from 'viem'
 
 import { type Order, VaneError } from '@vane/sdk'
 
-import { buildApproval } from './buildApproval.js'
-import { buildBuyerFundingApproval } from './buildBuyerFundingApproval.js'
 import { type Runtime } from './createRuntime.js'
-import { readManagedContract } from './readManagedContract.js'
+import { buildBuyerFundingApproval } from './fundingApprovals.js'
+import { readManagedWallet } from './managedContracts.js'
+import { buildApproval } from './ownerApprovals.js'
 import { recordAudit } from './recordAudit.js'
 
 /** Execute a delegated purchase or return an owner approval if the agent allowance is exceeded. */
@@ -21,7 +21,7 @@ export async function purchaseCover(
     })
 
   const { epoch } = firstOrder
-  const wallet = await readManagedContract(runtime, 'wallet')
+  const wallet = await readManagedWallet(runtime)
   if (!signer || !isAddressEqual(wallet.agent, signer))
     throw new VaneError(
       'The configured account is not this wallet’s buyer agent.',

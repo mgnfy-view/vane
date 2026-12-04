@@ -2,8 +2,8 @@ import { z } from 'zod'
 
 import { explain } from '@vane/sdk'
 
-import { buildGasApproval } from './buildGasApproval.js'
 import { type Runtime } from './createRuntime.js'
+import { buildGasApproval } from './fundingApprovals.js'
 
 /** Tool registration shared by the standalone and shared MCP SDK versions. */
 export type ToolServer = {
@@ -59,11 +59,21 @@ export function registerTool<Schema extends z.ZodObject>(
       },
     },
     async (input: unknown) => {
+      let requestId: string | undefined
       try {
-        const output = sharedWrite
-          ? await runShared(input, sharedWrite, name, run)
-          : // MCP applies this tool's exact schema before dispatching its callback.
-            await run(input as z.output<Schema>)
+        // MCP validates the exact tool schema before dispatch, including the request ID for shared writes.
+        let output: unknown
+        if (sharedWrite) {
+          const { requestId: id, ...parameters } = input as z.output<Schema> & {
+            requestId: string
+          }
+          requestId = id
+          output = await sharedWrite(id, name, parameters, async () =>
+            run(parameters as z.output<Schema>),
+          )
+        } else {
+          output = await run(input as z.output<Schema>)
+        }
         return result({
           ...context,
           ok: true,
@@ -71,10 +81,9 @@ export function registerTool<Schema extends z.ZodObject>(
         })
       } catch (error) {
         const reason = explain(error)
-        if (sharedWrite && reason.code === 'delegateUnfunded') {
+        if (requestId !== undefined && reason.code === 'delegateUnfunded') {
           const approval = await buildGasApproval(runtime, reason.data)
           if (approval) {
-            const { requestId } = z.object({ requestId: z.uuid() }).parse(input)
             return result({
               ...context,
               ok: true,
@@ -99,20 +108,4 @@ function result(body: Record<string, unknown>, isError = false) {
     content: [{ type: 'text' as const, text }],
     isError,
   }
-}
-
-async function runShared<Input>(
-  input: unknown,
-  sharedWrite: NonNullable<Runtime['sharedWrite']>,
-  name: string,
-  run: (input: Input) => unknown,
-) {
-  // MCP has validated both the UUID and the original tool fields.
-  const { requestId, ...parameters } = input as { requestId: string } & Record<
-    string,
-    unknown
-  >
-  return sharedWrite(requestId, name, parameters, async () =>
-    run(parameters as Input),
-  )
 }
