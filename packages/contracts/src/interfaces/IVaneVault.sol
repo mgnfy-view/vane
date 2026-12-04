@@ -15,8 +15,6 @@ interface IVaneVault {
         uint128 maxExposure;
         /// @notice Minimum premium as a share of maximum payout, in basis points.
         uint16 minPremiumRateBps;
-        /// @notice Maximum relative change from the previous premium for an offer.
-        uint32 maxPremiumMoveBps;
         /// @notice Maximum relative index move since publication.
         uint32 maxIndexMoveBps;
     }
@@ -110,8 +108,6 @@ interface IVaneVault {
     error VaneVault__StaleOffer();
     /// @notice New sales at this vault are paused.
     error VaneVault__SalesPaused();
-    /// @notice The price change exceeds the configured relative bound.
-    error VaneVault__PriceChangeExceedsLimit();
     /// @notice Free capital or the remaining index limit cannot cover the requested amount.
     error VaneVault__InsufficientCapacity();
     /// @notice The requested payout exceeds the reserved liability.
@@ -162,6 +158,6 @@ interface IVaneVault {
     function totalClaimable() external view returns (uint256);
     function lockedByIndex(address _index) external view returns (uint256);
     function claimable(address _beneficiary) external view returns (uint256);
-    function riskLimits(address _index) external view returns (uint128, uint16, uint32, uint32);
+    function riskLimits(address _index) external view returns (uint128, uint16, uint32);
     function offers(bytes32 _offerId) external view returns (uint192, uint64, uint128, uint64, bool);
 }

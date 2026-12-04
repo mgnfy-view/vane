@@ -104,7 +104,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         _setPricer(_newPricer, _newPricerExpiry);
     }
 
-    /// @notice Set exposure, premium, and quote bounds for an index.
+    /// @notice Set the exposure cap, minimum premium rate, and index-move limit.
     /// @dev Only the owner can set limits. Enabling sales requires an index quoted in this vault's USDC.
     ///      Zero exposure disables new sales and preserves existing obligations without querying the index.
     /// @param _index Index being looked up or covered.
@@ -148,7 +148,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     }
 
     /// @notice Post or refresh the premium per unit, expiry, and index anchor.
-    /// @dev Only an active pricer can post during sales. The premium rate and repricing bounds apply.
+    /// @dev Only an active pricer can post during sales. The premium must meet the owner's rate floor.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
@@ -176,17 +176,13 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         uint192 indexPrice = SafeCast.toUint192(IVaneFeed(_index).currentPrice());
         if (indexPrice == 0) revert VaneVault__InvalidOffer();
         bytes32 id = offerId(_epoch, _index, _strike, _ceiling);
-        uint128 previousPremium = offers[id].premiumPerUnit;
-        if (previousPremium != 0 && _outsideBand(previousPremium, _premiumPerUnit, limits.maxPremiumMoveBps)) {
-            revert VaneVault__PriceChangeExceedsLimit();
-        }
 
         offers[id] = Offer(indexPrice, timestamp, _premiumPerUnit, _validUntil, true);
         emit PricePosted(_epoch, _index, id, _strike, _ceiling, _premiumPerUnit, indexPrice, _validUntil);
     }
 
     /// @notice Cancel an offer during its sale window.
-    /// @dev The owner or active pricer can cancel. The last premium stays available for repricing checks.
+    /// @dev The owner or active pricer can cancel. An active pricer can reopen the offer by posting new terms.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.

@@ -176,7 +176,7 @@ contract ProtocolTest is Test {
 
     function testCannotEnableSalesForDifferentQuoteToken() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(new MockUsdc()));
-        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(CAPITAL, 1_000, 100, 100);
+        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(CAPITAL, 1_000, 100);
 
         vm.expectRevert(IVaneVault.VaneVault__InvalidConfiguration.selector);
         vm.prank(writer);
@@ -319,7 +319,7 @@ contract ProtocolTest is Test {
         UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
         _setModelCoverLimit(address(index), 5);
         vm.prank(writer);
-        vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100, 100));
+        vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));
         vm.prank(pricer);
         vault.postPrice(0, address(index), STRIKE, CEILING, PREMIUM, SALE_START + QUOTE_LIFETIME);
         IVaneMarket.Order memory order = _order(vault, 0, 5);
@@ -419,7 +419,7 @@ contract ProtocolTest is Test {
 
     function testRenewalDuringCoverReservesAndSettlesBothEpochsSeparately() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(18e6, 1_000, 100, 100));
+        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(18e6, 1_000, 100));
 
         _buy(vault, 0, 5);
 
@@ -469,7 +469,7 @@ contract ProtocolTest is Test {
 
     function testVaultRiskAndBatchRollback() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(12e6, 500, 2_000, 1_000));
+        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(12e6, 500, 1_000));
         IVaneMarket.Order[] memory orders = new IVaneMarket.Order[](2);
         orders[0] = _order(vault, 0, 5);
         orders[1] = _order(vault, 0, 5);
@@ -489,7 +489,7 @@ contract ProtocolTest is Test {
         address unfundedOwner = makeAddr("unfunded underwriter");
         vm.startPrank(unfundedOwner);
         IVaneVault unfunded = market.createVault(pricer, PRICER_EXPIRY);
-        unfunded.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_000, 100, 100));
+        unfunded.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));
         vm.stopPrank();
         _post(unfunded, 0, firstFeed, 4e6);
 
@@ -706,12 +706,9 @@ contract ProtocolTest is Test {
         vm.prank(agent);
         wallet.buyCover(_single(order));
 
-        vm.expectRevert(IVaneVault.VaneVault__PriceChangeExceedsLimit.selector);
-        vm.prank(pricer);
-        vault.postPrice(0, address(firstFeed), STRIKE, CEILING, 0.25e6, SALE_START + QUOTE_LIFETIME);
         vm.expectRevert(IVaneVault.VaneVault__Unauthorized.selector);
         vm.prank(pricer);
-        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(100e6, 1, 10_000, 10_000));
+        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(100e6, 1, 10_000));
         vm.expectRevert(IVaneVault.VaneVault__Unauthorized.selector);
         vm.prank(pricer);
         vault.withdrawUnlocked(1);
@@ -719,9 +716,22 @@ contract ProtocolTest is Test {
         vault.releaseExposure(address(firstFeed), address(this), 1, 1);
     }
 
+    function testPricerCanRepriceActiveAndPausedOffers() public {
+        _post(vault, 0, firstFeed, 0.6e6);
+        (uint256 premium,) = market.quote(_order(vault, 0, 1));
+        assertEq(premium, 0.6e6);
+
+        vm.prank(writer);
+        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING);
+        _post(vault, 0, firstFeed, 0.15e6);
+
+        _buy(vault, 0, 1);
+        assertEq(market.positionAt(0).premium, 0.15e6);
+    }
+
     function testVaultEnforcesCurrentPremiumRateFloor() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_000, 2_000, 1_000));
+        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_000, 1_000));
 
         uint128 ceiling = CEILING + 1;
         uint64 validUntil = SALE_START + QUOTE_LIFETIME;
@@ -738,7 +748,7 @@ contract ProtocolTest is Test {
         assertEq(maximumPayout, ceiling - STRIKE);
 
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_001, 2_000, 1_000));
+        vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(CAPITAL, 1_001, 1_000));
         vm.expectRevert(IVaneVault.VaneVault__PremiumRateTooLow.selector);
         market.quote(order);
     }
@@ -924,7 +934,7 @@ contract ProtocolTest is Test {
         usdc.mint(_underwriter, CAPITAL);
         vm.startPrank(_underwriter);
         IVaneVault created = market.createVault(pricer, PRICER_EXPIRY);
-        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(100e6, 500, 2_000, 1_000);
+        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(100e6, 500, 1_000);
         created.setRiskLimits(address(firstFeed), limits);
         if (_backsSecondModel) created.setRiskLimits(address(secondFeed), limits);
         assertTrue(usdc.transfer(address(created), CAPITAL));
