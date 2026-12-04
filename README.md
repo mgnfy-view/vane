@@ -24,6 +24,7 @@ pnpm --filter @vane/contracts deps
 pnpm -r list --depth -1
 pnpm build
 pnpm lint
+pnpm typecheck
 pnpm test
 pnpm format:check
 ```
@@ -32,4 +33,4 @@ The build and test commands run package scripts recursively. Soldeer installs `f
 
 From `packages/contracts/`, run `make deps`, `make build`, `make test`, `make fmt`, or `make fmt-check` to work directly with Foundry.
 
-Run `pnpm lint` from the root to check TypeScript and JavaScript with Oxlint. The command respects `.gitignore` and fails on warnings and errors.
+Run `pnpm lint` for Biome lint checks and `pnpm typecheck` for workspace TypeScript checks.
