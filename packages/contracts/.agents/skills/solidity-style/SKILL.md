@@ -45,7 +45,7 @@ SafeCast.toUint128(_value);
 - Prefix function, event, and error parameters with `_`.
 - Return explicit locals; do not use named return parameters.
 - Use `SCREAMING_SNAKE_CASE` for constants.
-- Use `camelCase` for immutables and other state variables, without `i_` or `s_` prefixes.
+- Use unprefixed `camelCase` for immutables and other state variables. Omit leading underscores and prefixes such as `i_` and `s_`, including for private storage.
 - Name custom errors `Module__Reason`, with parameters when they materially improve diagnosis.
 
 ## Interfaces and integration surfaces

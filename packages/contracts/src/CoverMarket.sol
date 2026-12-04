@@ -57,10 +57,10 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     mapping(address vault => bool registered) public isVault;
 
     /// @notice Position list and settlement progress for each vault and epoch.
-    mapping(address vault => mapping(uint256 epoch => VaultEpoch batch)) private _batches;
+    mapping(address vault => mapping(uint256 epoch => VaultEpoch batch)) private batches;
 
     /// @notice Positions indexed by their market-wide identifiers.
-    Position[] private _positions;
+    Position[] private positions;
 
     // ==================== Initialization ====================
 
@@ -125,7 +125,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         UnderwriterVault underwriter = _registeredVault(_vault);
         (uint256 start, uint256 end) = _settlementInterval(_epoch);
 
-        VaultEpoch storage batch = _batches[_vault][_epoch];
+        VaultEpoch storage batch = batches[_vault][_epoch];
         uint256 cursor = batch.cursor;
         uint256 stop = cursor + Math.min(_limit, batch.positionIds.length - cursor);
         if (cursor == stop) return;
@@ -133,7 +133,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
 
         for (uint256 i = cursor; i < stop; ++i) {
             uint256 id = batch.positionIds[i];
-            if (!_positions[id].settled) _settlePosition(underwriter, batch, id, start, end);
+            if (!positions[id].settled) _settlePosition(underwriter, batch, id, start, end);
         }
     }
 
@@ -141,11 +141,11 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @dev Anyone can call it. Repeated settlement of the same position has no effect.
     /// @param _id Global position identifier.
     function settlePosition(uint256 _id) external nonReentrant {
-        Position storage position = _positions[_id];
+        Position storage position = positions[_id];
         if (position.settled) return;
 
         (uint256 start, uint256 end) = _settlementInterval(position.epoch);
-        VaultEpoch storage batch = _batches[position.vault][position.epoch];
+        VaultEpoch storage batch = batches[position.vault][position.epoch];
         _settlePosition(UnderwriterVault(payable(position.vault)), batch, _id, start, end);
     }
 
@@ -162,8 +162,8 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
             vault.lockExposure(_order.epoch, _order.index, _order.strike, _order.ceiling, _order.units);
         if (premium > _order.maxPremium) revert CoverMarket__PremiumLimitExceeded(premium, _order.maxPremium);
 
-        uint256 id = _positions.length;
-        _positions.push(
+        uint256 id = positions.length;
+        positions.push(
             Position(
                 _beneficiary,
                 _order.vault,
@@ -177,7 +177,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
                 false
             )
         );
-        _batches[_order.vault][_order.epoch].positionIds.push(id);
+        batches[_order.vault][_order.epoch].positionIds.push(id);
         SafeERC20.safeTransferFrom(usdc, _beneficiary, _order.vault, premium);
         emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
 
@@ -198,7 +198,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         uint256 _start,
         uint256 _end
     ) private {
-        Position storage position = _positions[_id];
+        Position storage position = positions[_id];
         uint256 average = IPriceIndex(position.index).averagePrice(_start, _end);
         uint256 spread = position.ceiling - position.strike;
         uint256 payout = average > position.strike ? Math.min(average - position.strike, spread) * position.units : 0;
@@ -267,7 +267,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @return Number of positions sold.
     /// @return Number of positions settled.
     function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256) {
-        VaultEpoch storage batch = _batches[_vault][_epoch];
+        VaultEpoch storage batch = batches[_vault][_epoch];
 
         return (batch.positionIds.length, batch.settledCount);
     }
@@ -278,14 +278,14 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @param _index Zero-based position offset within the vault epoch.
     /// @return Global position identifier.
     function epochPositionAt(address _vault, uint256 _epoch, uint256 _index) external view returns (uint256) {
-        return _batches[_vault][_epoch].positionIds[_index];
+        return batches[_vault][_epoch].positionIds[_index];
     }
 
     /// @notice Read a position's terms and settlement status.
     /// @param _id Global position identifier.
     /// @return Position data, including its actual payout after settlement.
     function positionAt(uint256 _id) external view returns (Position memory) {
-        return _positions[_id];
+        return positions[_id];
     }
 
     // ==================== Public views ====================
