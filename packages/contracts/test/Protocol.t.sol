@@ -91,6 +91,7 @@ contract ProtocolTest is Test {
     uint64 private constant SETTLEMENT_END = 1_400;
     uint64 private constant NEXT_SALE_START = 1_200;
     uint64 private constant NEXT_COVER_END = 1_500;
+    uint64 private constant AGENT_EXPIRY = SALE_START + 1 days;
     uint128 private constant STRIKE = 2e6;
     uint128 private constant CEILING = 4e6;
     uint128 private constant PREMIUM = 0.2e6;
@@ -125,9 +126,6 @@ contract ProtocolTest is Test {
             )
         );
         factory = new PolicyWalletFactory(market);
-        vm.prank(buyer);
-        wallet = factory.createWallet(agent, IPolicyWallet.Limits(10e6, 20, 5e6, 3e6));
-        usdc.mint(address(wallet), 100e6);
 
         firstFeed = new ModelFeed(
             address(this),
@@ -146,6 +144,13 @@ contract ProtocolTest is Test {
             IModelFeed.Metadata("Second Provider", "second-model", "https://example.com/second")
         );
 
+        IPolicyWallet.ModelCoverLimit[] memory modelLimits = new IPolicyWallet.ModelCoverLimit[](2);
+        modelLimits[0] = IPolicyWallet.ModelCoverLimit(address(firstFeed), 24);
+        modelLimits[1] = IPolicyWallet.ModelCoverLimit(address(secondFeed), 12);
+        vm.prank(buyer);
+        wallet = factory.createWallet(agent, AGENT_EXPIRY, IPolicyWallet.Limits(10e6, 3e6, 2_000), modelLimits);
+        usdc.mint(address(wallet), 100e6);
+
         vault = _fundVault(writer, false);
         secondVault = _fundVault(secondWriter, true);
 
@@ -160,6 +165,9 @@ contract ProtocolTest is Test {
         assertEq(HTS.associatedToken(address(wallet)), address(usdc));
         assertEq(wallet.owner(), buyer);
         assertEq(wallet.agent(), agent);
+        assertEq(wallet.agentExpiry(), AGENT_EXPIRY);
+        assertEq(wallet.modelCoverLimits(address(firstFeed)), 24);
+        assertEq(wallet.modelCoverLimits(address(secondFeed)), 12);
         assertEq(market.vaultOf(writer), address(vault));
         assertEq(HTS.associatedToken(address(vault)), address(usdc));
     }
@@ -182,7 +190,9 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(failure);
         vm.prank(newOwner);
-        factory.createWallet(agent, IPolicyWallet.Limits(1, 1, 1, 1));
+        factory.createWallet(
+            agent, AGENT_EXPIRY, IPolicyWallet.Limits(1, 1, 2_000), new IPolicyWallet.ModelCoverLimit[](0)
+        );
         assertEq(factory.walletOf(newOwner), address(0));
 
         vm.expectRevert(failure);
@@ -192,18 +202,19 @@ contract ProtocolTest is Test {
     }
 
     function testCloneCannotBeReinitializedAndRegistryRejectsDuplicates() public {
-        IPolicyWallet.Limits memory limits = IPolicyWallet.Limits(1, 1, 1, 1);
+        IPolicyWallet.Limits memory limits = IPolicyWallet.Limits(1, 1, 2_000);
+        IPolicyWallet.ModelCoverLimit[] memory modelLimits = new IPolicyWallet.ModelCoverLimit[](0);
         IPolicyWallet implementation = factory.implementation();
         vm.expectRevert(IPolicyWallet.PolicyWallet__InvalidInitialization.selector);
-        wallet.initialize(address(this), agent, limits);
+        wallet.initialize(address(this), agent, AGENT_EXPIRY, limits, modelLimits);
 
         vm.expectRevert(IPolicyWallet.PolicyWallet__InvalidInitialization.selector);
         vm.prank(address(factory));
-        implementation.initialize(buyer, agent, limits);
+        implementation.initialize(buyer, agent, AGENT_EXPIRY, limits, modelLimits);
 
         vm.expectRevert(IPolicyWalletFactory.PolicyWalletFactory__WalletAlreadyExists.selector);
         vm.prank(buyer);
-        factory.createWallet(agent, limits);
+        factory.createWallet(agent, AGENT_EXPIRY, limits, modelLimits);
 
         vm.expectRevert(ICoverMarket.CoverMarket__VaultAlreadyExists.selector);
         vm.prank(writer);
@@ -225,9 +236,9 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(secondVault)), CAPITAL + 1.8e6);
         assertEq(vault.totalLocked(), 8e6);
         assertEq(secondVault.totalLocked(), 12e6);
-        (uint256 paid, uint256 units) = wallet.usageByEpoch(0);
-        assertEq(paid, 2.6e6);
-        assertEq(units, 10);
+        assertEq(wallet.premiumByEpoch(0), 2.6e6);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 4);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(secondFeed)), 6);
 
         vm.warp(COVER_END);
         market.settleBatch(address(vault), 0, 1);
@@ -306,6 +317,7 @@ contract ProtocolTest is Test {
 
     function testUnresponsiveIndexDoesNotBlockIndividualSettlementForAnotherIndex() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
+        _setModelCoverLimit(address(index), 5);
         vm.prank(writer);
         vault.setRiskLimits(address(index), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
         vm.prank(pricer);
@@ -424,8 +436,8 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(wallet)), 100e6);
         (uint256 sold,) = market.epochStatus(address(vault), 0);
         assertEq(sold, 0);
-        (uint256 paid, uint256 units) = wallet.usageByEpoch(0);
-        assertEq(paid + units, 0);
+        assertEq(wallet.premiumByEpoch(0), 0);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 0);
     }
 
     function testPremiumCannotBackItsOwnMaximumPayout() public {
@@ -469,48 +481,174 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(wallet)), 103.2e6);
     }
 
-    function testWalletAppliesPerCallAndEpochLimitsAndOwnerApproval() public {
+    function testWalletAppliesEpochBudgetAndAgentThreshold() public {
         vm.prank(buyer);
-        wallet.setLimits(IPolicyWallet.Limits(5e6, 50, 4e6, 1e6));
+        wallet.setLimits(IPolicyWallet.Limits(5e6, 1e6, 2_000));
+        ICoverMarket.Order[] memory orders = _single(_order(vault, 0, 21));
 
         vm.expectRevert(IPolicyWallet.PolicyWallet__OwnerApprovalRequired.selector);
         vm.prank(agent);
-        wallet.buyCover(_single(_order(vault, 0, 10)));
-
-        vm.expectRevert(IPolicyWallet.PolicyWallet__PurchaseLimitExceeded.selector);
-        vm.prank(buyer);
-        wallet.buyCover(_single(_order(vault, 0, 21)));
+        wallet.buyCover(orders);
 
         vm.prank(buyer);
-        wallet.buyCover(_single(_order(vault, 0, 20)));
+        wallet.buyCover(orders);
+        assertEq(wallet.premiumByEpoch(0), 4.2e6);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 21);
+
+        ICoverMarket.Order memory secondOrder = _order(secondVault, 0, 4);
+        secondOrder.index = address(secondFeed);
         vm.expectRevert(IPolicyWallet.PolicyWallet__BudgetExceeded.selector);
         vm.prank(buyer);
-        wallet.buyCover(_single(_order(secondVault, 0, 4)));
+        wallet.buyCover(_single(secondOrder));
 
         vm.warp(NEXT_SALE_START);
         _post(vault, 1, firstFeed, PREMIUM);
         _buy(vault, 1, 5);
-        (uint256 paid,) = wallet.usageByEpoch(1);
-        assertEq(paid, 1e6);
+        assertEq(wallet.premiumByEpoch(1), 1e6);
     }
 
-    function testUsageCapAndOwnerOnlyActions() public {
+    function testAgentPremiumRateIncludesExactLimit() public {
         vm.prank(buyer);
-        wallet.setLimits(IPolicyWallet.Limits(100e6, 5, 100e6, 100e6));
-        _buy(vault, 0, 6);
+        wallet.setLimits(IPolicyWallet.Limits(10e6, 3e6, 1_000));
+        _buy(vault, 0, 1);
 
-        vm.expectRevert(IPolicyWallet.PolicyWallet__UsageExceeded.selector);
+        _post(vault, 0, firstFeed, PREMIUM + 1);
+        vm.expectRevert(abi.encodeWithSelector(IPolicyWallet.PolicyWallet__PremiumRateExceeded.selector, 0));
+        _buy(vault, 0, 1);
+    }
+
+    function testHigherRateOrderInBatchRequiresOwner() public {
+        vm.prank(buyer);
+        wallet.setLimits(IPolicyWallet.Limits(10e6, 3e6, 1_250));
+        ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
+        orders[0] = _order(vault, 0, 1);
+        orders[1] = _order(secondVault, 0, 1);
+
+        // The batch averages 12.5%, while the second order costs 15% of its maximum payout.
+        vm.expectRevert(abi.encodeWithSelector(IPolicyWallet.PolicyWallet__PremiumRateExceeded.selector, 1));
+        vm.prank(agent);
+        wallet.buyCover(orders);
+
+        vm.prank(buyer);
+        wallet.buyCover(orders);
+        assertEq(wallet.premiumByEpoch(0), 0.5e6);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 2);
+    }
+
+    function testAgentExpiresAtBoundaryAndOwnerCanRenewIt() public {
+        uint64 expiry = SALE_START + 1;
+        vm.prank(buyer);
+        wallet.setAgent(agent, expiry);
+        _buy(vault, 0, 1);
+
+        vm.warp(expiry);
+        vm.expectRevert(IPolicyWallet.PolicyWallet__AgentExpired.selector);
+        _buy(vault, 0, 1);
+
+        vm.prank(buyer);
+        wallet.buyCover(_single(_order(vault, 0, 1)));
+
+        vm.prank(buyer);
+        wallet.setAgent(agent, AGENT_EXPIRY);
+        _buy(vault, 0, 1);
+    }
+
+    function testRotatingAndRevokingAgentRemovesPurchaseAuthority() public {
+        address nextAgent = makeAddr("replacement agent");
+        ICoverMarket.Order[] memory orders = _single(_order(vault, 0, 1));
+
+        vm.prank(buyer);
+        wallet.setAgent(nextAgent, AGENT_EXPIRY);
+        vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
+        vm.prank(agent);
+        wallet.buyCover(orders);
+        vm.prank(nextAgent);
+        wallet.buyCover(orders);
+
+        vm.prank(buyer);
+        wallet.setAgent(address(0), 0);
+        assertEq(wallet.agentExpiry(), 0);
+        vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
+        vm.prank(nextAgent);
+        wallet.buyCover(orders);
+    }
+
+    function testWalletRejectsInvalidAgentGuardrailConfiguration() public {
+        vm.expectRevert(IPolicyWallet.PolicyWallet__InvalidAgentExpiry.selector);
+        vm.prank(buyer);
+        wallet.setAgent(agent, SALE_START);
+
+        vm.expectRevert(IPolicyWallet.PolicyWallet__InvalidPremiumRate.selector);
+        vm.prank(buyer);
+        wallet.setLimits(IPolicyWallet.Limits(10e6, 3e6, 10_001));
+    }
+
+    function testModelCoverCapCountsAcrossVaultsAndResetsByEpoch() public {
+        _setModelCoverLimit(address(firstFeed), 6);
+        _buy(vault, 0, 4);
+        _buy(secondVault, 0, 2);
+
+        bytes memory exceeded =
+            abi.encodeWithSelector(IPolicyWallet.PolicyWallet__ModelCoverLimitExceeded.selector, address(firstFeed));
+        vm.expectRevert(exceeded);
         vm.prank(agent);
         wallet.buyCover(_single(_order(secondVault, 0, 1)));
+        vm.expectRevert(exceeded);
+        vm.prank(buyer);
+        wallet.buyCover(_single(_order(secondVault, 0, 1)));
+
+        ICoverMarket.Order memory secondOrder = _order(secondVault, 0, 5);
+        secondOrder.index = address(secondFeed);
+        vm.prank(agent);
+        wallet.buyCover(_single(secondOrder));
+        assertEq(wallet.coveredUnitsByEpoch(0, address(secondFeed)), 5);
+
+        vm.warp(NEXT_SALE_START);
+        _post(vault, 1, firstFeed, PREMIUM);
+        _buy(vault, 1, 2);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 6);
+        assertEq(wallet.coveredUnitsByEpoch(1, address(firstFeed)), 2);
+    }
+
+    function testModelCoverCapCountsEveryOrderInBatch() public {
+        _setModelCoverLimit(address(firstFeed), 6);
+        ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
+        orders[0] = _order(vault, 0, 4);
+        orders[1] = _order(secondVault, 0, 4);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(IPolicyWallet.PolicyWallet__ModelCoverLimitExceeded.selector, address(firstFeed))
+        );
+        vm.prank(agent);
+        wallet.buyCover(orders);
+
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 0);
+        assertEq(wallet.premiumByEpoch(0), 0);
+    }
+
+    function testWalletRejectsPurchasesForDisabledModel() public {
+        _setModelCoverLimit(address(firstFeed), 0);
+        vm.expectRevert(
+            abi.encodeWithSelector(IPolicyWallet.PolicyWallet__ModelCoverLimitExceeded.selector, address(firstFeed))
+        );
+        _buy(vault, 0, 1);
+    }
+
+    function testWalletOwnerOnlyActions() public {
         vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
         vm.prank(agent);
         wallet.withdraw(1);
         vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
         vm.prank(agent);
-        wallet.setLimits(IPolicyWallet.Limits(100e6, 100, 100e6, 100e6));
+        wallet.setLimits(IPolicyWallet.Limits(100e6, 100e6, 2_000));
+        IPolicyWallet.ModelCoverLimit[] memory modelLimits = new IPolicyWallet.ModelCoverLimit[](1);
+        modelLimits[0] = IPolicyWallet.ModelCoverLimit(address(firstFeed), type(uint128).max);
         vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
         vm.prank(agent);
-        wallet.setAgent(address(this));
+        wallet.setModelCoverLimits(modelLimits);
+        vm.expectRevert(IPolicyWallet.PolicyWallet__Unauthorized.selector);
+        vm.prank(agent);
+        wallet.setAgent(address(this), AGENT_EXPIRY);
         vm.prank(buyer);
         wallet.withdraw(1e6);
         assertEq(usdc.balanceOf(buyer), 1e6);
@@ -619,6 +757,13 @@ contract ProtocolTest is Test {
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidOffer.selector);
         vm.prank(pricer);
         vault.postPrice(0, address(secondFeed), STRIKE, CEILING, PREMIUM);
+    }
+
+    function _setModelCoverLimit(address _index, uint128 _maxCoverUnits) private {
+        IPolicyWallet.ModelCoverLimit[] memory modelLimits = new IPolicyWallet.ModelCoverLimit[](1);
+        modelLimits[0] = IPolicyWallet.ModelCoverLimit(_index, _maxCoverUnits);
+        vm.prank(buyer);
+        wallet.setModelCoverLimits(modelLimits);
     }
 
     function _fundVault(address _underwriter, bool _backsSecondModel) private returns (IUnderwriterVault) {

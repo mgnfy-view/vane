@@ -37,15 +37,25 @@ contract PolicyWalletFactory is IPolicyWalletFactory {
     /// @notice Clone, register, and associate the caller's wallet with USDC.
     /// @dev The caller becomes the owner. Initialization failure rolls back registration.
     /// @param _agent Key authorized to buy within the owner's limits.
+    /// @param _agentExpiry Agent's expiry in Unix seconds. Ignored when the agent address is zero.
     /// @param _limits Configured risk or purchase bounds.
+    /// @param _modelCoverLimits Initial cover caps by model feed.
     /// @return Newly deployed policy wallet.
-    function createWallet(address _agent, IPolicyWallet.Limits calldata _limits) external returns (IPolicyWallet) {
-        if (walletOf[msg.sender] != address(0)) revert PolicyWalletFactory__WalletAlreadyExists();
+    function createWallet(
+        address _agent,
+        uint64 _agentExpiry,
+        IPolicyWallet.Limits calldata _limits,
+        IPolicyWallet.ModelCoverLimit[] calldata _modelCoverLimits
+    ) external returns (IPolicyWallet) {
+        if (walletOf[msg.sender] != address(0)) {
+            revert PolicyWalletFactory__WalletAlreadyExists();
+        }
 
         PolicyWallet wallet = PolicyWallet(Clones.clone(address(implementation)));
         walletOf[msg.sender] = address(wallet);
         emit WalletCreated(msg.sender, address(wallet), _agent);
-        wallet.initialize(msg.sender, _agent, _limits);
+        wallet.initialize(msg.sender, _agent, _agentExpiry, _limits, _modelCoverLimits);
+
         return wallet;
     }
 }

@@ -23,7 +23,12 @@ interface IPolicyWalletFactory {
 
     // ==================== User actions ====================
 
-    function createWallet(address _agent, IPolicyWallet.Limits calldata _limits) external returns (IPolicyWallet);
+    function createWallet(
+        address _agent,
+        uint64 _agentExpiry,
+        IPolicyWallet.Limits calldata _limits,
+        IPolicyWallet.ModelCoverLimit[] calldata _modelCoverLimits
+    ) external returns (IPolicyWallet);
 
     // ==================== Views ====================
 
