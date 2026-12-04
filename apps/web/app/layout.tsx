@@ -2,6 +2,7 @@ import { type Metadata } from 'next'
 import Link from 'next/link'
 import { type ReactNode } from 'react'
 
+import { LocalDevTools } from '../components/LocalDevTools'
 import { Navigation } from '../components/Navigation'
 import { WalletButton } from '../components/WalletButton'
 import { WalletProvider } from '../components/WalletProvider'
@@ -25,6 +26,10 @@ export default async function Layout({
   readonly children: ReactNode
 }): Promise<ReactNode> {
   const runtime = await webRuntime()
+  const hasLocalDevTools =
+    runtime.status === 'ready' &&
+    !!runtime.localRpcUrl &&
+    !!process.env.VANE_LOCAL_DEV_REPORTER
   const network =
     runtime.status !== 'ready'
       ? 'Deployment pending'
@@ -47,13 +52,20 @@ export default async function Layout({
             Skip to content
           </a>
           <header className="siteHeader">
-            <div className="siteFrame headerGrid">
+            <div
+              className={
+                hasLocalDevTools
+                  ? 'siteFrame headerGrid headerGridLocal'
+                  : 'siteFrame headerGrid'
+              }
+            >
               <Link href="/" aria-label="Vane home" className="wordmark">
                 Vane
               </Link>
               <Navigation />
               <div className="headerActions">
                 <span className="networkLabel label">{network}</span>
+                {hasLocalDevTools && <LocalDevTools />}
                 <WalletButton />
               </div>
             </div>

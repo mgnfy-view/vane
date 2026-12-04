@@ -26,7 +26,9 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install 
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
 2. Start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
-3. Add the printed local RPC to your browser wallet and import a disposable owner from the private connection file. The shared runner puts funded onboarding accounts in `localUsers`. Add the shared URL to an OAuth-capable MCP client, connect the wallet, and ask the agent to set up a policy wallet or vault.
+3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with ETH and USDC. Add the shared `/mcp` URL to an OAuth-capable MCP client, choose a role, and sign in with your wallet. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
+
+`pnpm dev:local` deploys the protocol with one baseline model feed and an empty market. Use **Dev tools** to fund an address, advance the Anvil clock by an interval or to an epoch boundary, and report the model price. Each restart discards the previous Anvil state and deploys fresh contracts. The runner prints the path to `connections.json`, which contains the local RPC, deployment manifest path, and shared MCP URL.
 
 Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Local development and smoke checks require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
 

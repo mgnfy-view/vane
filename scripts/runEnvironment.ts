@@ -26,6 +26,7 @@ import {
 } from '@vane/sdk'
 
 import { connectMcp } from './connectMcp.ts'
+import { deployLocal } from './deployLocal.ts'
 import { hederaFork } from './hederaFork.ts'
 import { type RoleConfig, readProfile } from './readProfile.ts'
 import { reservePorts } from './reservePorts.ts'
@@ -92,6 +93,7 @@ async function main() {
     let rpcUrl: string
     let mirrorUrl: string | undefined
     let viewOwner: string | undefined
+    let localReporter: Address | undefined
     let secret = randomBytes(32).toString('base64url')
     const roles: {
       name: 'readonly' | 'buyer' | 'underwriter'
@@ -180,17 +182,23 @@ async function main() {
         signal,
         probe: async () => (await relay.getChainId()) === chain.id,
       })
-      fixture = await seedLocal({ contracts, rpcUrl })
+      const { deployment, reporter } = await deployLocal({ contracts, rpcUrl })
       deploymentPath = join(scratch, 'deployment.json')
-      await writePrivate(deploymentPath, fixture.deployment)
-      viewOwner = fixture.buyer.owner.address
-      for (const name of isShared ? [] : (['buyer', 'underwriter'] as const)) {
-        const { owner, agentKey } = fixture[name]
-        roles.push({
-          name,
-          config: { VANE_OWNER: owner.address, VANE_AGENT_KEY: agentKey },
-          port: portFor(rolePort(name)),
-        })
+      await writePrivate(deploymentPath, deployment)
+      localReporter = reporter
+      if (isSmoke) {
+        fixture = await seedLocal({ deployment, rpcUrl })
+        viewOwner = fixture.buyer.owner.address
+        for (const name of isShared
+          ? []
+          : (['buyer', 'underwriter'] as const)) {
+          const { owner, agentKey } = fixture[name]
+          roles.push({
+            name,
+            config: { VANE_OWNER: owner.address, VANE_AGENT_KEY: agentKey },
+            port: portFor(rolePort(name)),
+          })
+        }
       }
     } else {
       const deployment = await readTestnetManifest(profile.deploymentFile)
@@ -234,6 +242,7 @@ async function main() {
         VANE_MIRROR_URL: mirrorUrl ?? '',
         VANE_VIEW_OWNER: viewOwner ?? '',
         VANE_SIGN_SECRET: secret,
+        ...(localReporter ? { VANE_LOCAL_DEV_REPORTER: localReporter } : {}),
       },
     )
     services.push(webService)
@@ -312,7 +321,7 @@ async function main() {
             })
           ).ok,
       })
-      if (fixture) {
+      if (isSharedSmoke && fixture) {
         const relay = createTestClient({
           chain: networks.local.chain,
           mode: 'anvil',
@@ -390,7 +399,7 @@ async function main() {
         `Hedera Testnet fork at block ${hederaFork.block} · USDC ${hederaFork.usdc}`,
       )
     if (sharedUrl) console.log(`MCP (shared): ${sharedUrl}`)
-    if (fixture)
+    if (network === 'local')
       console.log(`Local RPC: ${rpcUrl}\nLocal manifest: ${deploymentPath}`)
     if (isSmoke) {
       if (fixture && sharedUrl) {
@@ -427,22 +436,7 @@ async function main() {
       chainId: networks[network].chain.id,
       deploymentFile: deploymentPath,
       mcp: { shared: { url: sharedUrl } },
-      ...(localUsers.length ? { localUsers } : {}),
-      ...(fixture
-        ? {
-            rpcUrl,
-            owners: {
-              buyer: {
-                address: fixture.buyer.owner.address,
-                privateKey: fixture.buyer.ownerKey,
-              },
-              underwriter: {
-                address: fixture.underwriter.owner.address,
-                privateKey: fixture.underwriter.ownerKey,
-              },
-            },
-          }
-        : {}),
+      ...(network === 'local' ? { rpcUrl } : {}),
     })
     console.log(`Private connection details: ${credentials}`)
     signal.throwIfAborted()

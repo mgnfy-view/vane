@@ -9,6 +9,8 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
 4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
 
+For `pnpm dev:local`, connect a disposable browser account to the printed Anvil RPC and fund the owner under **Dev tools → Airdrop** in the web app before setup. The local market starts empty. The smoke commands create their own owners and offers.
+
 ## Optional Testnet agent identity
 
 After authorizing and funding the delegate, ask the agent to call `setup_agent_identity`. The delegate pays for the HCS decision topic. Open the approval link and sign the ERC-8004 mint from the owner wallet. Call setup again to confirm the mint, publish the first HCS profile, and set the delegate’s account memo. If needed, pass the owner approval’s `transactionHash` from the wallet or explorer. `get_connection` shows the registered ID and topic.
