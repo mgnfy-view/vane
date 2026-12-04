@@ -98,7 +98,13 @@ test('reads settled positions using bounded topic-filtered Mirror windows', asyn
 
   try {
     const result = await readPositions(
-      { ...sdk.client, mirror, publicClient, pinReads: false },
+      {
+        ...sdk.client,
+        network: 'testnet',
+        mirror,
+        publicClient,
+        pinReads: false,
+      },
       { address: wallet, by: 'beneficiary', limit: 1, lookbackDays: 8 },
     )
 

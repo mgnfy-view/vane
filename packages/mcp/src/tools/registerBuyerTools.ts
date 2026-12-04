@@ -9,7 +9,7 @@ import { order, summary, uint } from '../schemas.js'
 
 /** Register buyer transactions that can only use the configured delegated agent. */
 export function registerBuyerTools(server: McpServer, runtime: Runtime): void {
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'buy_cover',
     description:
       'Buy up to 16 exact offers via the configured policy wallet. Use current quotes and maximum premiums. An exceeded agent allowance can return an owner approval link.',
@@ -17,7 +17,7 @@ export function registerBuyerTools(server: McpServer, runtime: Runtime): void {
     access: 'write',
     run: (input) => runtime.write(() => purchaseCover(runtime, input)),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'settle_cover',
     description:
       'Settle a position belonging to the configured buyer wallet after its cover period.',
@@ -28,7 +28,7 @@ export function registerBuyerTools(server: McpServer, runtime: Runtime): void {
         executeBuyerPositionAction(runtime, { ...params, kind: 'settle' }),
       ),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'retry_payout',
     description:
       'Retry deferred USDC delivery from this position’s vault to the configured buyer wallet.',

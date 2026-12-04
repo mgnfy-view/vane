@@ -17,8 +17,10 @@ import { address, summary, uint } from '../schemas.js'
 /** Expose public audit history and the configured agent’s own HCS tools. */
 export function registerAuditTools(server: McpServer, runtime: Runtime): void {
   const { sdk, audit } = runtime
+  const { mirror, links } = sdk
+  if (!mirror || !links) return
   const agentId = z.string().regex(/^0\.0\.[1-9]\d*$/)
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_decision_trail',
     description:
       'Discover an agent’s public decision topic from its Hedera account memo and read its earliest verified entries.',
@@ -28,30 +30,30 @@ export function registerAuditTools(server: McpServer, runtime: Runtime): void {
     }),
     access: 'read',
     run: async ({ agent, limit }) => {
-      const topicId = await readDecisionTopic(sdk.mirror, { agent })
+      const topicId = await readDecisionTopic(mirror, { agent })
       if (!topicId) return { status: 'unpublished' }
-      if (!(await verifyDecisionTopic(sdk.mirror, { agent, topicId })))
+      if (!(await verifyDecisionTopic(mirror, { agent, topicId })))
         return { status: 'unverified', topicId }
 
-      const profile = await readDecisionProfile(sdk.mirror, { topicId })
+      const profile = await readDecisionProfile(mirror, { topicId })
       if (profile.status !== 'ready') return { ...profile, topicId }
 
       const entries = []
-      for await (const entry of readDecisionTrail(sdk.mirror, { topicId })) {
+      for await (const entry of readDecisionTrail(mirror, { topicId })) {
         entries.push(entry)
         if (entries.length === limit) break
       }
       return {
         status: 'ready',
         topicId,
-        link: sdk.links.topic(topicId),
+        link: links.topic(topicId),
         entries,
       }
     },
   })
 
   if (!audit) return
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'setup_decision_topic',
     description:
       'Resume or provision this agent’s one public HCS topic and publish its profile.',
@@ -68,10 +70,10 @@ export function registerAuditTools(server: McpServer, runtime: Runtime): void {
           },
         })
         audit.topicId = result.topicId
-        return { ...result, link: sdk.links.topic(result.topicId) }
+        return { ...result, link: links.topic(result.topicId) }
       }),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'log_decision',
     description:
       'Record why the agent skipped, rejected, or reviewed an opportunity. Confirmed writes are logged automatically.',

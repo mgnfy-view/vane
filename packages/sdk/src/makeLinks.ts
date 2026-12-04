@@ -1,4 +1,4 @@
-import { type Network, networks } from './constants/networks.js'
+import { networks } from './constants/networks.js'
 
 /** HashScan link builders scoped to a Hedera network. */
 export type Links = {
@@ -13,9 +13,9 @@ export type Links = {
 }
 
 /** Bind link builders to the configured HashScan network. */
-export function makeLinks(network: Network): Links {
+export function makeLinks(): Links {
   const url = (kind: string, id: string) =>
-    `${networks[network].hashScanUrl}/${kind}/${encodeURIComponent(id)}`
+    `${networks.testnet.hashScanUrl}/${kind}/${encodeURIComponent(id)}`
 
   return {
     tx: (id: string) => url('transaction', id),

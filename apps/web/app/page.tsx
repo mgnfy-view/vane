@@ -32,7 +32,7 @@ export default async function Market({
 }: {
   readonly searchParams: Promise<Search>
 }): Promise<ReactNode> {
-  const runtime = webRuntime()
+  const runtime = await webRuntime()
   if (runtime.status !== 'ready')
     return (
       <>

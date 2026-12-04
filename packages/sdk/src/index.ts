@@ -362,6 +362,7 @@ export {
   hederaTestnet,
   type Network,
   networks,
+  vaneLocal,
 } from './constants/networks.js'
 export { units } from './constants/units.js'
 export { createVane, type Vane } from './createVane.js'
@@ -385,6 +386,11 @@ export {
 } from './explain.js'
 export { isKnownTarget } from './isKnownTarget.js'
 export { makeMirror } from './makeMirror.js'
+export {
+  type DeploymentManifest,
+  parseDeploymentManifest,
+} from './parseDeploymentManifest.js'
+export { resolveRpcUrl } from './resolveRpcUrl.js'
 export type { SignRequest } from './signRequest.js'
 export type {
   Call,
@@ -395,8 +401,10 @@ export type {
   SetupStep,
   UnsignedCall,
 } from './types.js'
+export { verifyDeployment } from './verifyDeployment.js'
 export {
   type EventCursor,
+  type RpcEventCursor,
   type VaneEvent,
   type WatchEventsErrorType,
   type WatchEventsParameters,

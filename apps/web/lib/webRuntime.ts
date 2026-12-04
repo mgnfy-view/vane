@@ -2,30 +2,29 @@ import 'server-only'
 
 import { readFileSync } from 'node:fs'
 
-import { getAddress, isAddress, zeroAddress } from 'viem'
+import { getAddress, isAddress } from 'viem'
 import { z } from 'zod'
 
-import { createVane, type Vane } from '@vane/sdk'
-
-const address = z
-  .string()
-  .refine((value) => isAddress(value) && value !== zeroAddress)
-  .transform((value) => getAddress(value))
+import {
+  createVane,
+  parseDeploymentManifest,
+  resolveRpcUrl,
+  type Vane,
+  VaneError,
+  verifyDeployment,
+} from '@vane/sdk'
 
 const envSchema = z.object({
+  VANE_ENV: z.enum(['local', 'testnet']),
   VANE_DEPLOYMENT_FILE: z.string().min(1),
   VANE_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
-  VANE_VIEW_OWNER: address.optional(),
+  VANE_MIRROR_URL: z.url({ protocol: /^https$/ }).optional(),
+  VANE_VIEW_OWNER: z
+    .string()
+    .refine(isAddress)
+    .transform((value) => getAddress(value))
+    .optional(),
   VANE_SIGN_SECRET: z.string().min(32).optional(),
-  VANE_LOCAL_CHAIN: z.enum(['true', 'false']).default('false'),
-})
-
-const deploymentSchema = z.object({
-  market: address,
-  factory: address,
-  lens: address,
-  usdc: address,
-  feeds: z.array(address).optional(),
 })
 
 /** Server-only workspace state and deployment clients. */
@@ -39,66 +38,60 @@ export type WebRuntime =
       readonly localRpcUrl: string | undefined
     }
 
-let runtime: WebRuntime | undefined
+let runtime: Promise<WebRuntime> | undefined
 
-/** Resolve the configured deployment once per server process. */
-export function webRuntime(): WebRuntime {
-  if (runtime) return runtime
-  runtime = loadRuntime()
+/** Validate the configured deployment before serving Vane data. */
+export function webRuntime(): Promise<WebRuntime> {
+  runtime ??= loadRuntime().then((result) => {
+    // A transient relay failure can recover on a later request.
+    if (result.status !== 'ready') runtime = undefined
+    return result
+  })
   return runtime
 }
 
-function loadRuntime(): WebRuntime {
-  const parsed = envSchema.safeParse(process.env)
+async function loadRuntime(): Promise<WebRuntime> {
+  const parsed = envSchema.safeParse({
+    ...process.env,
+    VANE_MIRROR_URL: process.env.VANE_MIRROR_URL || undefined,
+    VANE_VIEW_OWNER: process.env.VANE_VIEW_OWNER || undefined,
+  })
   if (!parsed.success)
     return {
       status: 'unconfigured',
       message:
-        'Set VANE_DEPLOYMENT_FILE to a Vane deployment and check the web environment.',
+        'Set VANE_ENV and VANE_DEPLOYMENT_FILE for this web environment.',
     }
 
+  const env = parsed.data
   try {
-    const env = parsed.data
-    const { feeds, ...contracts } = deploymentSchema.parse(
+    const deployment = parseDeploymentManifest(
       JSON.parse(readFileSync(env.VANE_DEPLOYMENT_FILE, 'utf8')),
+      env.VANE_ENV,
     )
-    const localRpcUrl =
-      env.VANE_LOCAL_CHAIN === 'true'
-        ? loopbackRelay(env.VANE_RPC_URL)
-        : undefined
-    if (env.VANE_LOCAL_CHAIN === 'true' && !localRpcUrl)
-      return {
-        status: 'unconfigured',
-        message: 'Local chain mode requires a loopback RPC URL.',
-      }
-
+    const rpcUrl = resolveRpcUrl(env.VANE_ENV, env.VANE_RPC_URL)
     const sdk = createVane({
-      network: 'testnet',
-      deployment: { ...contracts, ...(feeds ? { feeds } : {}) },
-      ...(env.VANE_RPC_URL ? { rpcUrl: env.VANE_RPC_URL } : {}),
+      network: env.VANE_ENV,
+      deployment,
+      rpcUrl,
+      ...(env.VANE_MIRROR_URL ? { mirrorUrl: env.VANE_MIRROR_URL } : {}),
       pinReads: false,
     })
+    await verifyDeployment(sdk.client)
     return {
       status: 'ready',
       sdk,
       owner: env.VANE_VIEW_OWNER,
       secret: env.VANE_SIGN_SECRET,
-      localRpcUrl,
+      localRpcUrl: env.VANE_ENV === 'local' ? rpcUrl : undefined,
     }
-  } catch {
+  } catch (error) {
     return {
       status: 'unconfigured',
       message:
-        'The deployment file could not be loaded. Check its market, factory, lens, and USDC addresses.',
+        error instanceof VaneError
+          ? error.shortMessage
+          : 'Check the deployment manifest and relay for the selected environment.',
     }
   }
-}
-
-function loopbackRelay(value: string | undefined) {
-  if (!value) return undefined
-  const url = new URL(value)
-  if (url.username || url.password || url.search || url.hash) return undefined
-  if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')
-    return undefined
-  return url.href
 }

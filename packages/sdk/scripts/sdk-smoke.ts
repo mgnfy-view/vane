@@ -11,12 +11,20 @@ import {
 import { privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 
-import { abis, createVane, type Vane, type VaneEvent } from '@vane/sdk'
+import {
+  abis,
+  createVane,
+  parseDeploymentManifest,
+  type Vane,
+  type VaneEvent,
+  verifyDeployment,
+} from '@vane/sdk'
 
 const evmAddress = z
   .custom<Address>((value) => typeof value === 'string' && isAddress(value))
   .transform((address) => getAddress(address))
 const envSchema = z.object({
+  VANE_ENV: z.literal('testnet'),
   VANE_DEPLOYMENT_FILE: z.string().min(1),
   VANE_AGENT_KEY: z.custom<`0x${string}`>(
     (value) => typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value),
@@ -26,18 +34,6 @@ const envSchema = z.object({
   VANE_RPC_URL: z.url().optional(),
   VANE_MIRROR_URL: z.url().optional(),
 })
-const deploymentSchema = z.object({
-  market: evmAddress,
-  factory: evmAddress,
-  lens: evmAddress,
-  usdc: evmAddress,
-  feeds: z.array(evmAddress).optional(),
-  registryTopic: z
-    .string()
-    .regex(/^\d+\.\d+\.\d+$/)
-    .optional(),
-})
-
 function readConfig() {
   const env = envSchema.safeParse(process.env)
   if (!env.success) {
@@ -53,8 +49,9 @@ function readConfig() {
     VANE_RPC_URL: rpcUrl,
     VANE_MIRROR_URL: mirrorUrl,
   } = env.data
-  const { feeds, registryTopic, ...addresses } = deploymentSchema.parse(
+  const deployment = parseDeploymentManifest(
     JSON.parse(readFileSync(deploymentFile, 'utf8')),
+    'testnet',
   )
   const account = privateKeyToAccount(agentKey)
 
@@ -64,11 +61,7 @@ function readConfig() {
     agent: account.address,
     sdk: createVane({
       network: 'testnet',
-      deployment: {
-        ...addresses,
-        ...(feeds ? { feeds } : {}),
-        ...(registryTopic ? { registryTopic } : {}),
-      },
+      deployment,
       account,
       ...(rpcUrl ? { rpcUrl } : {}),
       ...(mirrorUrl ? { mirrorUrl } : {}),
@@ -131,6 +124,9 @@ async function preparePurchase(
 
 async function main() {
   const { sdk, buyer, seller, agent } = readConfig()
+  await verifyDeployment(sdk.client)
+  const { links } = sdk
+  if (!links) throw new Error('The signed smoke requires Testnet.')
   const { order, wallet, epoch, feeds, board, sources } = await preparePurchase(
     sdk,
     buyer,
@@ -174,7 +170,7 @@ async function main() {
       eventName: 'CoverPurchased',
     }).find((log) => getAddress(log.address) === sdk.client.deployment.market)
     if (!purchase)
-      throw new Error(`Missing CoverPurchased in ${sdk.links.tx(hash)}.`)
+      throw new Error(`Missing CoverPurchased in ${links.tx(hash)}.`)
 
     const position = await sdk.read.position({ id: purchase.args._positionId })
     if (getAddress(position.beneficiary) !== getAddress(wallet))
@@ -185,14 +181,14 @@ async function main() {
     if (!outcome.ok) throw outcome.error
     if (!complete())
       throw new Error(
-        `Mirror watcher did not see both purchase events for ${sdk.links.tx(hash)}.`,
+        `Mirror watcher did not see both purchase events for ${links.tx(hash)}.`,
       )
 
     console.log(
       `Epoch ${epoch}, ${feeds.length} feeds, ${board.groups.length} vaults, ${board.failedVaults.length} failed board reads`,
     )
     console.log(
-      `Bought position ${purchase.args._positionId}. ${sdk.links.tx(hash)}`,
+      `Bought position ${purchase.args._positionId}. ${links.tx(hash)}`,
     )
   } finally {
     unsubscribe()

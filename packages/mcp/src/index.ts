@@ -1,5 +1,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 
+import { VaneError, verifyDeployment } from '@vane/sdk'
+
 import { createRuntime } from './createRuntime.js'
 import { createServer } from './createServer.js'
 import { readConfig } from './readConfig.js'
@@ -9,6 +11,7 @@ let shutdown: (() => Promise<unknown>) | undefined
 try {
   const config = readConfig(process.env)
   const runtime = createRuntime(config)
+  await verifyDeployment(runtime.sdk.client)
   if (config.VANE_TRANSPORT === 'http' && config.VANE_HTTP_TOKEN) {
     const http = await startHttp(runtime, {
       host: config.VANE_HTTP_HOST,
@@ -36,10 +39,12 @@ try {
 
   process.once('SIGINT', close)
   process.once('SIGTERM', close)
-} catch {
-  process.stderr.write(
-    'Vane MCP could not start. Check the Testnet deployment file, role configuration, and transport settings.\n',
-  )
+} catch (error) {
+  const detail =
+    error instanceof VaneError
+      ? error.shortMessage
+      : 'Check VANE_ENV, the deployment manifest, the relay, and role settings.'
+  process.stderr.write(`Vane MCP could not start. ${detail}\n`)
   process.exitCode = 1
   await shutdown?.()
 }

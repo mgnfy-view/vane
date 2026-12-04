@@ -26,7 +26,7 @@ export function registerUnderwriterTools(
   runtime: Runtime,
 ): void {
   const { sdk, write } = runtime
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'post_prices',
     description:
       'Publish or replace up to eight offers for the current sale epoch. Each offer is a separate transaction. The batch stops at the first failure.',
@@ -72,7 +72,7 @@ export function registerUnderwriterTools(
         return { status: 'confirmed', confirmed }
       }),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'pause_offer',
     description: 'Pause one offer of the configured vault.',
     schema: z.strictObject(offer),
@@ -86,7 +86,7 @@ export function registerUnderwriterTools(
         ),
       ),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'pause_sales',
     description: 'Immediately pause all new sales for the configured vault.',
     schema: z.strictObject({ summary }),
@@ -108,7 +108,7 @@ export function registerUnderwriterTools(
 
 function registerSettlementTools(server: McpServer, runtime: Runtime) {
   const { sdk, write } = runtime
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'settle_batch',
     description:
       'Settle a bounded batch of positions from the configured vault for a completed epoch.',
@@ -127,7 +127,7 @@ function registerSettlementTools(server: McpServer, runtime: Runtime) {
         ),
       ),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'settle_position',
     description:
       'Settle one position from the configured vault after its cover period.',

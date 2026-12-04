@@ -36,7 +36,7 @@ export function registerScenarioTools(
 ): void {
   if (runtime.role !== 'underwriter') registerBuyerAnalysis(server, runtime)
   if (runtime.role === 'underwriter')
-    registerTool(server, {
+    registerTool(server, runtime, {
       name: 'price_cover',
       description:
         'Calculate expected payout and a reference per-unit premium under your scenarios, minimum rate, and risk load. This tool does not post an offer.',
@@ -90,8 +90,9 @@ export function registerScenarioTools(
     })
 }
 
-function registerBuyerAnalysis(server: McpServer, { sdk }: Runtime) {
-  registerTool(server, {
+function registerBuyerAnalysis(server: McpServer, runtime: Runtime) {
+  const { sdk } = runtime
+  registerTool(server, runtime, {
     name: 'analyze_cover',
     description:
       'Evaluate a cover split for one model and epoch. Uses exact quotes and your scenario probabilities. All prices are USDC base units.',

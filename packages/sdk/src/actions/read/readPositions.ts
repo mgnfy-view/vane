@@ -10,6 +10,7 @@ import { abis } from '../../constants/abis.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { VaneError, type VaneErrorType } from '../../errors/VaneError.js'
 import { readAtBlock } from '../../utils/readAtBlock.js'
+import { readRpcLogs } from '../../utils/readRpcLogs.js'
 import { type ReadPositionReturnType, readPosition } from './readPosition.js'
 
 // ==================== Types ====================
@@ -26,13 +27,13 @@ export type ReadPositionsParameters = {
   readonly lookbackDays?: number
 }
 
-/** Current position state, newest first according to the Mirror Node. */
+/** Current position state, newest first in chain order. */
 export type ReadPositionsReturnType = readonly (ReadPositionReturnType & {
   /** Global position ID. */
   readonly id: bigint
   /** Last covered instant is before this Unix timestamp in seconds. */
   readonly coverEndSec: bigint
-  /** Consensus timestamp of the purchase in seconds.nanoseconds. */
+  /** Purchase timestamp in seconds.nanoseconds, from the local block or Mirror Node. */
   readonly purchasedAt: string
 })[]
 
@@ -97,6 +98,23 @@ async function* purchaseLogs(
   by: ReadPositionsParameters['by'],
   lookbackDays: number,
 ) {
+  const { publicClient, deployment, mirror } = client
+  if (!mirror) {
+    const latest = await publicClient.getBlock()
+    if (latest.number === null) return
+    const cutoff = latest.timestamp - BigInt(lookbackDays) * daySec
+    for await (const log of readRpcLogs(publicClient, {
+      addresses: [deployment.market],
+      fromBlock: latest.number > 2048n ? latest.number - 2048n : 0n,
+      toBlock: latest.number,
+      descending: true,
+    })) {
+      if (BigInt(log.timestamp.split('.')[0] ?? '0') < cutoff) break
+      yield log
+    }
+    return
+  }
+
   const topics: ReadonlyArray<Hex | undefined> =
     by === 'beneficiary'
       ? [coverPurchased, undefined, pad(address)]
@@ -108,7 +126,7 @@ async function* purchaseLogs(
     // Hedera requires a bounded timestamp range of at most seven days with indexed topics.
     const rangeStartSec = endSec - 7n * daySec
     const startSec = rangeStartSec < oldestSec ? oldestSec : rangeStartSec
-    yield* client.mirror.contractLogs(client.deployment.market, {
+    yield* mirror.contractLogs(deployment.market, {
       order: 'desc',
       topics,
       from: startSec.toString(),

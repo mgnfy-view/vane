@@ -1,15 +1,14 @@
-import { type Address, decodeEventLog, type Hash, type Hex } from 'viem'
+import { type Address, decodeEventLog, type Hash } from 'viem'
 
 import { abis } from '../../constants/abis.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { VaneError, type VaneErrorType } from '../../errors/VaneError.js'
+import { readRpcLogs } from '../../utils/readRpcLogs.js'
 
 /** Options for the recent market activity feed. */
 export type ReadMarketActivityParameters = {
   /** Maximum number of purchase and settlement events, between 1 and 40. */
   readonly limit: number
-  /** Use bounded JSON-RPC logs for local chains with no Mirror Node. */
-  readonly source?: 'rpc' | 'mirror'
 }
 
 type ActivityDetails =
@@ -55,14 +54,14 @@ export async function readMarketActivity(
   client: VaneClient,
   parameters: ReadMarketActivityParameters,
 ): Promise<ReadMarketActivityReturnType> {
-  const { limit, source = 'mirror' } = parameters
+  const { limit } = parameters
   if (!Number.isInteger(limit) || limit < 1 || limit > 40)
     throw new VaneError('Request between 1 and 40 activity entries.', {
       code: 'invalidActivityLimit',
     })
 
   const entries: ReadMarketActivityReturnType[number][] = []
-  const logs = source === 'rpc' ? relayLogs(client) : mirrorLogs(client)
+  const logs = marketLogs(client)
   for await (const log of logs) {
     const [signature, ...indexed] = log.topics
     if (!signature) continue
@@ -90,8 +89,8 @@ export async function readMarketActivity(
     entries.push({
       ...details,
       positionId: decoded.args._positionId,
-      tx: log.tx,
-      logIndex: log.logIndex,
+      tx: log.transaction_hash,
+      logIndex: log.index,
       ...(log.timestamp ? { timestamp: log.timestamp } : {}),
     })
     if (entries.length === limit) break
@@ -99,48 +98,26 @@ export async function readMarketActivity(
   return entries
 }
 
-type ActivityLog = {
-  readonly data: Hex
-  readonly topics: readonly Hex[]
-  readonly tx: Hash
-  readonly logIndex: number
-  readonly timestamp?: string
-}
+async function* marketLogs(client: VaneClient) {
+  const { deployment, publicClient, mirror } = client
+  if (!mirror) {
+    const latest = await publicClient.getBlockNumber({ cacheTime: 0 })
+    yield* readRpcLogs(publicClient, {
+      addresses: [deployment.market],
+      fromBlock: latest > 2048n ? latest - 2048n : 0n,
+      toBlock: latest,
+      descending: true,
+    })
+    return
+  }
 
-async function* mirrorLogs(client: VaneClient): AsyncGenerator<ActivityLog> {
   const from = BigInt(Math.floor(Date.now() / 1000)) - 7n * 86_400n
   let scanned = 0
-  for await (const log of client.mirror.contractLogs(client.deployment.market, {
+  for await (const log of mirror.contractLogs(deployment.market, {
     from: from.toString(),
     order: 'desc',
   })) {
-    yield {
-      data: log.data,
-      topics: log.topics,
-      tx: log.transaction_hash,
-      logIndex: log.index,
-      timestamp: log.timestamp,
-    }
+    yield log
     if (++scanned >= 200) break
-  }
-}
-
-async function* relayLogs(client: VaneClient): AsyncGenerator<ActivityLog> {
-  const blockNumber = await client.publicClient.getBlockNumber()
-  const span = 2048n
-  const logs = await client.publicClient.getLogs({
-    address: client.deployment.market,
-    events: marketEvents,
-    fromBlock: blockNumber > span ? blockNumber - span : 0n,
-    toBlock: blockNumber,
-    strict: true,
-  })
-  for (const log of logs.reverse()) {
-    yield {
-      data: log.data,
-      topics: log.topics,
-      tx: log.transactionHash,
-      logIndex: log.logIndex,
-    }
   }
 }

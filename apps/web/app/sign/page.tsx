@@ -57,7 +57,7 @@ async function Review({
       </StateNotice>
     )
 
-  const config = webRuntime()
+  const config = await webRuntime()
   if (config.status !== 'ready' || !config.secret)
     return (
       <StateNotice>

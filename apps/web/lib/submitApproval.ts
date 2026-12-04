@@ -10,6 +10,7 @@ import {
   createVane,
   type Deployment,
   decodeSignRequest,
+  networks,
   type UnsignedCall,
   VaneError,
 } from '@vane/sdk'
@@ -53,9 +54,9 @@ export async function submitApproval(parameters: {
   const call = request.calls[index]
   if (!call) throw new Error('This approval has no transaction at that step.')
 
-  // Read through the wallet RPC so a Testnet wallet cannot sign a local request by shared chain ID alone.
+  // Read through the wallet RPC to distinguish independent Anvil instances.
   const sdk = createVane({
-    network: 'testnet',
+    network: review.chainId === networks.local.chain.id ? 'local' : 'testnet',
     deployment,
     walletClient,
     transport: custom(walletClient),

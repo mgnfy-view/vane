@@ -33,7 +33,7 @@ export function registerOwnerTools(server: McpServer, runtime: Runtime): void {
 function registerWalletApprovals(server: McpServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'setup_wallet',
     description:
       'Ask the owner to create their policy wallet with the configured buyer agent, budget, allowances and optional model caps.',
@@ -56,7 +56,7 @@ function registerWalletApprovals(server: McpServer, runtime: Runtime) {
         valueWeibar,
       ),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'fund_wallet',
     description: 'Ask the owner to send USDC into their policy wallet.',
     schema: z.strictObject({ amountUsdc }),
@@ -68,7 +68,7 @@ function registerWalletApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'withdraw_wallet',
     description: 'Ask the owner to withdraw USDC from their policy wallet.',
     schema: z.strictObject({ amountUsdc }),
@@ -86,7 +86,7 @@ function registerWalletApprovals(server: McpServer, runtime: Runtime) {
 function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'set_limits',
     description:
       'Ask the owner to approve new wallet-wide spending and cover limits.',
@@ -99,7 +99,7 @@ function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'set_cover_caps',
     description:
       'Ask the owner to set explicit cover caps for these model feeds.',
@@ -112,7 +112,7 @@ function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'clear_cover_caps',
     description:
       'Ask the owner to let these model feeds fall back to the wallet default cover cap.',
@@ -125,7 +125,7 @@ function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'assign_agent',
     description:
       'Ask the owner to authorize the configured buyer agent until the given Unix timestamp.',
@@ -143,7 +143,7 @@ function registerWalletPolicyApprovals(server: McpServer, runtime: Runtime) {
 function registerVaultApprovals(server: McpServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'create_vault',
     description:
       'Ask the underwriter to create their vault and authorize the configured pricer.',
@@ -157,7 +157,7 @@ function registerVaultApprovals(server: McpServer, runtime: Runtime) {
         valueWeibar,
       ),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'deposit_capital',
     description: 'Ask the owner to fund their vault with USDC.',
     schema: z.strictObject({ amountUsdc }),
@@ -169,7 +169,7 @@ function registerVaultApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'withdraw_unlocked',
     description:
       'Ask the owner to withdraw unlocked vault capital during the capital window.',
@@ -188,7 +188,7 @@ function registerVaultApprovals(server: McpServer, runtime: Runtime) {
 function registerVaultPolicyApprovals(server: McpServer, runtime: Runtime) {
   const { sdk, signer } = runtime
   if (!signer) return
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'set_risk_limits',
     description:
       'Ask the owner to set risk limits for up to eight model feeds.',
@@ -208,7 +208,7 @@ function registerVaultPolicyApprovals(server: McpServer, runtime: Runtime) {
       )
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'assign_pricer',
     description:
       'Ask the vault owner to authorize the configured pricer until the given Unix timestamp.',
@@ -221,7 +221,7 @@ function registerVaultPolicyApprovals(server: McpServer, runtime: Runtime) {
       ])
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'resume_sales',
     description: 'Ask the vault owner to resume new sales after a pause.',
     schema: z.strictObject({}),

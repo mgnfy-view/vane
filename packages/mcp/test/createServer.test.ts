@@ -125,7 +125,13 @@ test('binds an approval to the owner, chain, exact payload, and expiry', async (
     const { searchParams } = new URL(envelope.result.url)
     const payload = searchParams.get('payload') ?? ''
     const signature = searchParams.get('signature') ?? ''
-    const parameters = { payload, signature, secret, signer: owner }
+    const parameters = {
+      payload,
+      signature,
+      secret,
+      signer: owner,
+      chainId: 296,
+    }
     const request = verifyApprovalPayload(parameters)
 
     expect(request).toMatchObject({
@@ -340,12 +346,13 @@ test('rejects unknown bearer tokens and browser origins before opening an HTTP s
 
 function makeRuntime(role: Runtime['role']) {
   return createRuntime({
+    VANE_ENV: 'testnet',
     VANE_DEPLOYMENT_FILE: 'fixture',
-    deployment,
+    deployment: { ...deployment, environment: 'testnet', chainId: 296 },
     VANE_ROLE: role,
     VANE_OWNER: owner,
     ...(role !== 'readonly' ? { VANE_AGENT_KEY: localKey } : {}),
-    VANE_RPC_URL: 'http://127.0.0.1:9999',
+    VANE_RPC_URL: 'https://relay.example',
     VANE_PIN_READS: 'false',
     VANE_TRANSPORT: 'stdio',
     VANE_HTTP_HOST: '127.0.0.1',

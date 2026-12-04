@@ -10,7 +10,7 @@ const maxBodyBytes = 100_000
 
 /** Revalidate a signed approval for the active wallet before opening it for signing. */
 export async function POST(request: Request): Promise<Response> {
-  const config = webRuntime()
+  const config = await webRuntime()
   if (config.status !== 'ready' || !config.secret)
     return reply(
       { error: 'Approvals are unavailable in this deployment.' },

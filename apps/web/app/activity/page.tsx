@@ -29,7 +29,7 @@ export default async function Activity({
 }): Promise<ReactNode> {
   const raw = (await searchParams).agent
   const agent = typeof raw === 'string' ? raw : undefined
-  const runtime = webRuntime()
+  const runtime = await webRuntime()
   return (
     <>
       <div className="pageHeading">
@@ -42,11 +42,7 @@ export default async function Activity({
       {runtime.status !== 'ready' ? (
         <StateNotice>{runtime.message}</StateNotice>
       ) : (
-        <ActivityData
-          sdk={runtime.sdk}
-          isLocal={Boolean(runtime.localRpcUrl)}
-          agent={agent}
-        />
+        <ActivityData sdk={runtime.sdk} agent={agent} />
       )}
     </>
   )
@@ -54,19 +50,18 @@ export default async function Activity({
 
 async function ActivityData({
   sdk,
-  isLocal,
   agent,
 }: {
   sdk: Vane
-  isLocal: boolean
   agent: string | undefined
 }) {
+  const isLocal = sdk.client.network === 'local'
+  const links = sdk.links
   const [transactions, decisions] = await Promise.all([
     readMarketActivity(sdk.client, {
-      source: isLocal ? 'rpc' : 'mirror',
       limit: 15,
     }).catch(() => undefined),
-    lookupDecisions(sdk, agent, isLocal),
+    lookupDecisions(sdk, agent),
   ])
 
   return (
@@ -76,10 +71,7 @@ async function ActivityData({
           <h2>Market transactions</h2>
           <span>{isLocal ? 'Local chain' : 'Past 7 days'}</span>
         </div>
-        <Transactions
-          entries={transactions}
-          links={isLocal ? undefined : sdk.links}
-        />
+        <Transactions entries={transactions} links={links} />
       </section>
       <section className="section">
         <div className="sectionHeading">
@@ -101,15 +93,19 @@ async function ActivityData({
             Load decisions
           </button>
         </form>
-        {'message' in decisions ? (
-          <StateNotice>{decisions.message}</StateNotice>
+        {'message' in decisions || !links ? (
+          <StateNotice>
+            {'message' in decisions
+              ? decisions.message
+              : 'HCS is available on Hedera Testnet.'}
+          </StateNotice>
         ) : (
           <div className="panel">
             <div className="panelHeading">
               <h3>{decisions.uaid}</h3>
               <a
                 className="textLink activityLink"
-                href={sdk.links.topic(decisions.topicId)}
+                href={links.topic(decisions.topicId)}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -137,12 +133,9 @@ async function ActivityData({
   )
 }
 
-async function lookupDecisions(
-  sdk: Vane,
-  agent: string | undefined,
-  isLocal: boolean,
-) {
-  if (isLocal)
+async function lookupDecisions(sdk: Vane, agent: string | undefined) {
+  const { mirror } = sdk
+  if (!mirror)
     return {
       message: 'HCS decisions are available with a Hedera Testnet deployment.',
     }
@@ -155,22 +148,22 @@ async function lookupDecisions(
     return { message: 'Enter a valid Hedera account ID or EVM address.' }
 
   try {
-    const topicId = await readDecisionTopic(sdk.mirror, { agent })
+    const topicId = await readDecisionTopic(mirror, { agent })
     if (!topicId)
       return { message: 'This agent has not published a decision topic.' }
-    if (!(await verifyDecisionTopic(sdk.mirror, { agent, topicId })))
+    if (!(await verifyDecisionTopic(mirror, { agent, topicId })))
       return {
         message:
           'The topic submit key could not be verified against the agent account.',
       }
-    const profile = await readDecisionProfile(sdk.mirror, { topicId })
+    const profile = await readDecisionProfile(mirror, { topicId })
     if (profile.status === 'settingUp')
       return {
         message:
           'The agent is setting up its topic. The profile will appear after Mirror Node indexing.',
       }
     const entries: DecisionTrailEntry[] = []
-    for await (const entry of readDecisionTrail(sdk.mirror, { topicId })) {
+    for await (const entry of readDecisionTrail(mirror, { topicId })) {
       entries.push(entry)
       if (entries.length === 20) break
     }

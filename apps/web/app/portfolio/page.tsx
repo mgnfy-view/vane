@@ -1,19 +1,11 @@
 import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
-import {
-  type Address,
-  getAddress,
-  isAddress,
-  isAddressEqual,
-  zeroAddress,
-} from 'viem'
+import { type Address, getAddress, isAddress, zeroAddress } from 'viem'
 
 import {
-  abis,
   type ReadPositionReturnType,
   type ReadVaultReturnType,
   type ReadWalletReturnType,
-  readMarketActivity,
   readPositions,
   units,
   type Vane,
@@ -38,7 +30,7 @@ export default async function Portfolio({
 }: {
   readonly searchParams: Promise<{ readonly owner?: string | string[] }>
 }): Promise<ReactNode> {
-  const runtime = webRuntime()
+  const runtime = await webRuntime()
   const raw = (await searchParams).owner
   const valid = typeof raw === 'string' ? isAddress(raw) : raw === undefined
   const owner =
@@ -79,11 +71,7 @@ export default async function Portfolio({
       ) : runtime.status !== 'ready' ? (
         <StateNotice>{runtime.message}</StateNotice>
       ) : owner ? (
-        <PortfolioData
-          sdk={runtime.sdk}
-          owner={owner}
-          isLocal={Boolean(runtime.localRpcUrl)}
-        />
+        <PortfolioData sdk={runtime.sdk} owner={owner} />
       ) : (
         <StateNotice>
           Enter an owner address or connect your wallet to view its Vane
@@ -94,15 +82,7 @@ export default async function Portfolio({
   )
 }
 
-async function PortfolioData({
-  sdk,
-  owner,
-  isLocal,
-}: {
-  sdk: Vane
-  owner: Address
-  isLocal: boolean
-}) {
+async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
   const [wallet, vault] = await Promise.allSettled([
     sdk.read.wallet({ owner }),
     sdk.read.vault({ owner }),
@@ -117,7 +97,6 @@ async function PortfolioData({
     sdk,
     addresses,
     walletValue?.wallet,
-    isLocal,
   ).catch(() => undefined)
 
   return (
@@ -189,38 +168,8 @@ async function positionsFor(
   sdk: Vane,
   addresses: readonly Address[],
   wallet: Address | undefined,
-  isLocal: boolean,
 ): Promise<readonly DisplayPosition[]> {
   if (addresses.length === 0) return []
-  if (isLocal) {
-    const activity = await readMarketActivity(sdk.client, {
-      source: 'rpc',
-      limit: 40,
-    })
-    const positions: DisplayPosition[] = []
-    for (const event of activity) {
-      if (
-        event.kind !== 'purchase' ||
-        !addresses.some(
-          (address) =>
-            isAddressEqual(address, event.beneficiary) ||
-            isAddressEqual(address, event.vault),
-        )
-      )
-        continue
-      const position = await sdk.read.position({ id: event.positionId })
-      const [, , coverEndSec] = await sdk.client.publicClient.readContract({
-        abi: abis.market,
-        address: sdk.client.deployment.market,
-        functionName: 'epochTimes',
-        args: [position.epoch],
-      })
-      positions.push({ ...position, id: event.positionId, coverEndSec })
-      if (positions.length === 10) break
-    }
-    return positions
-  }
-
   const pages = await Promise.all(
     addresses.map((address) =>
       readPositions(sdk.client, {

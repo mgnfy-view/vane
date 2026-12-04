@@ -1,10 +1,12 @@
 # Vane SDK
 
-`@vane/sdk` is a pnpm workspace package for Hedera testnet reads, call building, signing, and Mirror Node events. It uses viem. Import `@vane/sdk/hcs` from Node for consensus messages. Run `pnpm --filter @vane/sdk build` to emit the ESM package.
+`@vane/sdk` is a pnpm workspace package for local Anvil and Hedera Testnet reads, call building, signing, and events. It uses viem. Import `@vane/sdk/hcs` from Node for consensus messages. Run `pnpm --filter @vane/sdk build` to emit the ESM package.
 
 Monetary quantities and contract counters use `bigint`. USDC and per-million-output-token prices use six decimals. `units.parseHbar` returns relay weibars. HCS encodes bigints as decimal strings.
 
-After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift. The checked-in Testnet config has placeholder addresses. Pass confirmed `market`, `factory`, `lens`, and `usdc` addresses in `deployment` when using your own deployment.
+After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift. The checked-in Testnet config has placeholder addresses. Pass confirmed `market`, `factory`, `lens`, and `usdc` addresses in `deployment` when using your own deployment. Select `network: 'local'` with a loopback `rpcUrl` and the generated local deployment. Local history and watchers use RPC logs and block cursors. Testnet uses the Mirror Node and consensus timestamps. Mirror Node clients, HashScan links, and HCS are available on Testnet.
+
+Service startup uses `parseDeploymentManifest` and `verifyDeployment(sdk.client)` to check the environment tag, chain ID, and contract wiring before serving requests.
 
 ## Read a sale and its offers
 
@@ -39,7 +41,7 @@ const description = await sdk.describe(call, request)
 if (description.summary) console.log(encodeSignRequest(request))
 ```
 
-An approval server must authenticate the encoded payload and check its deadline and signer. For SDK writes, configure a viem wallet client or local account. Call `write.send({ call })` or the matching write action to simulate, submit, and return a confirmed receipt.
+An approval server must authenticate the encoded payload and check its deadline, signer, and the selected chain ID. For SDK writes, configure a viem wallet client or local account. Call `write.send({ call })` or the matching write action to simulate, submit, and return a confirmed receipt.
 
 `build.setupWallet` and `build.setupVault` return ordered steps. Execute creation first, then pass its receipt to each dependent step's `resolve` method. Encode only resolved calls in a sign request. To describe HBAR sent to an agent or pricer EOA, supply the request that also names that delegate in a decoded create or update call.
 
@@ -80,4 +82,4 @@ Readers can call `readDecisionTopic`, `verifyDecisionTopic`, `readDecisionProfil
 
 Run `pnpm --filter @vane/sdk test` from the repo root. The focused suite covers the agent purchase, approval boundaries, receipt-based setup, Mirror Node events, and HCS recovery and validation. Tests and shared fixtures live in `test/`.
 
-For a live Testnet smoke, build the SDK and set `VANE_DEPLOYMENT_FILE`, `VANE_AGENT_KEY`, `VANE_WALLET_OWNER`, and `VANE_VAULT_OWNER`. Use a funded policy wallet, a funded authorized agent, and a live offer, then run `pnpm --filter @vane/sdk smoke`. The script submits one purchase and waits for its Mirror Node events.
+For a deliberately signed live Testnet smoke, build the SDK and set `VANE_ENV=testnet`, `VANE_DEPLOYMENT_FILE`, `VANE_AGENT_KEY`, `VANE_WALLET_OWNER`, and `VANE_VAULT_OWNER`. Use a funded policy wallet, a funded authorized agent, and a live offer, then run `pnpm --filter @vane/sdk smoke`. The script submits one purchase and waits for its Mirror Node events.

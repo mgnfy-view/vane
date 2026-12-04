@@ -15,12 +15,12 @@ export const metadata: Metadata = {
     'Explore compute cover, manage your Vane positions, and review agent approvals.',
 }
 
-export default function Layout({
+export default async function Layout({
   children,
 }: {
   readonly children: ReactNode
-}): ReactNode {
-  const runtime = webRuntime()
+}): Promise<ReactNode> {
+  const runtime = await webRuntime()
   const network =
     runtime.status !== 'ready'
       ? 'Deployment pending'
@@ -31,7 +31,14 @@ export default function Layout({
   return (
     <html lang="en">
       <body>
-        <WalletProvider>
+        <WalletProvider
+          network={
+            runtime.status === 'ready' ? runtime.sdk.client.network : undefined
+          }
+          localRpcUrl={
+            runtime.status === 'ready' ? runtime.localRpcUrl : undefined
+          }
+        >
           <div className="shell">
             <aside className="sidebar">
               <Link href="/" className="brand" aria-label="Vane market home">

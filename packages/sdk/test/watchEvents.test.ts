@@ -64,7 +64,7 @@ test('watch follows pagination and recovers same-transaction purchases emitted b
   const cursor: EventCursor = {}
   const events: { eventName: string; index: number }[] = []
   const unsubscribe = watchEvents(
-    { ...sdk.client, mirror },
+    { ...sdk.client, network: 'testnet', mirror },
     {
       sources: { feeds: [], vaults: [], wallets: [wallet] },
       from: '1000',

@@ -153,7 +153,7 @@ function bindActions(client: VaneClient) {
     isKnownTarget: targets.isKnownTarget,
     events: { discover: bind(readEventSources), watch: bind(watchEvents) },
     mirror,
-    links: makeLinks(network),
+    links: network === 'testnet' ? makeLinks() : undefined,
     units,
   }
 }

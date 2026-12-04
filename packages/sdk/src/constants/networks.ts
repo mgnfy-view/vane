@@ -1,28 +1,31 @@
-import { type Chain } from 'viem'
-import { hederaTestnet } from 'viem/chains'
+import { type Chain, defineChain } from 'viem'
+import { foundry, hederaTestnet } from 'viem/chains'
 
 export { hederaTestnet }
 
-/** Hedera network supported by Vane. */
-export type Network = 'testnet'
+/** Private Anvil chain for Vane development. */
+export const vaneLocal: Chain = defineChain({
+  ...foundry,
+  name: 'Vane Local Anvil',
+  rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
+})
 
-/** Testnet chain, Mirror Node, and explorer configuration. */
-export const networks: Readonly<
-  Record<
-    Network,
-    {
-      /** viem chain and relay configuration. */
-      readonly chain: Chain
-      /** Mirror Node REST base URL. */
-      readonly mirrorUrl: string
-      /** HashScan base URL. */
-      readonly hashScanUrl: string
-    }
-  >
-> = {
+/** Chain and services available to each Vane environment. */
+export const networks: {
+  readonly local: { readonly chain: Chain }
+  readonly testnet: {
+    readonly chain: Chain
+    readonly mirrorUrl: string
+    readonly hashScanUrl: string
+  }
+} = {
+  local: { chain: vaneLocal },
   testnet: {
     chain: hederaTestnet,
     mirrorUrl: 'https://testnet.mirrornode.hedera.com',
     hashScanUrl: 'https://hashscan.io/testnet',
   },
 } as const
+
+/** Environments supported by the Vane SDK. */
+export type Network = keyof typeof networks

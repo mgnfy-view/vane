@@ -3,20 +3,27 @@ import { readFileSync } from 'node:fs'
 import { type Hex } from 'viem'
 import { z } from 'zod'
 
+import {
+  type DeploymentManifest,
+  parseDeploymentManifest,
+  resolveRpcUrl,
+} from '@vane/sdk'
+
 import { address } from './schemas.js'
 
 // ==================== Types ====================
 
-/** Parsed local credentials, Testnet deployment and server options. */
+/** Parsed credentials, deployment and options for one environment. */
 export type Config = ReturnType<typeof configSchema.parse> & {
   /** Contract addresses from the deployment file. */
-  readonly deployment: z.output<typeof deploymentSchema>
+  readonly deployment: DeploymentManifest
 }
 
 // ==================== Constants ====================
 
 const configSchema = z
   .object({
+    VANE_ENV: z.enum(['local', 'testnet']),
     VANE_DEPLOYMENT_FILE: z.string().min(1),
     VANE_ROLE: z.enum(['readonly', 'buyer', 'underwriter']).default('readonly'),
     VANE_OWNER: address.optional(),
@@ -27,6 +34,7 @@ const configSchema = z
       )
       .optional(),
     VANE_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
+    VANE_MIRROR_URL: z.url({ protocol: /^https$/ }).optional(),
     VANE_PIN_READS: z.enum(['true', 'false']).default('false'),
     VANE_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
     VANE_HTTP_HOST: z.string().default('127.0.0.1'),
@@ -68,6 +76,15 @@ const configSchema = z
       'VANE_AGENT_KEY',
     ])
     if (
+      env.VANE_ENV === 'local' &&
+      (env.VANE_MIRROR_URL || env.VANE_HCS_ACCOUNT_ID || env.VANE_AGENT_UAID)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['VANE_ENV'],
+        message: 'Mirror Node and HCS require Testnet',
+      })
+    if (
       env.VANE_ROLE === 'readonly' &&
       (env.VANE_AGENT_KEY || env.VANE_HCS_ACCOUNT_ID)
     ) {
@@ -79,15 +96,6 @@ const configSchema = z
     }
   })
 
-const deploymentSchema = z.object({
-  market: address,
-  factory: address,
-  lens: address,
-  usdc: address,
-  feeds: z.array(address).optional(),
-  registryTopic: z.string().optional(),
-})
-
 /** Validate configuration without echoing values or credentials on failure. */
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const parsed = configSchema.safeParse(env)
@@ -96,14 +104,18 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error(`Invalid or missing MCP configuration: ${keys.join(', ')}.`)
   }
 
+  resolveRpcUrl(parsed.data.VANE_ENV, parsed.data.VANE_RPC_URL)
   try {
     const data: unknown = JSON.parse(
       readFileSync(parsed.data.VANE_DEPLOYMENT_FILE, 'utf8'),
     )
-    return { ...parsed.data, deployment: deploymentSchema.parse(data) }
+    return {
+      ...parsed.data,
+      deployment: parseDeploymentManifest(data, parsed.data.VANE_ENV),
+    }
   } catch {
     throw new Error(
-      'VANE_DEPLOYMENT_FILE must contain valid Testnet deployment addresses.',
+      `VANE_DEPLOYMENT_FILE must identify a valid ${parsed.data.VANE_ENV} deployment.`,
     )
   }
 }

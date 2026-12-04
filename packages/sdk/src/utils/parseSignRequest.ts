@@ -80,7 +80,7 @@ function uint(value: unknown): bigint {
 }
 
 function chainId(value: unknown): number {
-  if (value !== networks.testnet.chain.id)
+  if (value !== networks.testnet.chain.id && value !== networks.local.chain.id)
     throw new TypeError('Unsupported sign request chain')
   return value
 }

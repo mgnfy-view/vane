@@ -50,20 +50,20 @@ export function createRuntime(config: Config): Runtime {
       'MCP requires a delegated agent key distinct from the owner.',
     )
 
-  const { feeds, registryTopic, ...contracts } = config.deployment
   const sdk = createVane({
-    network: 'testnet',
-    deployment: {
-      ...contracts,
-      ...(feeds ? { feeds } : {}),
-      ...(registryTopic ? { registryTopic } : {}),
-    },
+    network: config.VANE_ENV,
+    deployment: config.deployment,
     ...(account ? { account } : {}),
     ...(config.VANE_RPC_URL ? { rpcUrl: config.VANE_RPC_URL } : {}),
+    ...(config.VANE_MIRROR_URL ? { mirrorUrl: config.VANE_MIRROR_URL } : {}),
     pinReads: config.VANE_PIN_READS === 'true',
   })
   const audit: Audit | undefined =
-    key && accountId && uaid && role !== 'readonly'
+    sdk.client.network === 'testnet' &&
+    key &&
+    accountId &&
+    uaid &&
+    role !== 'readonly'
       ? {
           client: createHcs({
             network: 'testnet',

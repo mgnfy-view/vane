@@ -13,8 +13,7 @@ export function createServer(runtime: Runtime): McpServer {
   const server = new McpServer(
     { name: 'vane', version: '0.1.0' },
     {
-      instructions:
-        'Vane compute cover on Hedera Testnet. Read the epoch and quotes before proposing or executing trades. All chain amounts in tool inputs and outputs are decimal strings. Use exact quotes and explain decisions in terms suitable for a public audit trail.',
+      instructions: `Vane compute cover on ${runtime.sdk.client.network === 'local' ? 'local Anvil' : 'Hedera Testnet'}. Read the epoch and quotes before proposing or executing trades. All chain amounts in tool inputs and outputs are decimal strings.`,
     },
   )
   registerReadTools(server, runtime)

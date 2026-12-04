@@ -11,7 +11,7 @@ import { address, order, uint } from '../schemas.js'
 /** Register market discovery, quotes, and owner portfolio reads. */
 export function registerReadTools(server: McpServer, runtime: Runtime): void {
   const { sdk } = runtime
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_epoch',
     description:
       'Read phase, sale and cover boundaries, and any overlapping settlement window.',
@@ -19,7 +19,7 @@ export function registerReadTools(server: McpServer, runtime: Runtime): void {
     access: 'read',
     run: sdk.read.epoch,
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_feeds',
     description:
       'List registered model feeds and latest prices in USDC base units per million output tokens.',
@@ -27,7 +27,7 @@ export function registerReadTools(server: McpServer, runtime: Runtime): void {
     access: 'read',
     run: sdk.read.feeds,
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_index',
     description:
       'Read one feed and its newest price checkpoints. Reports are event-driven.',
@@ -38,7 +38,7 @@ export function registerReadTools(server: McpServer, runtime: Runtime): void {
     access: 'read',
     run: (parameters) => readIndex(sdk.client, parameters),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'quote_cover',
     description:
       'List live offers and remaining exposure for a feed in the sale epoch. An exact order requires a separate quote.',
@@ -65,7 +65,7 @@ export function registerReadTools(server: McpServer, runtime: Runtime): void {
       }
     },
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'quote_order',
     description:
       'Quote the current premium and maximum payout for the full requested order size.',
@@ -88,7 +88,7 @@ function registerPortfolioTools(server: McpServer, runtime: Runtime) {
     return { owner }
   }
 
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_wallet',
     description:
       'Read wallet balance, buyer agent, epoch budget and current per-feed caps and usage.',
@@ -96,7 +96,7 @@ function registerPortfolioTools(server: McpServer, runtime: Runtime) {
     access: 'read',
     run: (input) => sdk.read.wallet(withOwner(input)),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_exposure',
     description:
       'Read vault balance, available capital, locked payouts, pricer, and per-feed exposure limits.',
@@ -104,14 +104,14 @@ function registerPortfolioTools(server: McpServer, runtime: Runtime) {
     access: 'read',
     run: (input) => sdk.read.vault(withOwner(input)),
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'get_position',
     description: 'Read an individual cover position and any settled payout.',
     schema: z.strictObject({ id: uint }),
     access: 'read',
     run: sdk.read.position,
   })
-  registerTool(server, {
+  registerTool(server, runtime, {
     name: 'list_positions',
     description:
       'List recent positions and payouts for a buyer wallet or underwriting vault. Recent purchases may be pending Mirror Node indexing.',

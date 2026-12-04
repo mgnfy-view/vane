@@ -3,6 +3,7 @@ import { type Address, decodeEventLog, getAddress, type Hash } from 'viem'
 import { abis } from './constants/abis.js'
 import { type VaneClient } from './createVaneClient.js'
 import { type MirrorContractLog, type MirrorLog } from './makeMirror.js'
+import { readRpcLogs } from './utils/readRpcLogs.js'
 
 const eventNames = new Set([
   'PriceReported',
@@ -30,7 +31,7 @@ export type VaneEvent = Decoded & {
   readonly address: Address
   /** Ethereum transaction hash. */
   readonly transactionHash: Hash
-  /** Consensus timestamp in seconds.nanoseconds. */
+  /** Timestamp in seconds.nanoseconds from the local block or Mirror Node. */
   readonly timestamp: string
   /** Log index within the transaction result. */
   readonly index: number
@@ -107,12 +108,24 @@ export type EventSources = {
   readonly wallets: readonly Address[]
 }
 
+/** Local EVM log checkpoint. */
+export type RpcEventCursor = {
+  /** Block to resume from. */
+  blockNumber: bigint
+  /** Last processed log index in that block, or -1 before its first log. */
+  index: number
+}
+
 /** Event polling and recovery options. */
 export type WatchEventsParameters = {
   /** Emitters to follow. */
   readonly sources: EventSources
   /** Inclusive consensus timestamp in seconds.nanoseconds. */
   readonly from?: string
+  /** First local block to scan. Defaults to the next mined block. */
+  readonly fromBlock?: bigint
+  /** Mutable local replay checkpoint. */
+  readonly rpcCursor?: RpcEventCursor
   /** Mutable checkpoint shared with the caller for later resumption. */
   readonly cursor?: EventCursor
   /** Time in milliseconds between successful polls. */
@@ -137,20 +150,39 @@ export type WatchEventsErrorType = Error
 const eventPollMs = 2_500
 
 /**
- * Follow Mirror Node events until unsubscribed. The caller owns the returned completion promise.
+ * Follow local RPC or Testnet Mirror Node events until unsubscribed. The caller owns the returned completion promise.
  * @example const unsubscribe = watchEvents(client, { sources, onEvent })
  */
 export function watchEvents(
   client: VaneClient,
   parameters: WatchEventsParameters,
 ): WatchEventsReturnType {
-  const { signal, onEvent } = parameters
+  const { signal, onEvent, from, cursor, fromBlock, rpcCursor } = parameters
+  if (
+    (client.network === 'local' && (from !== undefined || cursor)) ||
+    (client.network === 'testnet' && (fromBlock !== undefined || rpcCursor))
+  )
+    throw new TypeError(
+      'Use a block cursor on local or a consensus timestamp cursor on Testnet.',
+    )
+  if (
+    (fromBlock !== undefined && fromBlock < 0n) ||
+    (rpcCursor && rpcCursor.blockNumber < 0n)
+  )
+    throw new RangeError('Event block checkpoints cannot be negative.')
+  const interval = parameters.intervalMs ?? eventPollMs
+  if (!Number.isFinite(interval) || interval <= 0)
+    throw new RangeError('Event poll interval must be positive')
   const controller = new AbortController()
   const stop = signal
     ? AbortSignal.any([signal, controller.signal])
     : controller.signal
   const done = (async () => {
-    for await (const event of streamEvents(client, parameters, stop)) {
+    const events =
+      client.network === 'local'
+        ? streamRpcEvents(client, parameters, interval, stop)
+        : streamMirrorEvents(client, parameters, interval, stop)
+    for await (const event of events) {
       await onEvent(event)
     }
   })()
@@ -158,9 +190,10 @@ export function watchEvents(
   return Object.assign(() => controller.abort(), { done })
 }
 
-function streamEvents(
-  client: VaneClient,
+function streamMirrorEvents(
+  client: Extract<VaneClient, { network: 'testnet' }>,
   options: WatchEventsParameters,
+  interval: number,
   signal: AbortSignal,
 ): AsyncGenerator<VaneEvent> {
   const { deployment, mirror } = client
@@ -168,28 +201,8 @@ function streamEvents(
 
   async function* watch(): AsyncGenerator<VaneEvent> {
     const { sources, cursor = {}, onError } = options
-    const interval = options.intervalMs ?? eventPollMs
-    if (!Number.isFinite(interval) || interval <= 0)
-      throw new RangeError('Event poll interval must be positive')
     const from = options.from ?? `${Math.floor(Date.now() / 1_000)}.000000000`
-    const streams = new Map<Address, EventName[]>([
-      [
-        deployment.market.toLowerCase() as Address,
-        ['CoverPurchased', 'CoverSettled'],
-      ],
-      ...sources.wallets.map((address): [Address, EventName[]] => [
-        address.toLowerCase() as Address,
-        ['CoverBought'],
-      ]),
-      ...sources.vaults.map((address): [Address, EventName[]] => [
-        address.toLowerCase() as Address,
-        ['PricePosted'],
-      ]),
-      ...sources.feeds.map((address): [Address, EventName[]] => [
-        address.toLowerCase() as Address,
-        ['PriceReported'],
-      ]),
-    ])
+    const streams = eventStreams(deployment.market, sources)
     const recent = new Set<string>()
     let wait = interval
 
@@ -269,5 +282,72 @@ function streamEvents(
     if (purchases.length === 0)
       throw new Error('Mirror Node has not indexed the wallet purchase logs')
     return [event, ...purchases].sort((a, b) => a.index - b.index)
+  }
+}
+
+function eventStreams(market: Address, sources: EventSources) {
+  return new Map<Address, EventName[]>([
+    [market.toLowerCase() as Address, ['CoverPurchased', 'CoverSettled']],
+    ...sources.wallets.map((address): [Address, EventName[]] => [
+      address.toLowerCase() as Address,
+      ['CoverBought'],
+    ]),
+    ...sources.vaults.map((address): [Address, EventName[]] => [
+      address.toLowerCase() as Address,
+      ['PricePosted'],
+    ]),
+    ...sources.feeds.map((address): [Address, EventName[]] => [
+      address.toLowerCase() as Address,
+      ['PriceReported'],
+    ]),
+  ])
+}
+
+async function* streamRpcEvents(
+  client: VaneClient,
+  options: WatchEventsParameters,
+  interval: number,
+  signal: AbortSignal,
+): AsyncGenerator<VaneEvent> {
+  const { publicClient, deployment } = client
+  const streams = eventStreams(deployment.market, options.sources)
+  const cursor = options.rpcCursor ?? {
+    blockNumber:
+      options.fromBlock ?? (await publicClient.getBlockNumber()) + 1n,
+    index: -1,
+  }
+
+  while (!signal.aborted) {
+    try {
+      const latest = await publicClient.getBlockNumber({ cacheTime: 0 })
+      const end = cursor.blockNumber + 255n
+      const toBlock = end < latest ? end : latest
+      if (cursor.blockNumber <= toBlock) {
+        for await (const log of readRpcLogs(publicClient, {
+          addresses: [...streams.keys()],
+          fromBlock: cursor.blockNumber,
+          toBlock,
+        })) {
+          if (signal.aborted) return
+          if (
+            log.blockNumber === cursor.blockNumber &&
+            log.index <= cursor.index
+          )
+            continue
+          const event = decode(log, log.transaction_hash, log.timestamp)
+          const names = streams.get(log.address.toLowerCase() as Address)
+          if (event && names?.includes(event.eventName)) yield event
+          cursor.blockNumber = log.blockNumber
+          cursor.index = log.index
+        }
+        cursor.blockNumber = toBlock + 1n
+        cursor.index = -1
+      }
+    } catch (error) {
+      if (signal.aborted) return
+      if (!options.onError) throw error
+      options.onError(error)
+    }
+    await delay(interval, signal)
   }
 }

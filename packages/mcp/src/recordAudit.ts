@@ -17,7 +17,7 @@ export async function recordAudit(
     }
 > {
   const { audit, sdk } = runtime
-  if (!audit) return { status: 'disabled' }
+  if (!audit || !sdk.mirror) return { status: 'disabled' }
 
   try {
     const topicId =

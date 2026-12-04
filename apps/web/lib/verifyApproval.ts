@@ -19,6 +19,7 @@ export async function verifyApproval(
     signature,
     secret,
     signer: expectedSigner,
+    chainId: sdk.client.chain.id,
   })
   const summaries: string[] = []
 
@@ -30,7 +31,7 @@ export async function verifyApproval(
   }
 
   const current = await sdk.client.publicClient.getBlockNumber()
-  // A shared checkpoint distinguishes the local chain from Testnet even though both use ID 296.
+  // A checkpoint identifies the deployment even across independent Anvil instances.
   const blockNumber = current > 5n ? current - 5n : 0n
   const block = await sdk.client.publicClient.getBlock({ blockNumber })
   if (!block.hash)

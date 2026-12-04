@@ -13,6 +13,7 @@ import { type GasOverrides } from './constants/gasLimits.js'
 import { type Network, networks } from './constants/networks.js'
 import { type Deployment, deploymentFor } from './deploymentFor.js'
 import { makeMirror } from './makeMirror.js'
+import { resolveRpcUrl } from './resolveRpcUrl.js'
 
 // ==================== Types ====================
 
@@ -39,9 +40,7 @@ export type VaneConfig = {
 }
 
 /** Shared network, addresses, and clients used by standalone SDK actions. */
-export type VaneClient = {
-  /** Hedera network. */
-  readonly network: Network
+type ClientBase = {
   /** Chain used for reads and writes. */
   readonly chain: Chain
   /** Validated protocol addresses. */
@@ -56,28 +55,43 @@ export type VaneClient = {
   readonly gas: GasOverrides
   /** Whether to pin reads to a block. */
   readonly pinReads: boolean
-  /** Mirror Node REST helpers. */
-  readonly mirror: ReturnType<typeof makeMirror>
 }
+
+/** Vane client with the services available on its selected chain. */
+export type VaneClient = ClientBase &
+  (
+    | { readonly network: 'local'; readonly mirror: undefined }
+    | {
+        readonly network: 'testnet'
+        readonly mirror: ReturnType<typeof makeMirror>
+      }
+  )
 
 // ==================== Action ====================
 
 /** Create a browser-safe client for standalone SDK actions. */
 export function createVaneClient(config: VaneConfig): VaneClient {
   const { network, account } = config
-  if (network !== 'testnet')
-    throw new TypeError('Vane only supports Hedera testnet.')
+  if (
+    network === 'local' &&
+    (!config.deployment || config.mirrorUrl || config.deployment.registryTopic)
+  )
+    throw new TypeError(
+      'Local Vane requires an explicit deployment. Mirror Node and HCS are available on Testnet.',
+    )
 
-  const { chain, mirrorUrl } = networks[network]
+  const { chain } = networks[network]
   const deployment = deploymentFor(config.deployment)
-  const transport = config.transport ?? http(config.rpcUrl, { timeout: 10_000 })
+  const rpcUrl = resolveRpcUrl(network, config.rpcUrl)
+  const transport =
+    config.transport ??
+    http(rpcUrl, { timeout: 10_000, fetchOptions: { redirect: 'error' } })
   const publicClient = createPublicClient({ chain, transport, cacheTime: 750 })
   const walletClient =
     config.walletClient ??
     (account && createWalletClient({ chain, transport, account }))
 
-  return {
-    network,
+  const client = {
     chain,
     deployment,
     publicClient,
@@ -85,6 +99,12 @@ export function createVaneClient(config: VaneConfig): VaneClient {
     account,
     gas: config.gas ?? {},
     pinReads: config.pinReads ?? true,
-    mirror: makeMirror(config.mirrorUrl ?? mirrorUrl),
+  }
+  if (network === 'local') return { ...client, network, mirror: undefined }
+
+  return {
+    ...client,
+    network,
+    mirror: makeMirror(config.mirrorUrl ?? networks.testnet.mirrorUrl),
   }
 }
