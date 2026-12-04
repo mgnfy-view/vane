@@ -13,3 +13,6 @@ coverage/
 .env
 .env.*
 !.env.example
+!/.env.testnet.example
+
+/apps/web/.vane-*.tsconfig.json

@@ -1,6 +1,7 @@
 {
   "name": "vane-protocol",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@10.25.0",
   "engines": {
     "node": "24.x"
@@ -10,12 +11,21 @@
     "lint": "biome lint --error-on-warnings .",
     "test": "pnpm -r run test",
     "format:check": "biome format . && pnpm --filter @vane/contracts run format:check",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck && tsc --noEmit -p scripts/tsconfig.json",
+    "dev:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local",
+    "dev:testnet": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts testnet",
+    "smoke:local": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts local --smoke",
+    "smoke:testnet": "pnpm --filter @vane/mcp... run build && node scripts/runEnvironment.ts testnet --smoke"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "^24.19.4",
+    "@vane/mcp": "workspace:*",
+    "@vane/sdk": "workspace:*",
     "typescript": "5.9.3",
-    "vitest": "5.1.2"
+    "viem": "2.58.8",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   }
 }

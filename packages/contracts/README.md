@@ -70,7 +70,7 @@ The wallet and vault reads return a zero address and empty feed list for owners 
 | `VANE_FIRST_MODEL_ID`, `VANE_SECOND_MODEL_ID` | Exact model IDs used by the providers' APIs |
 | `VANE_FIRST_MODEL_PRICING_URL`, `VANE_SECOND_MODEL_PRICING_URL` | Public pricing sources, such as a provider's pricing page |
 
-After deployment, supply the confirmed market, factory, lens, and USDC addresses to the SDK. Include the deployed feed addresses for the demo. [SDK configuration](../sdk/README.md)
+After deployment, put the confirmed market, factory, lens, and USDC addresses in a manifest with `environment: "testnet"` and `chainId: 296`. Include the deployed feed addresses for the demo. Use that manifest with `pnpm dev:testnet`. [SDK configuration](../sdk/README.md)
 
 Underwriters create vaults, configure limits per model feed, and transfer USDC to their vaults. Buyers create policy wallets through the factory and fund them with USDC. The SDK watches contract events through the Mirror Node. Agents can publish their decisions separately to their HCS audit topics. [SDK HCS guide](../sdk/README.md#set-up-an-audit-topic-and-record-a-decision-from-node)
 
