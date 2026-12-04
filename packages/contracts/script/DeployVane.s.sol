@@ -16,10 +16,18 @@ import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 
 /// @title DeployVane.
 /// @author Sahil Gujrati (@mgnfy-view).
-/// @notice Deploy the cover market, wallet factory, two model feeds, and read-only lens.
+/// @notice Deploy the cover market, wallet factory, configured model feeds, and read-only lens.
 /// @dev Reads public configuration. Foundry only broadcasts when the operator supplies broadcast options.
 contract DeployVane is Script {
     // ==================== Types ====================
+
+    /// @notice Metadata and initial price for one model feed.
+    struct FeedConfig {
+        /// @notice Provider, model ID, and pricing reference.
+        IVaneFeed.Metadata metadata;
+        /// @notice Starting price in USDC base units per cover unit.
+        uint192 initialPrice;
+    }
 
     /// @notice Public configuration for one Vane deployment.
     struct Config {
@@ -27,18 +35,12 @@ contract DeployVane is Script {
         IERC20 usdc;
         /// @notice Market timing for the sale, cover, and settlement windows.
         IVaneMarket.EpochConfig epoch;
-        /// @notice Contract owner authorized to manage both initial feeds.
+        /// @notice Contract owner authorized to manage the initial feeds.
         address feedOwner;
-        /// @notice Initial authorized reporter for both feeds.
+        /// @notice Initial authorized reporter for the feeds.
         address reporter;
-        /// @notice Starting price for the first feed, in USDC base units per cover unit.
-        uint192 firstPrice;
-        /// @notice Starting price for the second feed, in USDC base units per cover unit.
-        uint192 secondPrice;
-        /// @notice Identity and pricing reference for the first model feed.
-        IVaneFeed.Metadata firstModel;
-        /// @notice Identity and pricing reference for the second model feed.
-        IVaneFeed.Metadata secondModel;
+        /// @notice Feed configurations in deployment and registration order.
+        FeedConfig[] feeds;
     }
 
     // ==================== Errors ====================
@@ -48,7 +50,7 @@ contract DeployVane is Script {
 
     // ==================== User actions ====================
 
-    /// @notice Deploy the market and wallet factory, register both feeds, and bind the lens.
+    /// @notice Deploy the market and wallet factory, register the configured feeds, and bind the lens.
     /// @dev Leaves vault creation and funding to each underwriter. Signing uses Foundry CLI wallet options.
     /// @return Newly deployed market.
     /// @return Factory bound to that market.
@@ -63,15 +65,13 @@ contract DeployVane is Script {
         vm.startBroadcast();
         VaneMarket market = new VaneMarket(config.usdc, config.epoch);
         VaneWalletFactory factory = new VaneWalletFactory(market);
-        IVaneFeed[] memory feeds = new IVaneFeed[](2);
-        feeds[0] = new VaneFeed(
-            config.feedOwner, config.reporter, config.firstPrice, address(config.usdc), config.firstModel
-        );
-        feeds[1] = new VaneFeed(
-            config.feedOwner, config.reporter, config.secondPrice, address(config.usdc), config.secondModel
-        );
-        market.addFeed(address(feeds[0]));
-        market.addFeed(address(feeds[1]));
+        IVaneFeed[] memory feeds = new IVaneFeed[](config.feeds.length);
+        for (uint256 i; i < feeds.length; ++i) {
+            FeedConfig memory feed = config.feeds[i];
+            feeds[i] =
+                new VaneFeed(config.feedOwner, config.reporter, feed.initialPrice, address(config.usdc), feed.metadata);
+            market.addFeed(address(feeds[i]));
+        }
         VaneLens lens = new VaneLens(market, factory);
         vm.stopBroadcast();
 
@@ -91,20 +91,24 @@ contract DeployVane is Script {
             coverDuration: SafeCast.toUint64(vm.envUint("VANE_COVER_SECONDS")),
             settlementDuration: SafeCast.toUint64(vm.envUint("VANE_SETTLEMENT_SECONDS"))
         });
-        config.feedOwner = vm.envAddress("VANE_FEED_OWNER");
-        config.reporter = vm.envAddress("VANE_REPORTER");
-        config.firstPrice = SafeCast.toUint192(vm.envUint("VANE_FIRST_MODEL_PRICE"));
-        config.secondPrice = SafeCast.toUint192(vm.envUint("VANE_SECOND_MODEL_PRICE"));
-        config.firstModel = IVaneFeed.Metadata({
-            provider: vm.envString("VANE_FIRST_MODEL_PROVIDER"),
-            modelId: vm.envString("VANE_FIRST_MODEL_ID"),
-            pricingUrl: vm.envString("VANE_FIRST_MODEL_PRICING_URL")
-        });
-        config.secondModel = IVaneFeed.Metadata({
-            provider: vm.envString("VANE_SECOND_MODEL_PROVIDER"),
-            modelId: vm.envString("VANE_SECOND_MODEL_ID"),
-            pricingUrl: vm.envString("VANE_SECOND_MODEL_PRICING_URL")
-        });
+        uint256 feedCount = vm.envUint("VANE_FEED_COUNT");
+        config.feeds = new FeedConfig[](feedCount);
+        if (feedCount != 0) {
+            config.feedOwner = vm.envAddress("VANE_FEED_OWNER");
+            config.reporter = vm.envAddress("VANE_REPORTER");
+        }
+
+        for (uint256 i; i < feedCount; ++i) {
+            string memory prefix = string.concat("VANE_FEED_", vm.toString(i + 1));
+            config.feeds[i] = FeedConfig({
+                metadata: IVaneFeed.Metadata({
+                    provider: vm.envString(string.concat(prefix, "_PROVIDER")),
+                    modelId: vm.envString(string.concat(prefix, "_MODEL_ID")),
+                    pricingUrl: vm.envString(string.concat(prefix, "_PRICING_URL"))
+                }),
+                initialPrice: SafeCast.toUint192(vm.envUint(string.concat(prefix, "_PRICE")))
+            });
+        }
         return config;
     }
 }

@@ -36,10 +36,12 @@ The [integration suite](test/Protocol.t.sol) forks Hedera Testnet at block `43_9
 
 Copy [`.env.example`](.env.example) to `.env` and fill in the Testnet RPC, sale timing, feed roles, and model prices. Leave time to fund vaults before the first sale. Set `VANE_USDC` to the Testnet facade `0x0000000000000000000000000000000000068cda` (token `0.0.429274`). Wallets and vaults associate through HTS at `0x167`. [Circle's Hedera USDC addresses](https://www.circle.com/multi-chain-usdc/hedera)
 
-Export `HEDERA_RPC_URL` in your shell and simulate the [deployment script](script/DeployVane.s.sol).
+Set `VANE_FEED_COUNT` and fill in `VANE_FEED_<n>_PROVIDER`, `VANE_FEED_<n>_MODEL_ID`, `VANE_FEED_<n>_PRICING_URL`, and `VANE_FEED_<n>_PRICE` for each feed. Number the blocks from 1 through the count. For example, `VANE_FEED_COUNT=5` deploys and registers feeds 1 through 5. All initial feeds share `VANE_FEED_OWNER` and `VANE_REPORTER`.
+
+Simulate the [deployment script](script/DeployVane.s.sol) from `packages/contracts`. Export `HEDERA_RPC_URL` to override the default Testnet relay.
 
 ```sh
-forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"
+pnpm run deploy
 ```
 
 The deployer owns the market. Use `--broadcast` with Foundry's wallet options when deploying. Record the market, factory, lens, USDC, and feed addresses in the [Testnet manifest](../../README.md#hedera-testnet).
