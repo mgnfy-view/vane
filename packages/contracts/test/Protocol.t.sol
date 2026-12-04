@@ -92,6 +92,8 @@ contract ProtocolTest is Test {
     uint64 private constant NEXT_SALE_START = 1_200;
     uint64 private constant NEXT_COVER_END = 1_500;
     uint64 private constant AGENT_EXPIRY = SALE_START + 1 days;
+    uint64 private constant PRICER_EXPIRY = SALE_START + 2 days;
+    uint64 private constant QUOTE_LIFETIME = 30;
     uint128 private constant STRIKE = 2e6;
     uint128 private constant CEILING = 4e6;
     uint128 private constant PREMIUM = 0.2e6;
@@ -170,11 +172,12 @@ contract ProtocolTest is Test {
         assertEq(wallet.modelCoverLimits(address(secondFeed)), 12);
         assertEq(market.vaultOf(writer), address(vault));
         assertEq(HTS.associatedToken(address(vault)), address(usdc));
+        assertEq(vault.pricerExpiry(), PRICER_EXPIRY);
     }
 
     function testCannotEnableSalesForDifferentQuoteToken() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(new MockUsdc()));
-        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30);
+        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(CAPITAL, 1_000, 100, 100);
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidConfiguration.selector);
         vm.prank(writer);
@@ -197,7 +200,7 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(failure);
         vm.prank(newOwner);
-        market.createVault(pricer);
+        market.createVault(pricer, PRICER_EXPIRY);
         assertEq(market.vaultOf(newOwner), address(0));
     }
 
@@ -218,7 +221,7 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(ICoverMarket.CoverMarket__VaultAlreadyExists.selector);
         vm.prank(writer);
-        market.createVault(pricer);
+        market.createVault(pricer, PRICER_EXPIRY);
     }
 
     function testSplitModelPurchaseUsesOneBudgetAndSettlesEachVault() public {
@@ -319,9 +322,9 @@ contract ProtocolTest is Test {
         UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
         _setModelCoverLimit(address(index), 5);
         vm.prank(writer);
-        vault.setRiskLimits(address(index), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
+        vault.setRiskLimits(address(index), IUnderwriterVault.RiskLimits(CAPITAL, 1_000, 100, 100));
         vm.prank(pricer);
-        vault.postPrice(0, address(index), STRIKE, CEILING, PREMIUM);
+        vault.postPrice(0, address(index), STRIKE, CEILING, PREMIUM, SALE_START + QUOTE_LIFETIME);
         ICoverMarket.Order memory order = _order(vault, 0, 5);
         order.index = address(index);
         vm.prank(agent);
@@ -383,7 +386,7 @@ contract ProtocolTest is Test {
 
     function testRenewalDuringCoverReservesAndSettlesBothEpochsSeparately() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(18e6, PREMIUM, 100, 100, 30));
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(18e6, 1_000, 100, 100));
 
         _buy(vault, 0, 5);
 
@@ -424,7 +427,7 @@ contract ProtocolTest is Test {
 
     function testVaultRiskAndBatchRollback() public {
         vm.prank(writer);
-        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(12e6, 0.1e6, 2_000, 1_000, 30));
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(12e6, 500, 2_000, 1_000));
         ICoverMarket.Order[] memory orders = new ICoverMarket.Order[](2);
         orders[0] = _order(vault, 0, 5);
         orders[1] = _order(vault, 0, 5);
@@ -443,8 +446,8 @@ contract ProtocolTest is Test {
     function testPremiumCannotBackItsOwnMaximumPayout() public {
         address unfundedOwner = makeAddr("unfunded underwriter");
         vm.startPrank(unfundedOwner);
-        IUnderwriterVault unfunded = market.createVault(pricer);
-        unfunded.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(CAPITAL, PREMIUM, 100, 100, 30));
+        IUnderwriterVault unfunded = market.createVault(pricer, PRICER_EXPIRY);
+        unfunded.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(CAPITAL, 1_000, 100, 100));
         vm.stopPrank();
         _post(unfunded, 0, firstFeed, 4e6);
 
@@ -663,15 +666,104 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__PriceChangeExceedsLimit.selector);
         vm.prank(pricer);
-        vault.postPrice(0, address(firstFeed), STRIKE, CEILING, 0.25e6);
+        vault.postPrice(0, address(firstFeed), STRIKE, CEILING, 0.25e6, SALE_START + QUOTE_LIFETIME);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
         vm.prank(pricer);
-        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(100e6, 1, 10_000, 10_000, 30));
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(100e6, 1, 10_000, 10_000));
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
         vm.prank(pricer);
         vault.withdrawUnlocked(1);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
         vault.releaseExposure(address(firstFeed), address(this), 1, 1);
+    }
+
+    function testVaultEnforcesCurrentPremiumRateFloor() public {
+        vm.prank(writer);
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(CAPITAL, 1_000, 2_000, 1_000));
+
+        uint128 ceiling = CEILING + 1;
+        uint64 validUntil = SALE_START + QUOTE_LIFETIME;
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__PremiumRateTooLow.selector);
+        vm.prank(pricer);
+        vault.postPrice(0, address(firstFeed), STRIKE, ceiling, PREMIUM, validUntil);
+
+        vm.prank(pricer);
+        vault.postPrice(0, address(firstFeed), STRIKE, ceiling, PREMIUM + 1, validUntil);
+        ICoverMarket.Order memory order = _order(vault, 0, 1);
+        order.ceiling = ceiling;
+        (uint256 premium, uint256 maximumPayout) = market.quote(order);
+        assertEq(premium, PREMIUM + 1);
+        assertEq(maximumPayout, ceiling - STRIKE);
+
+        vm.prank(writer);
+        vault.setRiskLimits(address(firstFeed), IUnderwriterVault.RiskLimits(CAPITAL, 1_001, 2_000, 1_000));
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__PremiumRateTooLow.selector);
+        market.quote(order);
+    }
+
+    function testPricerExpiryStopsWritesAtBoundary() public {
+        uint64 expiry = SALE_START + 1;
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidPricerExpiry.selector);
+        vm.prank(writer);
+        vault.setPricer(pricer, SALE_START);
+
+        vm.prank(writer);
+        vault.setPricer(pricer, expiry);
+        _post(vault, 0, firstFeed, PREMIUM);
+
+        vm.warp(expiry);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__PricerExpired.selector);
+        _post(vault, 0, firstFeed, PREMIUM);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__PricerExpired.selector);
+        vm.prank(pricer);
+        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__PricerExpired.selector);
+        vm.prank(pricer);
+        vault.setSalesPaused(true);
+
+        _buy(vault, 0, 1);
+        vm.prank(writer);
+        vault.pauseOffer(0, address(firstFeed), STRIKE, CEILING);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidOffer.selector);
+        market.quote(_order(vault, 0, 1));
+
+        vm.prank(writer);
+        vault.setPricer(pricer, PRICER_EXPIRY);
+        _post(vault, 0, firstFeed, PREMIUM);
+        _buy(vault, 0, 1);
+    }
+
+    function testSalesPauseBlocksPurchasesAndLetsPositionsSettle() public {
+        _buy(vault, 0, 1);
+        ICoverMarket.Order memory order = _order(vault, 0, 1);
+
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
+        vm.prank(buyer);
+        vault.setSalesPaused(true);
+
+        vm.prank(pricer);
+        vault.setSalesPaused(true);
+        assertTrue(vault.salesPaused());
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__SalesPaused.selector);
+        market.quote(order);
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__SalesPaused.selector);
+        vm.prank(buyer);
+        market.buyCover(_single(order));
+
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__Unauthorized.selector);
+        vm.prank(pricer);
+        vault.setSalesPaused(false);
+        vm.prank(writer);
+        vault.setSalesPaused(false);
+        (uint256 premium,) = market.quote(order);
+        assertEq(premium, PREMIUM);
+
+        vm.prank(writer);
+        vault.setSalesPaused(true);
+        vm.warp(COVER_END);
+        market.settlePosition(0);
+        assertEq(market.positionAt(0).payout, 1e6);
+        assertEq(vault.totalLocked(), 0);
     }
 
     function testQuoteStaysStaleAfterIndexRecovers() public {
@@ -691,9 +783,21 @@ contract ProtocolTest is Test {
     }
 
     function testQuoteExpiresWhileSalesRemainOpen() public {
-        vm.warp(SALE_START + 31);
+        uint64 expiry = SALE_START + QUOTE_LIFETIME;
+        vm.warp(expiry - 1);
+        (uint256 premium,) = market.quote(_order(vault, 0, 1));
+        assertEq(premium, PREMIUM);
+
+        vm.warp(expiry);
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__StaleOffer.selector);
         market.quote(_order(vault, 0, 1));
+
+        vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidOffer.selector);
+        vm.prank(pricer);
+        vault.postPrice(0, address(firstFeed), STRIKE, CEILING, PREMIUM, expiry);
+
+        _post(vault, 0, firstFeed, PREMIUM);
+        _buy(vault, 0, 1);
     }
 
     function testQuoteRequiresRefreshWhenTooManyUpdatesAccumulate() public {
@@ -756,7 +860,7 @@ contract ProtocolTest is Test {
     function testVaultRejectsOfferForAnUnsupportedModel() public {
         vm.expectRevert(IUnderwriterVault.UnderwriterVault__InvalidOffer.selector);
         vm.prank(pricer);
-        vault.postPrice(0, address(secondFeed), STRIKE, CEILING, PREMIUM);
+        vault.postPrice(0, address(secondFeed), STRIKE, CEILING, PREMIUM, SALE_START + QUOTE_LIFETIME);
     }
 
     function _setModelCoverLimit(address _index, uint128 _maxCoverUnits) private {
@@ -769,8 +873,8 @@ contract ProtocolTest is Test {
     function _fundVault(address _underwriter, bool _backsSecondModel) private returns (IUnderwriterVault) {
         usdc.mint(_underwriter, CAPITAL);
         vm.startPrank(_underwriter);
-        IUnderwriterVault created = market.createVault(pricer);
-        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(100e6, 0.1e6, 2_000, 1_000, 30);
+        IUnderwriterVault created = market.createVault(pricer, PRICER_EXPIRY);
+        IUnderwriterVault.RiskLimits memory limits = IUnderwriterVault.RiskLimits(100e6, 500, 2_000, 1_000);
         created.setRiskLimits(address(firstFeed), limits);
         if (_backsSecondModel) created.setRiskLimits(address(secondFeed), limits);
         usdc.approve(address(created), CAPITAL);
@@ -781,7 +885,7 @@ contract ProtocolTest is Test {
 
     function _post(IUnderwriterVault _target, uint256 _epoch, ModelFeed _feed, uint128 _premium) private {
         vm.prank(pricer);
-        _target.postPrice(_epoch, address(_feed), STRIKE, CEILING, _premium);
+        _target.postPrice(_epoch, address(_feed), STRIKE, CEILING, _premium, uint64(block.timestamp + QUOTE_LIFETIME));
     }
 
     function _buy(IUnderwriterVault _target, uint256 _epoch, uint128 _units) private {

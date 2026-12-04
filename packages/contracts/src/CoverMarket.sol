@@ -86,11 +86,12 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @notice Create and associate one USDC vault for the caller.
     /// @dev The caller is the vault owner. Failure to associate rolls back registration.
     /// @param _pricer Account authorized to post offers.
+    /// @param _pricerExpiry Future Unix timestamp at which the pricer loses its authority.
     /// @return Registered vault.
-    function createVault(address _pricer) external nonReentrant returns (IUnderwriterVault) {
+    function createVault(address _pricer, uint64 _pricerExpiry) external nonReentrant returns (IUnderwriterVault) {
         if (vaultOf[msg.sender] != address(0)) revert CoverMarket__VaultAlreadyExists();
 
-        UnderwriterVault vault = new UnderwriterVault(usdc, msg.sender, _pricer);
+        UnderwriterVault vault = new UnderwriterVault(usdc, msg.sender, _pricer, _pricerExpiry);
         vaultOf[msg.sender] = address(vault);
         isVault[address(vault)] = true;
         vault.associateToken();

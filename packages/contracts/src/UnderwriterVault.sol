@@ -43,6 +43,12 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @notice Account authorized to publish vault offers.
     address public pricer;
 
+    /// @notice First Unix second at which the pricer is inactive, or zero when revoked.
+    uint64 public pricerExpiry;
+
+    /// @notice Whether the vault rejects new sales.
+    bool public salesPaused;
+
     /// @notice Maximum payout reserved for unsettled cover, in USDC base units.
     uint256 public totalLocked;
 
@@ -68,13 +74,14 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @param _token Native USDC token facade.
     /// @param _vaultOwner Account that owns the vault and sets its risk.
     /// @param _initialPricer Initial account authorized to post offers.
-    constructor(IERC20 _token, address _vaultOwner, address _initialPricer) {
+    /// @param _initialPricerExpiry Future Unix timestamp at which the pricer loses its authority.
+    constructor(IERC20 _token, address _vaultOwner, address _initialPricer, uint64 _initialPricerExpiry) {
         if (_vaultOwner == address(0) || _initialPricer == address(0)) revert UnderwriterVault__InvalidConfiguration();
 
         usdc = _token;
         owner = _vaultOwner;
         market = msg.sender;
-        _setPricer(_initialPricer);
+        _setPricer(_initialPricer, _initialPricerExpiry);
     }
 
     // ==================== Configuration ====================
@@ -87,13 +94,14 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         Hedera.associate(address(usdc));
     }
 
-    /// @notice Assign or revoke the vault's pricing authority.
-    /// @dev Only the owner can set the pricer. The zero address revokes access.
+    /// @notice Assign the vault's pricer and expiry, or revoke its pricing authority.
+    /// @dev Only the owner can set the authorization. The zero address revokes access and clears the expiry.
     /// @param _newPricer Account authorized to post offers, or zero to revoke it.
-    function setPricer(address _newPricer) external {
+    /// @param _newPricerExpiry Future Unix timestamp at which pricing authority ends, ignored on revocation.
+    function setPricer(address _newPricer, uint64 _newPricerExpiry) external {
         _requireOwner();
 
-        _setPricer(_newPricer);
+        _setPricer(_newPricer, _newPricerExpiry);
     }
 
     /// @notice Set exposure, premium, and quote bounds for an index.
@@ -107,12 +115,21 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         if (
             _index.code.length == 0
                 || (_limits.maxExposure != 0
-                    && (_limits.minPremiumPerUnit == 0
-                        || _limits.maxQuoteAge == 0
-                        || IPriceIndex(_index).quoteToken() != address(usdc)))
+                    && (_limits.minPremiumRateBps == 0 || IPriceIndex(_index).quoteToken() != address(usdc)))
         ) revert UnderwriterVault__InvalidConfiguration();
         riskLimits[_index] = _limits;
         emit RiskLimitsSet(_index, _limits);
+    }
+
+    /// @notice Pause all new sales or let the vault sell again.
+    /// @dev The owner or active pricer can pause. Only the owner can resume. Existing positions can settle.
+    /// @param _paused Whether new sales should be paused.
+    function setSalesPaused(bool _paused) external {
+        if (_paused) _requireOwnerOrPricer();
+        else _requireOwner();
+
+        salesPaused = _paused;
+        emit SalesPauseSet(_paused);
     }
 
     // ==================== User actions ====================
@@ -140,23 +157,31 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         emit CapitalWithdrawn(_amount);
     }
 
-    /// @notice Post or refresh the premium per unit and its index anchor.
-    /// @dev Only the pricer can post during the sale. The premium floor and the allowed change from an earlier quote apply.
+    /// @notice Post or refresh the premium per unit, expiry, and index anchor.
+    /// @dev Only an active pricer can post during sales. The premium rate and repricing bounds apply.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
     /// @param _ceiling Payout ceiling in USDC base units per cover unit.
     /// @param _premiumPerUnit Premium in USDC base units per cover unit.
-    function postPrice(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling, uint128 _premiumPerUnit)
-        external
-    {
-        if (msg.sender != pricer) revert UnderwriterVault__Unauthorized();
+    /// @param _validUntil Future Unix timestamp at which the offer expires.
+    function postPrice(
+        uint256 _epoch,
+        address _index,
+        uint128 _strike,
+        uint128 _ceiling,
+        uint128 _premiumPerUnit,
+        uint64 _validUntil
+    ) external {
+        _requirePricer();
         _requireSale(_epoch);
 
         RiskLimits memory limits = riskLimits[_index];
-        if (limits.maxExposure == 0 || _strike >= _ceiling || _premiumPerUnit < limits.minPremiumPerUnit) {
+        uint64 timestamp = SafeCast.toUint64(block.timestamp);
+        if (limits.maxExposure == 0 || _strike >= _ceiling || _validUntil <= timestamp) {
             revert UnderwriterVault__InvalidOffer();
         }
+        _requirePremiumRate(_premiumPerUnit, _ceiling - _strike, limits.minPremiumRateBps);
 
         uint192 indexPrice = SafeCast.toUint192(IPriceIndex(_index).currentPrice());
         if (indexPrice == 0) revert UnderwriterVault__InvalidOffer();
@@ -166,18 +191,18 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
             revert UnderwriterVault__PriceChangeExceedsLimit();
         }
 
-        offers[id] = Offer(indexPrice, SafeCast.toUint64(block.timestamp), _premiumPerUnit, true);
-        emit PricePosted(_epoch, _index, id, _strike, _ceiling, _premiumPerUnit, indexPrice);
+        offers[id] = Offer(indexPrice, timestamp, _premiumPerUnit, _validUntil, true);
+        emit PricePosted(_epoch, _index, id, _strike, _ceiling, _premiumPerUnit, indexPrice, _validUntil);
     }
 
     /// @notice Cancel an offer during its sale window.
-    /// @dev Either vault role can cancel. The last premium stays available for repricing checks.
+    /// @dev The owner or active pricer can cancel. The last premium stays available for repricing checks.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
     /// @param _ceiling Payout ceiling in USDC base units per cover unit.
     function pauseOffer(uint256 _epoch, address _index, uint128 _strike, uint128 _ceiling) external {
-        if (msg.sender != owner && msg.sender != pricer) revert UnderwriterVault__Unauthorized();
+        _requireOwnerOrPricer();
         _requireSale(_epoch);
         bytes32 id = offerId(_epoch, _index, _strike, _ceiling);
         Offer storage offer = offers[id];
@@ -271,7 +296,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         if (totalLocked != 0) revert UnderwriterVault__OutstandingCover();
     }
 
-    /// @notice Check a quote against the vault's exposure limit, quote age, and recorded price movement.
+    /// @notice Check a quote against model enablement, its expiry, and recorded price movement.
     /// @dev The quote expires when the number of updates exceeds the bounded scan.
     /// @param _index Index being looked up or covered.
     /// @param _offer Stored offer and price anchor.
@@ -280,7 +305,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     function _stale(address _index, Offer storage _offer, RiskLimits memory _limits) private view returns (bool) {
         // Quote staleness is measured against the same chain clock as publication.
         // forge-lint: disable-next-line(block-timestamp)
-        if (_limits.maxExposure == 0 || block.timestamp - _offer.postedAt > _limits.maxQuoteAge) return true;
+        if (_limits.maxExposure == 0 || block.timestamp >= _offer.validUntil) return true;
         IPriceIndex feed = IPriceIndex(_index);
 
         uint256 timestamp = _offer.postedAt;
@@ -305,11 +330,43 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         return change > Math.mulDiv(_previous, _limit, BASIS_POINTS);
     }
 
-    /// @notice Set the pricer and publish the new authorization.
+    /// @notice Require the premium to meet the owner's rate floor at full integer precision.
+    /// @param _premiumPerUnit Premium in USDC base units per cover unit.
+    /// @param _maximumPayoutPerUnit Ceiling minus strike, in USDC base units per cover unit.
+    /// @param _minPremiumRateBps Minimum premium in basis points of the maximum payout.
+    function _requirePremiumRate(uint128 _premiumPerUnit, uint128 _maximumPayoutPerUnit, uint16 _minPremiumRateBps)
+        private
+        pure
+    {
+        if (uint256(_premiumPerUnit) * BASIS_POINTS < uint256(_maximumPayoutPerUnit) * _minPremiumRateBps) {
+            revert UnderwriterVault__PremiumRateTooLow();
+        }
+    }
+
+    /// @notice Set the pricer and expiry together and publish the new authorization.
     /// @param _newPricer Account authorized to post offers, or zero to revoke it.
-    function _setPricer(address _newPricer) private {
+    /// @param _newPricerExpiry Future Unix timestamp at which pricing authority ends, ignored on revocation.
+    function _setPricer(address _newPricer, uint64 _newPricerExpiry) private {
+        if (_newPricer != address(0) && _newPricerExpiry <= block.timestamp) {
+            revert UnderwriterVault__InvalidPricerExpiry();
+        }
+
+        uint64 expiry = _newPricer == address(0) ? 0 : _newPricerExpiry;
         pricer = _newPricer;
-        emit PricerSet(_newPricer);
+        pricerExpiry = expiry;
+
+        emit PricerSet(_newPricer, expiry);
+    }
+
+    /// @notice Require the caller to be the currently authorized pricer.
+    function _requirePricer() private view {
+        if (msg.sender != pricer) revert UnderwriterVault__Unauthorized();
+        if (block.timestamp >= pricerExpiry) revert UnderwriterVault__PricerExpired();
+    }
+
+    /// @notice Require the vault owner or the currently authorized pricer.
+    function _requireOwnerOrPricer() private view {
+        if (msg.sender != owner) _requirePricer();
     }
 
     /// @notice Reject calls from accounts other than the vault owner.
@@ -355,7 +412,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     }
 
     /// @notice Validate and price a purchase against an active offer.
-    /// @dev Rejects stale offers, out-of-bound index history, and exposure above available capital or the index limit.
+    /// @dev Rejects sales when paused, expired or stale quotes, and exposure above available capital or the index limit.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
@@ -368,15 +425,18 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         view
         returns (uint256, uint256)
     {
+        if (salesPaused) revert UnderwriterVault__SalesPaused();
         _requireSale(_epoch);
         if (_units == 0 || _strike >= _ceiling) revert UnderwriterVault__InvalidOffer();
 
         Offer storage offer = offers[offerId(_epoch, _index, _strike, _ceiling)];
         RiskLimits memory limits = riskLimits[_index];
-        if (!offer.active || offer.premiumPerUnit < limits.minPremiumPerUnit) revert UnderwriterVault__InvalidOffer();
+        if (!offer.active) revert UnderwriterVault__InvalidOffer();
+        uint128 spread = _ceiling - _strike;
+        _requirePremiumRate(offer.premiumPerUnit, spread, limits.minPremiumRateBps);
         if (_stale(_index, offer, limits)) revert UnderwriterVault__StaleOffer();
 
-        uint256 maximumPayout = uint256(_ceiling - _strike) * _units;
+        uint256 maximumPayout = uint256(spread) * _units;
         if (maximumPayout > availableExposure(_index)) revert UnderwriterVault__InsufficientCapacity();
         uint256 premium = uint256(offer.premiumPerUnit) * _units;
 

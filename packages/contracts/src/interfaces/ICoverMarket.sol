@@ -117,7 +117,7 @@ interface ICoverMarket is IEpochClock {
 
     // ==================== User actions ====================
 
-    function createVault(address _pricer) external returns (IUnderwriterVault);
+    function createVault(address _pricer, uint64 _pricerExpiry) external returns (IUnderwriterVault);
     function buyCover(Order[] calldata _orders) external returns (uint256[] memory);
     function settleBatch(address _vault, uint256 _epoch, uint256 _limit) external;
     function settlePosition(uint256 _id) external;
