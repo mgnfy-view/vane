@@ -26,6 +26,17 @@ Group imports in this order, separated by blank lines:
 
 Use existing libraries under `src/libraries/` when they already implement the needed behavior. Extract new shared logic only when it has more than one real consumer or is independently security-critical; do not create speculative abstractions.
 
+## Library calls
+
+- Call every library function explicitly as `LibraryName.functionName(...)`. Pass the receiver as the first argument when the function takes one.
+- Omit `using ... for ...` directives, including global bindings and function or operator aliases. Call globally attached helpers through their library name. Import packages exposing free functions under a namespace and call through that namespace.
+
+```solidity
+SafeERC20.safeTransfer(_token, _receiver, _amount);
+Hedera.associate(address(usdc));
+SafeCast.toUint128(_value);
+```
+
 ## Naming
 
 - Use `PascalCase` for contracts, libraries, structs, and enums.
@@ -65,7 +76,6 @@ Use existing libraries under `src/libraries/` when they already implement the ne
 ## Validation and external calls
 
 - Prefer custom errors.
-- Call every library explicitly by name, passing the receiver as the first argument: use `SafeERC20.safeTransfer(_token, _receiver, _amount)` or `SafeCast.toUint128(_value)` rather than extension-method syntax. Do not add `using ... for ...` directives, including function or operator aliases. This also applies to globally attached helpers; call packages exposing free functions directly through an imported namespace.
 - Avoid modifiers; use focused internal validation functions unless inheritance or an external standard makes a modifier necessary.
 - Update internal state before untrusted external calls. If this ordering cannot be followed, document the reason, add explicit reentrancy mitigation, and test the reentrant path.
 - Treat token callbacks, ERC777 hooks, adapters, vaults, oracles, and arbitrary batch calls as untrusted boundaries.
