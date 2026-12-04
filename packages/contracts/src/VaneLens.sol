@@ -70,6 +70,8 @@ contract VaneLens is IVaneLens {
         result.feed = _terms.index;
         result.strike = _terms.strike;
         result.ceiling = _terms.ceiling;
+        // Each listed offer needs its own terms, capacity, and quote check.
+        // forge-lint: disable-start(calls-loop)
         bytes32 id = _vault.offerId(_epoch, result.feed, result.strike, result.ceiling);
         // The snapshot displays premium and expiry, and quote success determines whether it is live.
         // forge-lint: disable-next-line(unused-return)
@@ -79,6 +81,7 @@ contract VaneLens is IVaneLens {
         try _vault.quote(_epoch, result.feed, result.strike, result.ceiling, 1) returns (uint256, uint256) {
             result.live = true;
         } catch { }
+        // forge-lint: disable-end(calls-loop)
 
         return result;
     }
@@ -88,6 +91,8 @@ contract VaneLens is IVaneLens {
     /// @param _epoch Epoch to list.
     /// @return Published offers in first publication order.
     function _vaultOfferSnapshots(IVaneVault _vault, uint256 _epoch) private view returns (OfferSnapshot[] memory) {
+        // The board reads each vault's bounded list of offers for the epoch.
+        // forge-lint: disable-next-line(calls-loop)
         IVaneVault.OfferTerms[] memory terms = _vault.offerTerms(_epoch);
         OfferSnapshot[] memory result = new OfferSnapshot[](terms.length);
         for (uint256 i; i < terms.length; ++i) {
@@ -125,10 +130,13 @@ contract VaneLens is IVaneLens {
         FeedSnapshot[] memory result = new FeedSnapshot[](feedAddresses.length);
         for (uint256 i; i < feedAddresses.length; ++i) {
             IVaneFeed feed = IVaneFeed(feedAddresses[i]);
+            // Each snapshot reads data from its own approved feed.
+            // forge-lint: disable-start(calls-loop)
             // Feed summaries expose provider and model ID and omit the pricing URL.
             // forge-lint: disable-next-line(unused-return)
             (string memory provider, string memory modelId,) = feed.metadata();
             result[i] = FeedSnapshot(address(feed), provider, modelId, feed.currentPrice(), feed.observationCount());
+            // forge-lint: disable-end(calls-loop)
         }
 
         return result;
@@ -188,8 +196,11 @@ contract VaneLens is IVaneLens {
         result.feeds = new WalletFeed[](feedAddresses.length);
         for (uint256 i; i < feedAddresses.length; ++i) {
             address feed = feedAddresses[i];
+            // Wallet limits and usage are tracked separately for each feed.
+            // forge-lint: disable-start(calls-loop)
             (uint128 cap, bool explicit) = wallet.capFor(feed);
             result.feeds[i] = WalletFeed(feed, cap, explicit, wallet.coveredUnitsByEpoch(result.epoch, feed));
+            // forge-lint: disable-end(calls-loop)
         }
 
         return result;
@@ -217,8 +228,11 @@ contract VaneLens is IVaneLens {
         for (uint256 i; i < feedAddresses.length; ++i) {
             address feed = feedAddresses[i];
             IVaneVault.RiskLimits memory limits;
+            // Vault limits and locked collateral are tracked separately for each feed.
+            // forge-lint: disable-start(calls-loop)
             (limits.maxExposure, limits.minPremiumRateBps, limits.maxIndexMoveBps) = vault.riskLimits(feed);
             result.feeds[i] = VaultFeed(feed, limits, vault.lockedByIndex(feed));
+            // forge-lint: disable-end(calls-loop)
         }
 
         return result;

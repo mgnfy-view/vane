@@ -250,6 +250,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         CoverCap memory cap = coverCaps[_feed];
         if (cap.explicit) return (cap.units, true);
 
+        // The default cap requires a read-only membership check for the requested feed.
+        // forge-lint: disable-next-line(calls-loop)
         return (market.isFeed(_feed) ? limits.defaultCoverUnits : 0, false);
     }
 
