@@ -6,11 +6,11 @@ Vane Protocol lets AI agents buy cover for rising compute costs. Independent und
 
 | Path | Package | Planned responsibility |
 | --- | --- | --- |
-| `apps/mcp/` | `@vane/mcp` | MCP server for buyers, vault owners, and pricers over stdio and HTTP |
+| `packages/mcp/` | `@vane/mcp` | MCP server for buyers, vault owners, and pricers over stdio and HTTP |
 | `apps/dashboard/` | `@vane/dashboard` | Next.js dashboard for activity, approvals, positions, and market data |
 | `packages/contracts/` | `@vane/contracts` | Foundry project for model feeds, underwriter vaults, cover settlement, and policy wallets |
 
-Any compatible MCP client can connect to Vane MCP and use the tools its role allows. A first-party buyer or pricing agent can connect through the same interface.
+The MCP package is currently a scaffold for tools that compatible buyers and pricers can call.
 
 Solidity sources, tests, and deployment scripts live under `packages/contracts/`. See the [contracts guide](packages/contracts/README.md) for the Hedera integration, contract flows, and deployment inputs.
 

@@ -17,9 +17,9 @@ importers:
 
   apps/dashboard: {}
 
-  apps/mcp: {}
-
   packages/contracts: {}
+
+  packages/mcp: {}
 
 packages:
 
