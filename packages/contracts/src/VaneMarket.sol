@@ -4,9 +4,12 @@ pragma solidity 0.8.28;
 import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 import { IERC20Metadata } from "@openzeppelin-contracts/token/ERC20/extensions/IERC20Metadata.sol";
 
+import { Ownable } from "@openzeppelin-contracts/access/Ownable.sol";
+import { Ownable2Step } from "@openzeppelin-contracts/access/Ownable2Step.sol";
 import { SafeERC20 } from "@openzeppelin-contracts/token/ERC20/utils/SafeERC20.sol";
 import { ReentrancyGuard } from "@openzeppelin-contracts/utils/ReentrancyGuard.sol";
 import { Math } from "@openzeppelin-contracts/utils/math/Math.sol";
+import { EnumerableSet } from "@openzeppelin-contracts/utils/structs/EnumerableSet.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
@@ -18,7 +21,7 @@ import { VaneVault } from "src/VaneVault.sol";
 /// @author Sahil Gujrati (@mgnfy-view).
 /// @notice Sells fully collateralized cover and settles the completed interval.
 /// @dev All vaults use one epoch clock. The purchasing address pays the premium and receives the payout.
-contract VaneMarket is IVaneMarket, ReentrancyGuard {
+contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     // ==================== Types ====================
 
     /// @notice Position registry and settlement progress for one vault and epoch.
@@ -62,14 +65,20 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
     /// @notice Positions indexed by their market-wide identifiers.
     Position[] private positions;
 
+    /// @notice Feeds approved for new cover by the market owner.
+    EnumerableSet.AddressSet private registeredFeeds;
+
+    /// @notice Vaults registered by this market, in creation order.
+    address[] private registeredVaults;
+
     // ==================== Initialization ====================
 
     /// @notice Bind the market to six-decimal USDC and one repeating epoch clock.
-    /// @dev The first sale starts at a nonzero timestamp and all durations are positive.
-    /// Sales cannot overlap, and the capital window closes between settlements.
+    /// @dev The deployer owns the feed registry. The first sale starts at a nonzero timestamp and durations are positive.
+    ///      Sales cannot overlap, and the capital window closes between settlements.
     /// @param _token Native USDC token facade.
     /// @param _config Epoch boundaries.
-    constructor(IERC20 _token, EpochConfig memory _config) {
+    constructor(IERC20 _token, EpochConfig memory _config) Ownable(msg.sender) {
         if (
             address(_token) == address(0) || IERC20Metadata(address(_token)).decimals() != 6
                 || _config.firstSaleStart == 0 || _config.saleDuration == 0 || _config.settlementDuration == 0
@@ -81,6 +90,29 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
         saleDuration = _config.saleDuration;
         coverDuration = _config.coverDuration;
         settlementDuration = _config.settlementDuration;
+    }
+
+    // ==================== Configuration ====================
+
+    /// @notice Approve a feed for new cover.
+    /// @dev Only the market owner can add feeds. The feed must report the market's USDC address as its quote token.
+    /// @param _feed Feed to register.
+    function addFeed(address _feed) external {
+        _checkOwner();
+        if (_feed == address(0) || IVaneFeed(_feed).quoteToken() != address(usdc)) revert VaneMarket__InvalidFeed();
+        if (!EnumerableSet.add(registeredFeeds, _feed)) revert VaneMarket__FeedAlreadyExists();
+
+        emit FeedAdded(_feed);
+    }
+
+    /// @notice Disable a feed for new cover.
+    /// @dev Only the market owner can remove feeds. Existing positions still settle against this feed.
+    /// @param _feed Feed to remove.
+    function removeFeed(address _feed) external {
+        _checkOwner();
+        if (!EnumerableSet.remove(registeredFeeds, _feed)) revert VaneMarket__UnknownFeed();
+
+        emit FeedRemoved(_feed);
     }
 
     // ==================== User actions ====================
@@ -96,6 +128,7 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
         VaneVault vault = new VaneVault(usdc, msg.sender, _pricer, _pricerExpiry);
         vaultOf[msg.sender] = address(vault);
         isVault[address(vault)] = true;
+        registeredVaults.push(address(vault));
         vault.associateToken();
         emit VaultCreated(msg.sender, address(vault), _pricer);
 
@@ -235,6 +268,26 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
     }
 
     // ==================== External views ====================
+
+    /// @notice Check if the feed is approved for new cover.
+    /// @param _feed Feed address to look up.
+    /// @return Whether the feed is registered.
+    function isFeed(address _feed) external view returns (bool) {
+        return EnumerableSet.contains(registeredFeeds, _feed);
+    }
+
+    /// @notice Read all feeds currently approved for new cover.
+    /// @dev Removing a feed can change the order of the remaining entries.
+    /// @return Registered feed addresses.
+    function feeds() external view returns (address[] memory) {
+        return EnumerableSet.values(registeredFeeds);
+    }
+
+    /// @notice Read all vaults created by this market.
+    /// @return Registered vault addresses in creation order.
+    function vaults() external view returns (address[] memory) {
+        return registeredVaults;
+    }
 
     /// @notice Find the epoch currently open for buying cover.
     /// @dev The sale includes its start and excludes the start of cover.

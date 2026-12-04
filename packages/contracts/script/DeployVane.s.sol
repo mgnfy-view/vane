@@ -49,7 +49,7 @@ contract DeployVane is Script {
 
     // ==================== User actions ====================
 
-    /// @notice Deploy the initial market and index contracts.
+    /// @notice Deploy the initial market and register both model feeds.
     /// @dev Leaves vault creation and funding to each underwriter. Signing uses Foundry CLI wallet options.
     /// @return Newly deployed market.
     /// @return Factory bound to that market.
@@ -80,6 +80,8 @@ contract DeployVane is Script {
             address(config.usdc),
             config.secondModel
         );
+        market.addFeed(address(feeds[0]));
+        market.addFeed(address(feeds[1]));
         vm.stopBroadcast();
 
         return (market, factory, feeds);

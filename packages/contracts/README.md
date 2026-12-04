@@ -6,7 +6,7 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 | --- | --- |
 | `VaneFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
 | `VaneVault` | Holds USDC and tracks locked and deferred payouts. The owner sets per-model risk limits and delegates an expiring pricer key. The pricer posts and cancels offers inside those limits. |
-| `VaneMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
+| `VaneMarket` | Registers approved feeds, lists underwriter vaults, executes purchases, and settles positions against the epoch's fixed cover interval. |
 | `VaneWallet` | Enforces a shared premium budget per epoch and a cover-unit cap for each model feed. Agent purchases also require a current authorization, room under the agent's epoch allowance, and a premium rate within the cap for each order. |
 | `VaneWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
 
@@ -25,7 +25,9 @@ The market has one repeating series. Consecutive epochs start `VANE_COVER_SECOND
 3. A buyer can cover several models in one `VaneWallet.buyCover` batch. Each order names one model feed and one vault, sets a maximum premium, and settles against its own feed. If any order fails, the batch reverts in full. The market also accepts purchases funded directly by the caller. Payouts always go to the purchasing address.
 4. Once cover ends, anyone can submit `settleBatch(vault, epoch, limit)` to process up to `limit` position slots or `settlePosition(id)` for a single position. Batch calls resume from the saved cursor. `epochStatus(vault, epoch)` returns the sold and settled counts. Settlement remains available after the settlement window ends. A failed USDC delivery stays reserved for `claimPayout`.
 
-An underwriter enables a model by setting a positive `maxExposure` and `minPremiumRateBps` for a feed that declares the vault's USDC address. A rate of `1_000` requires a premium of at least 10% of the maximum payout, `ceiling − strike` per cover unit. The floor applies when posting and buying, so raising it also applies to open quotes. A zero exposure cap disables sales for that model.
+An underwriter enables a model by setting a positive `maxExposure` and `minPremiumRateBps` for a feed registered with the market. The market owner can add feeds that declare the market's USDC address. Removing a feed blocks new purchases across all vaults. Existing cover continues to settle against its original feed. Use `feeds()` to list approved feeds and `vaults()` to list created vaults.
+
+A rate of `1_000` requires a premium of at least 10% of the maximum payout, `ceiling − strike` per cover unit. The floor applies when posting and buying, so raising it also applies to open quotes. A zero exposure cap disables sales for that model.
 
 The owner supplies the pricer's expiry in Unix seconds at vault creation and can rotate or renew it with `setPricer(key, expiry)`. When the key expires, existing quotes remain eligible until their own expiry if they still pass the vault's risk checks. The owner or an active pricer can pause an individual offer or stop all new sales with `setSalesPaused(true)`. The owner can resume vault-wide sales. Existing cover can settle during a pause.
 
@@ -39,7 +41,7 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 
 ## Deployment and review
 
-`script/DeployVane.s.sol` creates the market, wallet factory, and two model feeds. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
+`script/DeployVane.s.sol` creates the market and wallet factory, then deploys and registers two model feeds. The broadcaster becomes the market owner and can transfer ownership through `transferOwnership` followed by `acceptOwnership` from the new owner. Copy [the environment example](.env.example) to `.env` and supply the deployment values. Export `HEDERA_RPC_URL` in your shell, then simulate with `forge script script/DeployVane.s.sol:DeployVane --rpc-url "$HEDERA_RPC_URL"`. The script accepts signing through Foundry's normal broadcast options.
 
 | Inputs | Meaning |
 | --- | --- |

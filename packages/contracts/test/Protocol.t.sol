@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import { Ownable } from "@openzeppelin-contracts/access/Ownable.sol";
 import { ERC20 } from "@openzeppelin-contracts/token/ERC20/ERC20.sol";
 import { Test } from "forge-std/src/Test.sol";
 import { HederaResponseCodes } from "hiero-contracts/contracts/common/HederaResponseCodes.sol";
@@ -144,6 +145,8 @@ contract ProtocolTest is Test {
             address(usdc),
             IVaneFeed.Metadata("Second Provider", "second-model", "https://example.com/second")
         );
+        market.addFeed(address(firstFeed));
+        market.addFeed(address(secondFeed));
 
         IVaneWallet.ModelCoverLimit[] memory modelLimits = new IVaneWallet.ModelCoverLimit[](2);
         modelLimits[0] = IVaneWallet.ModelCoverLimit(address(firstFeed), 24);
@@ -172,15 +175,95 @@ contract ProtocolTest is Test {
         assertEq(market.vaultOf(writer), address(vault));
         assertEq(HTS.associatedToken(address(vault)), address(usdc));
         assertEq(vault.pricerExpiry(), PRICER_EXPIRY);
+
+        address[] memory listedVaults = market.vaults();
+        assertEq(listedVaults.length, 2);
+        assertEq(listedVaults[0], address(vault));
+        assertEq(listedVaults[1], address(secondVault));
     }
 
-    function testCannotEnableSalesForDifferentQuoteToken() public {
+    function testCannotRegisterFeedWithDifferentQuoteToken() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(new MockUsdc()));
-        IVaneVault.RiskLimits memory limits = IVaneVault.RiskLimits(CAPITAL, 1_000, 100);
 
+        vm.expectRevert(IVaneMarket.VaneMarket__InvalidFeed.selector);
+        market.addFeed(address(index));
+    }
+
+    function testFeedRegistryListsActiveFeeds() public {
+        address feed = address(firstFeed);
+        assertTrue(market.isFeed(feed));
+        vm.expectRevert(IVaneMarket.VaneMarket__FeedAlreadyExists.selector);
+        market.addFeed(feed);
+
+        vm.expectEmit(true, false, false, false, address(market));
+        emit IVaneMarket.FeedRemoved(feed);
+        market.removeFeed(feed);
+        assertFalse(market.isFeed(feed));
+        address[] memory remaining = market.feeds();
+        assertEq(remaining.length, 1);
+        assertEq(remaining[0], address(secondFeed));
+
+        vm.expectRevert(IVaneMarket.VaneMarket__UnknownFeed.selector);
+        market.removeFeed(feed);
+
+        vm.expectEmit(true, false, false, false, address(market));
+        emit IVaneMarket.FeedAdded(feed);
+        market.addFeed(feed);
+        assertTrue(market.isFeed(feed));
+        assertEq(market.feeds().length, 2);
+    }
+
+    function testFeedRegistryFollowsTwoStepOwnership() public {
+        address feed = address(new UnresponsiveIndex(address(usdc)));
+        market.transferOwnership(writer);
+
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, writer));
+        vm.prank(writer);
+        market.addFeed(feed);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, writer));
+        vm.prank(writer);
+        market.removeFeed(address(firstFeed));
+
+        vm.prank(writer);
+        market.acceptOwnership();
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
+        market.addFeed(feed);
+        vm.prank(writer);
+        market.addFeed(feed);
+        assertTrue(market.isFeed(feed));
+    }
+
+    function testCannotEnableSalesForUnregisteredFeed() public {
+        UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
         vm.expectRevert(IVaneVault.VaneVault__InvalidConfiguration.selector);
         vm.prank(writer);
-        vault.setRiskLimits(address(index), limits);
+        vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));
+    }
+
+    function testRemovingFeedStopsPurchasesAndKeepsSettlementOpen() public {
+        _buy(vault, 0, 2);
+        _buy(vault, 0, 3);
+        address feed = address(firstFeed);
+        market.removeFeed(feed);
+
+        IVaneMarket.Order memory order = _order(vault, 0, 1);
+        vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
+        market.quote(order);
+        vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
+        market.buyCover(_single(order));
+        vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
+        _buy(vault, 0, 1);
+
+        vm.prank(writer);
+        vault.setRiskLimits(feed, IVaneVault.RiskLimits(0, 0, 0));
+
+        vm.warp(COVER_END);
+        market.settlePosition(0);
+        market.settleBatch(address(vault), 0, 2);
+        assertEq(market.positionAt(0).payout, 2e6);
+        assertEq(market.positionAt(1).payout, 3e6);
+        assertEq(vault.totalLocked(), 0);
+        assertEq(usdc.balanceOf(address(wallet)), 104e6);
     }
 
     function testAssociationFailureRollsBackRegistries() public {
@@ -199,6 +282,7 @@ contract ProtocolTest is Test {
         vm.prank(newOwner);
         market.createVault(pricer, PRICER_EXPIRY);
         assertEq(market.vaultOf(newOwner), address(0));
+        assertEq(market.vaults().length, 2);
     }
 
     function testCloneCannotBeReinitializedAndRegistryRejectsDuplicates() public {
@@ -317,6 +401,7 @@ contract ProtocolTest is Test {
 
     function testUnresponsiveIndexDoesNotBlockIndividualSettlementForAnotherIndex() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
+        market.addFeed(address(index));
         _setModelCoverLimit(address(index), 5);
         vm.prank(writer);
         vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));

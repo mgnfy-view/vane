@@ -10,6 +10,7 @@ import { SafeCast } from "@openzeppelin-contracts/utils/math/SafeCast.sol";
 
 import { IEpochClock } from "src/interfaces/IEpochClock.sol";
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
+import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 
 import { Hedera } from "src/libraries/Hedera.sol";
@@ -105,7 +106,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     }
 
     /// @notice Set the exposure cap, minimum premium rate, and index-move limit.
-    /// @dev Only the owner can set limits. Enabling sales requires an index quoted in this vault's USDC.
+    /// @dev Only the owner can set limits. Enabling sales requires a market-approved feed.
     ///      Zero exposure disables new sales and preserves existing obligations without querying the index.
     /// @param _index Index being looked up or covered.
     /// @param _limits Configured risk or purchase bounds.
@@ -113,9 +114,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         _requireOwner();
 
         if (
-            _index.code.length == 0
-                || (_limits.maxExposure != 0
-                    && (_limits.minPremiumRateBps == 0 || IVaneFeed(_index).quoteToken() != address(usdc)))
+            _index == address(0)
+                || (_limits.maxExposure != 0 && (_limits.minPremiumRateBps == 0 || !IVaneMarket(market).isFeed(_index)))
         ) revert VaneVault__InvalidConfiguration();
         riskLimits[_index] = _limits;
         emit RiskLimitsSet(_index, _limits);
@@ -387,7 +387,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     }
 
     /// @notice Validate and price a purchase against an active offer.
-    /// @dev Rejects sales when paused, expired or stale quotes, and exposure above available capital or the index limit.
+    /// @dev Requires an approved feed, a fresh offer, and room under the vault's capital and exposure limits.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
     /// @param _strike Payout strike in USDC base units per cover unit.
@@ -403,6 +403,7 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         if (salesPaused) revert VaneVault__SalesPaused();
         _requireSale(_epoch);
         if (_units == 0 || _strike >= _ceiling) revert VaneVault__InvalidOffer();
+        if (!IVaneMarket(market).isFeed(_index)) revert VaneVault__UnregisteredFeed();
 
         Offer storage offer = offers[offerId(_epoch, _index, _strike, _ceiling)];
         RiskLimits memory limits = riskLimits[_index];

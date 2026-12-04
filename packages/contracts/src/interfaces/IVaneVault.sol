@@ -102,6 +102,8 @@ interface IVaneVault {
     error VaneVault__InvalidPhase();
     /// @notice The offer is inactive or its terms fail validation.
     error VaneVault__InvalidOffer();
+    /// @notice The market has not approved this feed for new cover.
+    error VaneVault__UnregisteredFeed();
     /// @notice The premium is below the owner's minimum rate for the offer's maximum payout.
     error VaneVault__PremiumRateTooLow();
     /// @notice The offer needs a fresh index anchor before purchase.

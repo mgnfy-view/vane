@@ -68,6 +68,12 @@ interface IVaneMarket is IEpochClock {
 
     // ==================== Events ====================
 
+    /// @notice A USDC-quoted feed was approved for new cover.
+    /// @param _feed Registered feed.
+    event FeedAdded(address indexed _feed);
+    /// @notice A feed was disabled for new cover.
+    /// @param _feed Removed feed.
+    event FeedRemoved(address indexed _feed);
     /// @notice A new underwriter vault was registered and associated with USDC.
     /// @param _owner Owner of the vault or wallet.
     /// @param _vault Registered underwriter vault.
@@ -102,6 +108,12 @@ interface IVaneMarket is IEpochClock {
 
     /// @notice A dependency or policy input does not satisfy the contract's configuration constraints.
     error VaneMarket__InvalidConfiguration();
+    /// @notice The feed address is zero or the feed is quoted in a different token.
+    error VaneMarket__InvalidFeed();
+    /// @notice The feed is already registered.
+    error VaneMarket__FeedAlreadyExists();
+    /// @notice The feed is absent from the registry.
+    error VaneMarket__UnknownFeed();
     /// @notice The caller already has a registered vault.
     error VaneMarket__VaultAlreadyExists();
     /// @notice The address is not a vault deployed by this market.
@@ -115,6 +127,11 @@ interface IVaneMarket is IEpochClock {
     /// @notice The cover interval has not finished.
     error VaneMarket__CoverPeriodNotEnded();
 
+    // ==================== Configuration ====================
+
+    function addFeed(address _feed) external;
+    function removeFeed(address _feed) external;
+
     // ==================== User actions ====================
 
     function createVault(address _pricer, uint64 _pricerExpiry) external returns (IVaneVault);
@@ -124,6 +141,9 @@ interface IVaneMarket is IEpochClock {
 
     // ==================== Views ====================
 
+    function isFeed(address _feed) external view returns (bool);
+    function feeds() external view returns (address[] memory);
+    function vaults() external view returns (address[] memory);
     function quote(Order calldata _order) external view returns (uint256, uint256);
     function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256);
     function epochPositionAt(address _vault, uint256 _epoch, uint256 _index) external view returns (uint256);
