@@ -73,7 +73,6 @@ interface ICoverMarket is IEpochClock {
     /// @param _vault Registered underwriter vault.
     /// @param _pricer Account authorized to post offers.
     event VaultCreated(address indexed _owner, address indexed _vault, address indexed _pricer);
-
     /// @notice A purchase locked collateral and collected the premium.
     /// @param _positionId Global position identifier.
     /// @param _beneficiary Original cover buyer and payout recipient.
@@ -89,13 +88,11 @@ interface ICoverMarket is IEpochClock {
         uint256 _premium,
         uint256 _maximumPayout
     );
-
     /// @notice The market calculated and released the payout for a position.
     /// @param _positionId Global position identifier.
     /// @param _averagePrice Average index price used for settlement.
     /// @param _payout Calculated payout in USDC base units.
     event CoverSettled(uint256 indexed _positionId, uint256 _averagePrice, uint256 _payout);
-
     /// @notice All positions sold by this vault in the epoch were processed.
     /// @param _vault Registered underwriter vault.
     /// @param _epoch Target cover epoch.
@@ -105,21 +102,16 @@ interface ICoverMarket is IEpochClock {
 
     /// @notice A dependency or policy input does not satisfy the contract's configuration constraints.
     error CoverMarket__InvalidConfiguration();
-
     /// @notice The caller already has a registered vault.
     error CoverMarket__VaultAlreadyExists();
-
     /// @notice The address is not a vault deployed by this market.
     error CoverMarket__UnknownVault();
-
     /// @notice The purchase has no orders or the settlement limit is zero.
     error CoverMarket__EmptyBatch();
-
     /// @notice An order's premium exceeds its authorized maximum.
     /// @param _premium Total premium in USDC base units.
     /// @param _limit Configured bound for the operation.
     error CoverMarket__PremiumLimitExceeded(uint256 _premium, uint256 _limit);
-
     /// @notice The cover interval has not finished.
     error CoverMarket__CoverPeriodNotEnded();
 

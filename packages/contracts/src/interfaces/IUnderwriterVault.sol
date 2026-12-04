@@ -40,12 +40,10 @@ interface IUnderwriterVault {
     /// @notice The vault changed its pricing authority.
     /// @param _pricer Account authorized to post offers.
     event PricerSet(address indexed _pricer);
-
     /// @notice The owner set the limits for an index.
     /// @param _index Index being looked up or covered.
     /// @param _limits Configured risk or purchase bounds.
     event RiskLimitsSet(address indexed _index, RiskLimits _limits);
-
     /// @notice The pricer published an offer and its index anchor.
     /// @param _epoch Target cover epoch.
     /// @param _index Index being looked up or covered.
@@ -63,34 +61,27 @@ interface IUnderwriterVault {
         uint128 _premiumPerUnit,
         uint256 _indexPrice
     );
-
     /// @notice An offer was disabled.
     /// @param _offerId Key derived from the epoch, index, strike, and ceiling.
     event OfferPaused(bytes32 indexed _offerId);
-
     /// @notice The owner deposited USDC into the vault.
     /// @param _amount Amount recorded or transferred, in base units.
     event CapitalDeposited(uint256 _amount);
-
     /// @notice The owner withdrew unreserved USDC.
     /// @param _amount Amount recorded or transferred, in base units.
     event CapitalWithdrawn(uint256 _amount);
-
     /// @notice USDC was reserved to cover a new position's maximum payout.
     /// @param _index Index being looked up or covered.
     /// @param _amount Amount recorded or transferred, in base units.
     event ExposureLocked(address indexed _index, uint256 _amount);
-
     /// @notice A settled position's maximum payout was released from open exposure.
     /// @param _index Index being looked up or covered.
     /// @param _amount Amount recorded or transferred, in base units.
     event ExposureReleased(address indexed _index, uint256 _amount);
-
     /// @notice A payout transfer failed and its amount was reserved for later delivery.
     /// @param _beneficiary Original cover buyer and payout recipient.
     /// @param _amount Amount recorded or transferred, in base units.
     event PayoutDeferred(address indexed _beneficiary, uint256 _amount);
-
     /// @notice A deferred payout was delivered.
     /// @param _beneficiary Original cover buyer and payout recipient.
     /// @param _amount Amount recorded or transferred, in base units.
@@ -100,28 +91,20 @@ interface IUnderwriterVault {
 
     /// @notice The caller does not have the required role.
     error UnderwriterVault__Unauthorized();
-
     /// @notice A dependency or policy input does not satisfy the contract's configuration constraints.
     error UnderwriterVault__InvalidConfiguration();
-
     /// @notice The action is unavailable in the current epoch or phase.
     error UnderwriterVault__InvalidPhase();
-
     /// @notice The offer is inactive or its terms fail validation.
     error UnderwriterVault__InvalidOffer();
-
     /// @notice The offer needs a fresh index anchor before purchase.
     error UnderwriterVault__StaleOffer();
-
     /// @notice The price change exceeds the configured relative bound.
     error UnderwriterVault__PriceChangeExceedsLimit();
-
     /// @notice Free capital or the remaining index limit cannot cover the requested amount.
     error UnderwriterVault__InsufficientCapacity();
-
     /// @notice The vault still has unsettled exposure.
     error UnderwriterVault__OutstandingCover();
-
     /// @notice The requested payout exceeds the reserved liability.
     error UnderwriterVault__InvalidSettlement();
 

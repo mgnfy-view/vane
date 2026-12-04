@@ -70,6 +70,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @param _initialPricer Initial account authorized to post offers.
     constructor(IERC20 _token, address _vaultOwner, address _initialPricer) {
         if (_vaultOwner == address(0) || _initialPricer == address(0)) revert UnderwriterVault__InvalidConfiguration();
+
         usdc = _token;
         owner = _vaultOwner;
         market = msg.sender;
@@ -121,8 +122,8 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @param _amount Amount recorded or transferred, in base units.
     function depositCapital(uint256 _amount) external nonReentrant {
         _requireOwner();
-
         _requireCapitalWindow();
+
         SafeERC20.safeTransferFrom(usdc, msg.sender, address(this), _amount);
         emit CapitalDeposited(_amount);
     }
@@ -132,8 +133,8 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @param _amount Amount recorded or transferred, in base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {
         _requireOwner();
-
         _requireWithdrawalWindow();
+
         if (_amount > availableCapital()) revert UnderwriterVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
         emit CapitalWithdrawn(_amount);
@@ -207,6 +208,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         totalLocked += maximumPayout;
         lockedByIndex[_index] += maximumPayout;
         emit ExposureLocked(_index, maximumPayout);
+
         return (premium, maximumPayout);
     }
 
@@ -287,6 +289,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
             timestamp = feed.nextUpdateAfter(timestamp);
             if (timestamp == 0) return false;
         }
+
         // Require a fresh quote when too much index history has accumulated to check within the bound.
         return true;
     }
@@ -298,6 +301,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     /// @return Whether the move exceeds the bound.
     function _outsideBand(uint256 _previous, uint256 _current, uint32 _limit) private pure returns (bool) {
         uint256 change = _current > _previous ? _current - _previous : _previous - _current;
+
         return change > Math.mulDiv(_previous, _limit, BASIS_POINTS);
     }
 
@@ -325,6 +329,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     function availableCapital() public view returns (uint256) {
         uint256 balance = usdc.balanceOf(address(this));
         uint256 reserved = totalLocked + totalClaimable;
+
         return balance > reserved ? balance - reserved : 0;
     }
 
@@ -335,6 +340,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
     function availableExposure(address _index) public view returns (uint256) {
         uint256 limit = riskLimits[_index].maxExposure;
         uint256 used = lockedByIndex[_index];
+
         return Math.min(limit > used ? limit - used : 0, availableCapital());
     }
 
@@ -373,6 +379,7 @@ contract UnderwriterVault is IUnderwriterVault, ReentrancyGuard {
         uint256 maximumPayout = uint256(_ceiling - _strike) * _units;
         if (maximumPayout > availableExposure(_index)) revert UnderwriterVault__InsufficientCapacity();
         uint256 premium = uint256(offer.premiumPerUnit) * _units;
+
         return (premium, maximumPayout);
     }
 }

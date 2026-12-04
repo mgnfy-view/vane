@@ -119,7 +119,6 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @return Index of the most recent observation at or before the timestamp.
     function _observationIndexAt(uint256 _timestamp) private view returns (uint256) {
         uint256 low = 0;
-
         // Projection is limited to elapsed time on the same clock used for observations.
         // forge-lint: disable-next-line(block-timestamp)
         if (_timestamp > block.timestamp) revert ModelFeed__FutureTimestamp(_timestamp);
@@ -134,6 +133,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
                 high = mid;
             }
         }
+
         return low;
     }
 
@@ -146,6 +146,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
         // ReporterSet records the authorization change below.
         // forge-lint: disable-next-line(missing-events-access-control)
         isReporter[_reporter] = _authorized;
+
         emit ReporterSet(_reporter, _authorized);
     }
 
@@ -153,6 +154,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @param _newMaxChangeBps New maximum relative change, in basis points.
     function _setMaxChange(uint32 _newMaxChangeBps) private {
         maxChangeBps = _newMaxChangeBps;
+
         emit MaxChangeSet(_newMaxChangeBps);
     }
 
@@ -162,6 +164,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @param _cumulative Price-time integral through the checkpoint.
     function _recordObservation(uint64 _timestamp, uint192 _price, uint256 _cumulative) private {
         observations.push(Observation(_timestamp, _price, _cumulative));
+
         emit PriceReported(_timestamp, _price, _cumulative);
     }
 
@@ -202,7 +205,9 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @return Observation timestamp, or zero if there is no later report.
     function nextUpdateAfter(uint256 _timestamp) external view returns (uint256) {
         if (_timestamp < observations[0].timestamp) return observations[0].timestamp;
+
         uint256 next = _observationIndexAt(_timestamp) + 1;
+
         return next < observations.length ? observations[next].timestamp : 0;
     }
 
@@ -225,6 +230,7 @@ contract ModelFeed is IModelFeed, Ownable2Step {
     /// @return Cumulative price multiplied by elapsed seconds.
     function cumulativePriceAt(uint256 _timestamp) public view returns (uint256) {
         uint256 index = _observationIndexAt(_timestamp);
+
         return _accrue(observations[index], SafeCast.toUint64(_timestamp));
     }
 }

@@ -95,6 +95,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         isVault[address(vault)] = true;
         vault.associateToken();
         emit VaultCreated(msg.sender, address(vault), _pricer);
+
         return vault;
     }
 
@@ -109,6 +110,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         for (uint256 i; i < _orders.length; ++i) {
             positionIds[i] = _buy(_orders[i], msg.sender);
         }
+
         return positionIds;
     }
 
@@ -177,6 +179,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         _batches[_order.vault][_order.epoch].positionIds.push(id);
         SafeERC20.safeTransferFrom(usdc, _beneficiary, _order.vault, premium);
         emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
+
         return id;
     }
 
@@ -219,6 +222,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         // Settlement requires a complete interval on the index clock.
         // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp < end) revert CoverMarket__CoverPeriodNotEnded();
+
         return (start, end);
     }
 
@@ -227,6 +231,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @return Registered vault.
     function _registeredVault(address _vault) private view returns (UnderwriterVault) {
         if (!isVault[_vault]) revert CoverMarket__UnknownVault();
+
         return UnderwriterVault(payable(_vault));
     }
 
@@ -240,6 +245,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         if (timestamp < firstSaleStart) return true;
 
         (,, uint256 firstCoverEnd,) = epochTimes(0);
+
         return timestamp >= firstCoverEnd && (timestamp - firstCoverEnd) % coverDuration < settlementDuration;
     }
 
@@ -250,6 +256,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @return Maximum payout in USDC base units.
     function quote(Order calldata _order) external view returns (uint256, uint256) {
         UnderwriterVault vault = _registeredVault(_order.vault);
+
         return vault.quote(_order.epoch, _order.index, _order.strike, _order.ceiling, _order.units);
     }
 
@@ -260,6 +267,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
     /// @return Number of positions settled.
     function epochStatus(address _vault, uint256 _epoch) external view returns (uint256, uint256) {
         VaultEpoch storage batch = _batches[_vault][_epoch];
+
         return (batch.positionIds.length, batch.settledCount);
     }
 
@@ -293,6 +301,7 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         uint256 coverStart = saleStart + saleDuration;
         uint256 coverEnd = coverStart + coverDuration;
         uint256 settlementEnd = coverEnd + settlementDuration;
+
         return (saleStart, coverStart, coverEnd, settlementEnd);
     }
 }

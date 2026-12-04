@@ -35,11 +35,9 @@ interface IModelFeed is IPriceIndex {
     /// @param _reporter Account whose reporting authorization is recorded.
     /// @param _authorized Whether the account may publish reports.
     event ReporterSet(address indexed _reporter, bool _authorized);
-
     /// @notice The owner updated the relative report bound.
     /// @param _maxChangeBps Maximum relative movement, in basis points.
     event MaxChangeSet(uint32 _maxChangeBps);
-
     /// @notice A price checkpoint was recorded.
     /// @param _timestamp Unix timestamp in seconds.
     /// @param _price Price in USDC base units per million output tokens.
@@ -50,38 +48,29 @@ interface IModelFeed is IPriceIndex {
 
     /// @notice The reporter address is zero.
     error ModelFeed__InvalidReporter();
-
     /// @notice The caller lacks reporting authority.
     /// @param _reporter Account whose reporting authorization is recorded.
     error ModelFeed__UnauthorizedReporter(address _reporter);
-
     /// @notice A report or initial checkpoint supplied a zero price.
     error ModelFeed__InvalidPrice();
-
     /// @notice The quote token address is zero.
     error ModelFeed__InvalidQuoteToken();
-
     /// @notice A required metadata field is empty.
     error ModelFeed__InvalidMetadata();
-
     /// @notice The next observation timestamp is not strictly later than the last one.
     /// @param _timestamp Unix timestamp in seconds.
     error ModelFeed__TimestampAlreadyReported(uint256 _timestamp);
-
     /// @notice The price change exceeds the configured relative bound.
     /// @param _previousPrice Price in the preceding observation.
     /// @param _newPrice Proposed new price.
     /// @param _maxChangeBps Maximum relative movement, in basis points.
     error ModelFeed__PriceChangeExceedsLimit(uint192 _previousPrice, uint192 _newPrice, uint32 _maxChangeBps);
-
     /// @notice The requested timestamp predates the feed's initial observation.
     /// @param _timestamp Unix timestamp in seconds.
     error ModelFeed__TimestampBeforeFirstObservation(uint256 _timestamp);
-
     /// @notice The requested timestamp is in the future.
     /// @param _timestamp Unix timestamp in seconds.
     error ModelFeed__FutureTimestamp(uint256 _timestamp);
-
     /// @notice The requested averaging interval is empty, reversed, or outside observable history.
     /// @param _start Inclusive interval start in Unix seconds.
     /// @param _end Exclusive interval end in Unix seconds.
