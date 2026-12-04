@@ -18,7 +18,7 @@ This keeps the index tied to changes in the provider's published API price. Prem
 
 ## Purchase and settlement
 
-The market has one repeating series. Consecutive epochs start `VANE_COVER_SECONDS` apart. Each cover period starts as the previous one ends, so someone who buys both has uninterrupted cover. A sale opens `VANE_SALE_SECONDS` before its cover starts and closes at the start. The prior epoch can settle while the next epoch is covered. Use `epochTimes(epoch)` to read the four boundaries of the target epoch.
+The market has one repeating series. Consecutive epochs start `VANE_COVER_SECONDS` apart. Each cover period starts as the previous one ends, so someone who buys both has uninterrupted cover. A sale opens `VANE_SALE_SECONDS` before its cover starts and closes at the start. The prior epoch can settle while the next epoch is covered. Use `currentSaleEpoch()` to find the epoch open for purchases, and use `epochTimes(epoch)` to read its four boundaries. Read the epoch from `currentSaleEpoch()` only when `open` is true, since epoch zero is also a valid sale.
 
 1. All vaults share the market's immutable epoch clock, so split purchases consume one wallet budget per epoch. The vault reserves capital across all outstanding positions, including renewals bought during current cover. A direct USDC transfer to the vault increases its available capital. Owners can withdraw available capital before the first sale or during any settlement window. Open exposure and deferred payouts stay reserved.
 2. During a sale, the pricer posts a premium per unit and a `validUntil` timestamp for each epoch, model feed, strike, and ceiling. A quote lapses at that timestamp. The vault enforces the owner's premium-rate floor, remaining exposure, and repricing bound. It checks recorded price movements since the quote, so a return to the quoted price does not revive an out-of-band offer. More than 16 recorded updates require a fresh quote.
@@ -42,8 +42,8 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 | Inputs | Meaning |
 | --- | --- |
 | `VANE_USDC` | Native USDC facade address for the selected Hedera network, shared by the market and both model feeds |
-| `VANE_FIRST_SALE_START` | Future Unix timestamp with time for vault setup and funding |
-| `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Sale lead time, cover length and spacing between epochs, and settlement window length. Set the sale lead time below the cover length to open each renewal partway through current cover. |
+| `VANE_FIRST_SALE_START` | Nonzero future Unix timestamp with time for vault setup and funding |
+| `VANE_SALE_SECONDS`, `VANE_COVER_SECONDS`, `VANE_SETTLEMENT_SECONDS` | Positive durations in seconds. The sale lead time can be at most the cover length. The settlement window must be shorter than the cover length. |
 | `VANE_FEED_OWNER`, `VANE_REPORTER`, `VANE_FEED_MAX_CHANGE_BPS` | Feed administration and authorized reporting configuration |
 | `VANE_FIRST_MODEL_PRICE`, `VANE_SECOND_MODEL_PRICE` | Initial prices of the two model feeds |
 | `VANE_FIRST_MODEL_PROVIDER`, `VANE_SECOND_MODEL_PROVIDER` | Provider names |

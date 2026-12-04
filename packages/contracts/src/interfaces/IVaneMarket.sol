@@ -14,13 +14,13 @@ interface IVaneMarket is IEpochClock {
 
     /// @notice Deployment parameters for sale, cover, and settlement windows.
     struct EpochConfig {
-        /// @notice Unix timestamp of the first sale window.
+        /// @notice Nonzero Unix timestamp of the first sale window.
         uint64 firstSaleStart;
-        /// @notice Length of sales in seconds.
+        /// @notice Length of sales in seconds, at most the cover duration.
         uint64 saleDuration;
         /// @notice Length of each averaging interval and the spacing between consecutive sales.
         uint64 coverDuration;
-        /// @notice Length of the settlement window in seconds.
+        /// @notice Length of the settlement window in seconds, strictly shorter than the cover duration.
         uint64 settlementDuration;
     }
 

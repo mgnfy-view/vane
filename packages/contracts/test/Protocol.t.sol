@@ -386,6 +386,37 @@ contract ProtocolTest is Test {
         assertEq(nextSettlementEnd, NEXT_COVER_END + market.settlementDuration());
     }
 
+    function testRejectsZeroFirstSaleStart() public {
+        vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
+        new VaneMarket(usdc, IVaneMarket.EpochConfig(0, 100, 200, 100));
+    }
+
+    function testRejectsSaleLongerThanCover() public {
+        vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
+        new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 201, 200, 100));
+    }
+
+    function testRejectsSettlementAsLongAsCover() public {
+        vm.expectRevert(IVaneMarket.VaneMarket__InvalidConfiguration.selector);
+        new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 100, 200, 200));
+    }
+
+    function testCurrentSaleEpochUsesInclusiveStartAndExclusiveEnd() public {
+        _assertSaleEpoch(market, SALE_START - 1, false, 0);
+        _assertSaleEpoch(market, SALE_START, true, 0);
+        _assertSaleEpoch(market, COVER_START - 1, true, 0);
+        _assertSaleEpoch(market, COVER_START, false, 0);
+        _assertSaleEpoch(market, NEXT_SALE_START, true, 1);
+        _assertSaleEpoch(market, COVER_END, false, 0);
+    }
+
+    function testCurrentSaleEpochSwitchesAtBoundaryForBackToBackSales() public {
+        VaneMarket backToBack = new VaneMarket(usdc, IVaneMarket.EpochConfig(SALE_START, 200, 200, 199));
+
+        _assertSaleEpoch(backToBack, NEXT_SALE_START - 1, true, 0);
+        _assertSaleEpoch(backToBack, NEXT_SALE_START, true, 1);
+    }
+
     function testRenewalDuringCoverReservesAndSettlesBothEpochsSeparately() public {
         vm.prank(writer);
         vault.setRiskLimits(address(firstFeed), IVaneVault.RiskLimits(18e6, 1_000, 100, 100));
@@ -872,6 +903,14 @@ contract ProtocolTest is Test {
         vm.expectRevert(IVaneVault.VaneVault__InvalidOffer.selector);
         vm.prank(pricer);
         vault.postPrice(0, address(secondFeed), STRIKE, CEILING, PREMIUM, SALE_START + QUOTE_LIFETIME);
+    }
+
+    function _assertSaleEpoch(IVaneMarket _market, uint256 _timestamp, bool _open, uint256 _epoch) private {
+        vm.warp(_timestamp);
+        (bool open, uint256 epoch) = _market.currentSaleEpoch();
+
+        assertEq(open, _open);
+        assertEq(epoch, _epoch);
     }
 
     function _setModelCoverLimit(address _index, uint128 _maxCoverUnits) private {

@@ -65,13 +65,15 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
     // ==================== Initialization ====================
 
     /// @notice Bind the market to six-decimal USDC and one repeating epoch clock.
-    /// @dev Each window must have a positive duration.
+    /// @dev The first sale starts at a nonzero timestamp and all durations are positive.
+    /// Sales cannot overlap, and the capital window closes between settlements.
     /// @param _token Native USDC token facade.
     /// @param _config Epoch boundaries.
     constructor(IERC20 _token, EpochConfig memory _config) {
         if (
             address(_token) == address(0) || IERC20Metadata(address(_token)).decimals() != 6
-                || _config.saleDuration == 0 || _config.coverDuration == 0 || _config.settlementDuration == 0
+                || _config.firstSaleStart == 0 || _config.saleDuration == 0 || _config.settlementDuration == 0
+                || _config.saleDuration > _config.coverDuration || _config.settlementDuration >= _config.coverDuration
         ) revert VaneMarket__InvalidConfiguration();
 
         usdc = _token;
@@ -233,6 +235,20 @@ contract VaneMarket is IVaneMarket, ReentrancyGuard {
     }
 
     // ==================== External views ====================
+
+    /// @notice Find the epoch currently open for buying cover.
+    /// @dev The sale includes its start and excludes the start of cover.
+    /// @return open Whether any sale window is open.
+    /// @return epoch The zero-based epoch on sale, or zero when closed.
+    function currentSaleEpoch() external view returns (bool open, uint256 epoch) {
+        uint256 timestamp = block.timestamp;
+        if (timestamp < firstSaleStart) return (false, 0);
+
+        uint256 elapsed = timestamp - firstSaleStart;
+        if (elapsed % coverDuration >= saleDuration) return (false, 0);
+
+        return (true, elapsed / coverDuration);
+    }
 
     /// @notice Check whether the market is before the first sale or in any epoch's settlement window.
     /// @dev Settlement windows repeat at every cover end, including while the next epoch is covered.
