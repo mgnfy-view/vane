@@ -27,7 +27,7 @@ interface IVaneWalletFactory {
         address _agent,
         uint64 _agentExpiry,
         IVaneWallet.Limits calldata _limits,
-        IVaneWallet.ModelCoverLimit[] calldata _modelCoverLimits
+        IVaneWallet.CoverCapInput[] calldata _coverCaps
     ) external returns (IVaneWallet);
 
     // ==================== Views ====================

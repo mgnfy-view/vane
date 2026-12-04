@@ -44,11 +44,11 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
     /// @notice First Unix second at which the agent is inactive, or zero when revoked.
     uint64 public agentExpiry;
 
-    /// @notice Wallet owner's current premium constraints.
+    /// @notice Wallet owner's current purchase constraints.
     Limits public limits;
 
-    /// @notice Maximum whole cover units per epoch for each model feed. Zero disables purchases.
-    mapping(address index => uint128 maxCoverUnits) public modelCoverLimits;
+    /// @notice Explicit cover cap overrides by model feed.
+    mapping(address feed => CoverCap cap) public coverCaps;
 
     /// @notice Premium paid for purchases in each epoch, in USDC base units.
     mapping(uint256 epoch => uint256 premium) public premiumByEpoch;
@@ -76,14 +76,14 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
     /// @param _walletOwner Owner and withdrawal beneficiary.
     /// @param _initialAgent Initial key authorized to buy cover.
     /// @param _initialAgentExpiry Agent's expiry in Unix seconds. Ignored when the agent address is zero.
-    /// @param _initialLimits Owner's initial epoch limits and agent purchase limits.
-    /// @param _initialModelCoverLimits Initial cover caps by model feed.
+    /// @param _initialLimits Owner's initial epoch budget, agent limits, and default per-feed cap.
+    /// @param _initialCoverCaps Optional initial cap overrides by model feed.
     function initialize(
         address _walletOwner,
         address _initialAgent,
         uint64 _initialAgentExpiry,
         Limits calldata _initialLimits,
-        ModelCoverLimit[] calldata _initialModelCoverLimits
+        CoverCapInput[] calldata _initialCoverCaps
     ) external {
         if (msg.sender != factory || owner != address(0) || _walletOwner == address(0)) {
             revert VaneWallet__InvalidInitialization();
@@ -92,7 +92,7 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         owner = _walletOwner;
         _setAgent(_initialAgent, _initialAgentExpiry);
         _setLimits(_initialLimits);
-        _setModelCoverLimits(_initialModelCoverLimits);
+        _setCoverCaps(_initialCoverCaps);
         Hedera.associate(address(usdc));
 
         emit WalletInitialized(_walletOwner, _initialAgent);
@@ -110,7 +110,7 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         _setAgent(_newAgent, _newAgentExpiry);
     }
 
-    /// @notice Set the premium limits that apply to future purchases.
+    /// @notice Set the premium limits and default per-feed cap that apply to future purchases.
     /// @dev Only the owner can change limits. Existing usage remains counted.
     /// @param _newLimits Replacement purchase bounds.
     function setLimits(Limits calldata _newLimits) external {
@@ -119,13 +119,27 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         _setLimits(_newLimits);
     }
 
-    /// @notice Update the per-epoch cover caps for the given model feeds.
+    /// @notice Set explicit per-epoch cover caps for the supplied model feeds.
     /// @dev Only the owner can update caps. Existing purchases still count toward the updated caps.
-    /// @param _newModelCoverLimits Model feed addresses and their new caps. Zero disables purchases for a feed.
-    function setModelCoverLimits(ModelCoverLimit[] calldata _newModelCoverLimits) external {
+    /// @param _newCaps Model feed addresses and their new caps. Zero disables purchases for a feed.
+    function setCoverCaps(CoverCapInput[] calldata _newCaps) external {
         _requireOwner();
 
-        _setModelCoverLimits(_newModelCoverLimits);
+        _setCoverCaps(_newCaps);
+    }
+
+    /// @notice Clear explicit caps so registered feeds use the wallet default.
+    /// @dev Only the owner can clear caps. Existing purchases still count toward the effective cap.
+    /// @param _feeds Model feed addresses whose overrides should be cleared.
+    function clearCoverCaps(address[] calldata _feeds) external {
+        _requireOwner();
+
+        for (uint256 i; i < _feeds.length; ++i) {
+            address feed = _feeds[i];
+            delete coverCaps[feed];
+
+            emit CoverCapSet(feed, false, 0);
+        }
     }
 
     // ==================== User actions ====================
@@ -162,9 +176,7 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
             IVaneMarket.Order calldata order = _orders[i];
             if (order.epoch != epoch) revert VaneWallet__EpochMismatch();
 
-            uint256 covered = coveredUnitsByEpoch[epoch][order.index] + order.units;
-            if (covered > modelCoverLimits[order.index]) revert VaneWallet__ModelCoverLimitExceeded(order.index);
-            coveredUnitsByEpoch[epoch][order.index] = covered;
+            _recordCoverUnits(epoch, order.index, order.units);
 
             (uint256 price, uint256 maximumPayout) = market.quote(order);
             if (price > order.maxPremium) {
@@ -199,6 +211,30 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
     // ==================== Internal functions ====================
 
+    /// @notice Count the order's cover units against the effective cap for its feed and epoch.
+    /// @param _epoch Epoch covered by the order.
+    /// @param _feed Feed covered by the order.
+    /// @param _units Whole cover units requested.
+    function _recordCoverUnits(uint256 _epoch, address _feed, uint128 _units) private {
+        uint256 used = coveredUnitsByEpoch[_epoch][_feed];
+        uint256 covered = used + _units;
+        (uint128 cap,) = _capFor(_feed);
+        if (covered > cap) revert VaneWallet__ModelCoverLimitExceeded(_feed, used, _units, cap);
+
+        coveredUnitsByEpoch[_epoch][_feed] = covered;
+    }
+
+    /// @notice Resolve a feed's override or its default cap.
+    /// @param _feed Model feed address.
+    /// @return Effective cap in whole cover units per epoch.
+    /// @return Whether the cap is an explicit override.
+    function _capFor(address _feed) private view returns (uint128, bool) {
+        CoverCap memory cap = coverCaps[_feed];
+        if (cap.explicit) return (cap.units, true);
+
+        return (market.isFeed(_feed) ? limits.defaultCoverUnits : 0, false);
+    }
+
     /// @notice Set the agent key and expiry together and emit the new authorization.
     /// @param _newAgent Agent key, or zero to disable agent purchases.
     /// @param _newAgentExpiry Future Unix timestamp at which agent purchases stop, ignored on revocation.
@@ -222,19 +258,30 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         emit LimitsSet(_newLimits);
     }
 
-    /// @notice Store the latest cover cap for each supplied model feed.
-    /// @param _newModelCoverLimits Model feed addresses and their new caps.
-    function _setModelCoverLimits(ModelCoverLimit[] calldata _newModelCoverLimits) private {
-        for (uint256 i; i < _newModelCoverLimits.length; ++i) {
-            ModelCoverLimit calldata modelLimit = _newModelCoverLimits[i];
-            modelCoverLimits[modelLimit.index] = modelLimit.maxCoverUnits;
+    /// @notice Store an explicit cover cap for each supplied model feed.
+    /// @param _newCaps Model feed addresses and their new explicit caps.
+    function _setCoverCaps(CoverCapInput[] calldata _newCaps) private {
+        for (uint256 i; i < _newCaps.length; ++i) {
+            CoverCapInput calldata cap = _newCaps[i];
+            coverCaps[cap.feed] = CoverCap(true, cap.units);
 
-            emit ModelCoverLimitSet(modelLimit.index, modelLimit.maxCoverUnits);
+            emit CoverCapSet(cap.feed, true, cap.units);
         }
     }
 
     /// @notice Reject calls from accounts other than the wallet owner.
     function _requireOwner() private view {
         if (msg.sender != owner) revert VaneWallet__Unauthorized();
+    }
+
+    // ==================== External views ====================
+
+    /// @notice Resolve the cap used to check purchases for a model feed.
+    /// @dev An override takes precedence. The default applies to registered feeds. Purchases also require registration.
+    /// @param _feed Model feed address.
+    /// @return Effective cap in whole cover units per epoch.
+    /// @return Whether the cap is an explicit override.
+    function capFor(address _feed) external view returns (uint128, bool) {
+        return _capFor(_feed);
     }
 }

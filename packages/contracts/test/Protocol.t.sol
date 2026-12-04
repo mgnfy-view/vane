@@ -100,6 +100,7 @@ contract ProtocolTest is Test {
     uint128 private constant CEILING = 4e6;
     uint128 private constant PREMIUM = 0.2e6;
     uint128 private constant CAPITAL = 100e6;
+    uint128 private constant DEFAULT_COVER_UNITS = 24;
 
     MockTokenService private constant HTS = MockTokenService(address(0x167));
 
@@ -150,11 +151,11 @@ contract ProtocolTest is Test {
         market.addFeed(address(firstFeed));
         market.addFeed(address(secondFeed));
 
-        IVaneWallet.ModelCoverLimit[] memory modelLimits = new IVaneWallet.ModelCoverLimit[](2);
-        modelLimits[0] = IVaneWallet.ModelCoverLimit(address(firstFeed), 24);
-        modelLimits[1] = IVaneWallet.ModelCoverLimit(address(secondFeed), 12);
+        IVaneWallet.CoverCapInput[] memory caps = new IVaneWallet.CoverCapInput[](1);
+        caps[0] = IVaneWallet.CoverCapInput(address(secondFeed), 12);
         vm.prank(buyer);
-        wallet = factory.createWallet(agent, AGENT_EXPIRY, IVaneWallet.Limits(10e6, 3e6, 2_000), modelLimits);
+        wallet =
+            factory.createWallet(agent, AGENT_EXPIRY, IVaneWallet.Limits(10e6, 3e6, 2_000, DEFAULT_COVER_UNITS), caps);
         usdc.mint(address(wallet), 100e6);
 
         vault = _fundVault(writer, false);
@@ -172,8 +173,12 @@ contract ProtocolTest is Test {
         assertEq(wallet.owner(), buyer);
         assertEq(wallet.agent(), agent);
         assertEq(wallet.agentExpiry(), AGENT_EXPIRY);
-        assertEq(wallet.modelCoverLimits(address(firstFeed)), 24);
-        assertEq(wallet.modelCoverLimits(address(secondFeed)), 12);
+        (uint128 defaultCap, bool defaultExplicit) = wallet.capFor(address(firstFeed));
+        assertEq(defaultCap, DEFAULT_COVER_UNITS);
+        assertFalse(defaultExplicit);
+        (bool secondExplicit, uint128 secondCap) = wallet.coverCaps(address(secondFeed));
+        assertTrue(secondExplicit);
+        assertEq(secondCap, 12);
         assertEq(market.vaultOf(writer), address(vault));
         assertEq(HTS.associatedToken(address(vault)), address(usdc));
         assertEq(vault.pricerExpiry(), PRICER_EXPIRY);
@@ -278,23 +283,26 @@ contract ProtocolTest is Test {
         assertEq(summary.limits.epochPremiumBudget, 10e6);
         assertEq(summary.limits.agentAllowance, 3e6);
         assertEq(summary.limits.maxPremiumRateBps, 2_000);
+        assertEq(summary.limits.defaultCoverUnits, DEFAULT_COVER_UNITS);
         assertEq(summary.balance, 99e6);
         assertEq(summary.epoch, 0);
         assertEq(summary.premium, 1e6);
         assertEq(summary.agentPremium, 0.4e6);
         assertEq(summary.feeds.length, 2);
         assertEq(summary.feeds[0].feed, address(firstFeed));
-        assertEq(summary.feeds[0].maxCoverUnits, 24);
-        assertEq(summary.feeds[0].coveredUnits, 5);
-        assertEq(summary.feeds[1].maxCoverUnits, 12);
-        assertEq(summary.feeds[1].coveredUnits, 0);
+        assertEq(summary.feeds[0].cap, DEFAULT_COVER_UNITS);
+        assertFalse(summary.feeds[0].explicit);
+        assertEq(summary.feeds[0].usedThisEpoch, 5);
+        assertEq(summary.feeds[1].cap, 12);
+        assertTrue(summary.feeds[1].explicit);
+        assertEq(summary.feeds[1].usedThisEpoch, 0);
 
         vm.warp(NEXT_SALE_START);
         summary = lens.getWallet(buyer);
         assertEq(summary.epoch, 1);
         assertEq(summary.premium, 0);
         assertEq(summary.agentPremium, 0);
-        assertEq(summary.feeds[0].coveredUnits, 0);
+        assertEq(summary.feeds[0].usedThisEpoch, 0);
     }
 
     function testLensReadsVaultCapitalAndFeedRisk() public {
@@ -405,6 +413,10 @@ contract ProtocolTest is Test {
         market.quote(order);
         vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
         market.buyCover(_single(order));
+        vm.expectRevert(abi.encodeWithSelector(IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, feed, 5, 1, 0));
+        _buy(vault, 0, 1);
+
+        _setCoverCap(feed, DEFAULT_COVER_UNITS);
         vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
         _buy(vault, 0, 1);
 
@@ -429,7 +441,12 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(failure);
         vm.prank(newOwner);
-        factory.createWallet(agent, AGENT_EXPIRY, IVaneWallet.Limits(1, 1, 2_000), new IVaneWallet.ModelCoverLimit[](0));
+        factory.createWallet(
+            agent,
+            AGENT_EXPIRY,
+            IVaneWallet.Limits(1, 1, 2_000, DEFAULT_COVER_UNITS),
+            new IVaneWallet.CoverCapInput[](0)
+        );
         assertEq(factory.walletOf(newOwner), address(0));
 
         vm.expectRevert(failure);
@@ -440,8 +457,8 @@ contract ProtocolTest is Test {
     }
 
     function testCloneCannotBeReinitializedAndRegistryRejectsDuplicates() public {
-        IVaneWallet.Limits memory limits = IVaneWallet.Limits(1, 1, 2_000);
-        IVaneWallet.ModelCoverLimit[] memory modelLimits = new IVaneWallet.ModelCoverLimit[](0);
+        IVaneWallet.Limits memory limits = IVaneWallet.Limits(1, 1, 2_000, DEFAULT_COVER_UNITS);
+        IVaneWallet.CoverCapInput[] memory modelLimits = new IVaneWallet.CoverCapInput[](0);
         IVaneWallet implementation = factory.implementation();
         vm.expectRevert(IVaneWallet.VaneWallet__InvalidInitialization.selector);
         wallet.initialize(address(this), agent, AGENT_EXPIRY, limits, modelLimits);
@@ -556,7 +573,7 @@ contract ProtocolTest is Test {
     function testUnresponsiveIndexDoesNotBlockIndividualSettlementForAnotherIndex() public {
         UnresponsiveIndex index = new UnresponsiveIndex(address(usdc));
         market.addFeed(address(index));
-        _setModelCoverLimit(address(index), 5);
+        _setCoverCap(address(index), 5);
         vm.prank(writer);
         vault.setRiskLimits(address(index), IVaneVault.RiskLimits(CAPITAL, 1_000, 100));
         vm.prank(pricer);
@@ -768,7 +785,7 @@ contract ProtocolTest is Test {
 
     function testWalletAppliesSharedEpochBudgetToOwnerAndAgent() public {
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(1e6, 1e6, 2_000));
+        wallet.setLimits(IVaneWallet.Limits(1e6, 1e6, 2_000, DEFAULT_COVER_UNITS));
 
         vm.expectEmit(true, false, false, true, address(wallet));
         emit IVaneWallet.CoverBought(0, 0.6e6, 3, false);
@@ -791,7 +808,7 @@ contract ProtocolTest is Test {
 
     function testAgentAllowanceAccumulatesAcrossBatchesAndResetsByEpoch() public {
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(5e6, 1e6, 2_000));
+        wallet.setLimits(IVaneWallet.Limits(5e6, 1e6, 2_000, DEFAULT_COVER_UNITS));
 
         _buy(vault, 0, 2);
         _buy(secondVault, 0, 2);
@@ -816,7 +833,7 @@ contract ProtocolTest is Test {
 
     function testAgentPremiumRateIncludesExactLimit() public {
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 1_000));
+        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 1_000, DEFAULT_COVER_UNITS));
         _buy(vault, 0, 1);
 
         _post(vault, 0, firstFeed, PREMIUM + 1);
@@ -826,7 +843,7 @@ contract ProtocolTest is Test {
 
     function testHigherRateOrderInBatchRequiresOwner() public {
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 1_250));
+        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 1_250, DEFAULT_COVER_UNITS));
         IVaneMarket.Order[] memory orders = new IVaneMarket.Order[](2);
         orders[0] = _order(vault, 0, 1);
         orders[1] = _order(secondVault, 0, 1);
@@ -875,7 +892,7 @@ contract ProtocolTest is Test {
         assertEq(wallet.agentPremiumByEpoch(0), 0.4e6);
 
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(10e6, 0.4e6, 2_000));
+        wallet.setLimits(IVaneWallet.Limits(10e6, 0.4e6, 2_000, DEFAULT_COVER_UNITS));
         vm.expectRevert(IVaneWallet.VaneWallet__AgentAllowanceExceeded.selector);
         vm.prank(nextAgent);
         wallet.buyCover(orders);
@@ -895,16 +912,18 @@ contract ProtocolTest is Test {
 
         vm.expectRevert(IVaneWallet.VaneWallet__InvalidPremiumRate.selector);
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 10_001));
+        wallet.setLimits(IVaneWallet.Limits(10e6, 3e6, 10_001, DEFAULT_COVER_UNITS));
     }
 
-    function testModelCoverCapCountsAcrossVaultsAndResetsByEpoch() public {
-        _setModelCoverLimit(address(firstFeed), 6);
+    function testDefaultCoverCapCountsAcrossVaultsAndResetsByEpoch() public {
+        vm.prank(buyer);
+        wallet.setLimits(IVaneWallet.Limits(10e6, 4e6, 2_000, 6));
         _buy(vault, 0, 4);
         _buy(secondVault, 0, 2);
 
-        bytes memory exceeded =
-            abi.encodeWithSelector(IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, address(firstFeed));
+        bytes memory exceeded = abi.encodeWithSelector(
+            IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, address(firstFeed), 6, 1, 6
+        );
         vm.expectRevert(exceeded);
         vm.prank(agent);
         wallet.buyCover(_single(_order(secondVault, 0, 1)));
@@ -912,11 +931,11 @@ contract ProtocolTest is Test {
         vm.prank(buyer);
         wallet.buyCover(_single(_order(secondVault, 0, 1)));
 
-        IVaneMarket.Order memory secondOrder = _order(secondVault, 0, 5);
+        IVaneMarket.Order memory secondOrder = _order(secondVault, 0, 7);
         secondOrder.index = address(secondFeed);
         vm.prank(agent);
         wallet.buyCover(_single(secondOrder));
-        assertEq(wallet.coveredUnitsByEpoch(0, address(secondFeed)), 5);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(secondFeed)), 7);
 
         vm.warp(NEXT_SALE_START);
         _post(vault, 1, firstFeed, PREMIUM);
@@ -926,13 +945,15 @@ contract ProtocolTest is Test {
     }
 
     function testModelCoverCapCountsEveryOrderInBatch() public {
-        _setModelCoverLimit(address(firstFeed), 6);
+        _setCoverCap(address(firstFeed), 6);
         IVaneMarket.Order[] memory orders = new IVaneMarket.Order[](2);
         orders[0] = _order(vault, 0, 4);
         orders[1] = _order(secondVault, 0, 4);
 
         vm.expectRevert(
-            abi.encodeWithSelector(IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, address(firstFeed))
+            abi.encodeWithSelector(
+                IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, address(firstFeed), 4, 4, 6
+            )
         );
         vm.prank(agent);
         wallet.buyCover(orders);
@@ -941,12 +962,51 @@ contract ProtocolTest is Test {
         assertEq(wallet.premiumByEpoch(0), 0);
     }
 
-    function testWalletRejectsPurchasesForDisabledModel() public {
-        _setModelCoverLimit(address(firstFeed), 0);
-        vm.expectRevert(
-            abi.encodeWithSelector(IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, address(firstFeed))
-        );
+    function testClearingExplicitZeroCapRestoresDefaultWithoutResettingUsage() public {
+        _buy(vault, 0, 2);
+        address feed = address(firstFeed);
+        vm.expectEmit(true, false, false, true, address(wallet));
+        emit IVaneWallet.CoverCapSet(feed, true, 0);
+        _setCoverCap(feed, 0);
+
+        IVaneLens.WalletSnapshot memory summary = lens.getWallet(buyer);
+        assertEq(summary.feeds[0].cap, 0);
+        assertTrue(summary.feeds[0].explicit);
+        assertEq(summary.feeds[0].usedThisEpoch, 2);
+        vm.expectRevert(abi.encodeWithSelector(IVaneWallet.VaneWallet__ModelCoverLimitExceeded.selector, feed, 2, 1, 0));
         _buy(vault, 0, 1);
+
+        address[] memory feeds = new address[](1);
+        feeds[0] = feed;
+        vm.expectEmit(true, false, false, true, address(wallet));
+        emit IVaneWallet.CoverCapSet(feed, false, 0);
+        vm.prank(buyer);
+        wallet.clearCoverCaps(feeds);
+
+        _buy(vault, 0, 1);
+        summary = lens.getWallet(buyer);
+        assertEq(summary.feeds[0].cap, DEFAULT_COVER_UNITS);
+        assertFalse(summary.feeds[0].explicit);
+        assertEq(summary.feeds[0].usedThisEpoch, 3);
+    }
+
+    function testWalletCreationWithoutExplicitCapsUsesDefaultForRegisteredFeeds() public {
+        IVaneWallet created = factory.createWallet(
+            address(0), 0, IVaneWallet.Limits(10e6, 0, 0, 8), new IVaneWallet.CoverCapInput[](0)
+        );
+        (uint128 cap, bool explicit) = created.capFor(address(firstFeed));
+        assertEq(cap, 8);
+        assertFalse(explicit);
+
+        market.removeFeed(address(firstFeed));
+        (cap, explicit) = created.capFor(address(firstFeed));
+        assertEq(cap, 0);
+        assertFalse(explicit);
+
+        market.addFeed(address(firstFeed));
+        (cap, explicit) = created.capFor(address(firstFeed));
+        assertEq(cap, 8);
+        assertFalse(explicit);
     }
 
     function testWalletOwnerOnlyActions() public {
@@ -955,12 +1015,17 @@ contract ProtocolTest is Test {
         wallet.withdraw(1);
         vm.expectRevert(IVaneWallet.VaneWallet__Unauthorized.selector);
         vm.prank(agent);
-        wallet.setLimits(IVaneWallet.Limits(100e6, 100e6, 2_000));
-        IVaneWallet.ModelCoverLimit[] memory modelLimits = new IVaneWallet.ModelCoverLimit[](1);
-        modelLimits[0] = IVaneWallet.ModelCoverLimit(address(firstFeed), type(uint128).max);
+        wallet.setLimits(IVaneWallet.Limits(100e6, 100e6, 2_000, DEFAULT_COVER_UNITS));
+        IVaneWallet.CoverCapInput[] memory modelLimits = new IVaneWallet.CoverCapInput[](1);
+        modelLimits[0] = IVaneWallet.CoverCapInput(address(firstFeed), type(uint128).max);
         vm.expectRevert(IVaneWallet.VaneWallet__Unauthorized.selector);
         vm.prank(agent);
-        wallet.setModelCoverLimits(modelLimits);
+        wallet.setCoverCaps(modelLimits);
+        address[] memory feeds = new address[](1);
+        feeds[0] = address(firstFeed);
+        vm.expectRevert(IVaneWallet.VaneWallet__Unauthorized.selector);
+        vm.prank(agent);
+        wallet.clearCoverCaps(feeds);
         vm.expectRevert(IVaneWallet.VaneWallet__Unauthorized.selector);
         vm.prank(agent);
         wallet.setAgent(address(this), AGENT_EXPIRY);
@@ -1193,11 +1258,11 @@ contract ProtocolTest is Test {
         assertEq(epoch, _epoch);
     }
 
-    function _setModelCoverLimit(address _index, uint128 _maxCoverUnits) private {
-        IVaneWallet.ModelCoverLimit[] memory modelLimits = new IVaneWallet.ModelCoverLimit[](1);
-        modelLimits[0] = IVaneWallet.ModelCoverLimit(_index, _maxCoverUnits);
+    function _setCoverCap(address _feed, uint128 _units) private {
+        IVaneWallet.CoverCapInput[] memory caps = new IVaneWallet.CoverCapInput[](1);
+        caps[0] = IVaneWallet.CoverCapInput(_feed, _units);
         vm.prank(buyer);
-        wallet.setModelCoverLimits(modelLimits);
+        wallet.setCoverCaps(caps);
     }
 
     function _fundVault(address _underwriter, bool _backsSecondModel) private returns (IVaneVault) {

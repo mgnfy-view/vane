@@ -32,7 +32,7 @@ A rate of `1_000` requires a premium of at least 10% of the maximum payout, `cei
 
 The owner supplies the pricer's expiry in Unix seconds at vault creation and can rotate or renew it with `setPricer(key, expiry)`. When the key expires, existing quotes remain eligible until their own expiry if they still pass the vault's risk checks. The owner or an active pricer can pause an individual offer or stop all new sales with `setSalesPaused(true)`. The owner can resume vault-wide sales. Existing cover can settle during a pause.
 
-Wallet creation accepts initial model cover caps by feed address. The owner can update individual caps with `setModelCoverLimits`. For example, a cap of 100 units lets the wallet buy 70 from one vault and 30 from another for the same model in the same epoch, while other models have their own caps. A zero or unset cap disables purchases for that model. Updating a cap keeps all prior purchases counted in their epochs. Use `coveredUnitsByEpoch(epoch, index)` to check units purchased for a model.
+Wallet creation accepts a `defaultCoverUnits` limit and an array of optional explicit caps. The default applies independently to each registered feed. For example, a cap of 100 units lets the wallet buy 70 from one vault and 30 from another for the same model in one epoch. The owner can set a feed override with `setCoverCaps`, including an explicit zero to disable purchases for that feed, or restore the default with `clearCoverCaps`. Cap changes preserve purchase history. Use `capFor(feed)` for the effective cap and `coveredUnitsByEpoch(epoch, feed)` for units already bought in an epoch.
 
 `premiumByEpoch(epoch)` tracks all wallet premiums against `epochPremiumBudget`. `agentPremiumByEpoch(epoch)` tracks agent purchases against `agentAllowance` across all batches and keys used in that epoch. `CoverBought` reports whether the owner or agent submitted the purchase through its `byAgent` flag.
 
@@ -47,7 +47,7 @@ Vault and wallet creation call the [Hiero HTS association interface](https://git
 | `getEpoch()` | Sale epoch when sales are open, active cover epoch between sales, or epoch zero before the first sale. Returns all four boundaries and flags any concurrent settlement window. |
 | `getFeeds()` | Registered feeds with provider, model ID, latest price, and observation count. |
 | `getOfferBoard(epoch)` | Published offers grouped by vault. `live` means a one-unit vault quote succeeds. Expired and paused offers stay visible. |
-| `getWallet(owner)` | Wallet, agent, limits, USDC balance, and spend and cover usage for the same epoch as `getEpoch()`. |
+| `getWallet(owner)` | Wallet, agent, limits, USDC balance, and spend for the same epoch as `getEpoch()`, plus each registered feed's effective cap, override flag, and units used. |
 | `getVault(owner)` | Vault, pricer, pause status, collateral totals, and risk and locked exposure for each currently registered feed. |
 
 The wallet and vault reads return a zero address and empty feed list for owners without the corresponding account.

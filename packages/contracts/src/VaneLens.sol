@@ -143,8 +143,12 @@ contract VaneLens is IVaneLens {
         IVaneWallet wallet = IVaneWallet(result.wallet);
         result.agent = wallet.agent();
         result.agentExpiry = wallet.agentExpiry();
-        (result.limits.epochPremiumBudget, result.limits.agentAllowance, result.limits.maxPremiumRateBps) =
-            wallet.limits();
+        (
+            result.limits.epochPremiumBudget,
+            result.limits.agentAllowance,
+            result.limits.maxPremiumRateBps,
+            result.limits.defaultCoverUnits
+        ) = wallet.limits();
         result.balance = market.usdc().balanceOf(result.wallet);
         result.premium = wallet.premiumByEpoch(result.epoch);
         result.agentPremium = wallet.agentPremiumByEpoch(result.epoch);
@@ -153,8 +157,8 @@ contract VaneLens is IVaneLens {
         result.feeds = new WalletFeed[](feedAddresses.length);
         for (uint256 i; i < feedAddresses.length; ++i) {
             address feed = feedAddresses[i];
-            result.feeds[i] =
-                WalletFeed(feed, wallet.modelCoverLimits(feed), wallet.coveredUnitsByEpoch(result.epoch, feed));
+            (uint128 cap, bool explicit) = wallet.capFor(feed);
+            result.feeds[i] = WalletFeed(feed, cap, explicit, wallet.coveredUnitsByEpoch(result.epoch, feed));
         }
 
         return result;

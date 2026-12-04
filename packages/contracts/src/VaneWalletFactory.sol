@@ -38,14 +38,14 @@ contract VaneWalletFactory is IVaneWalletFactory {
     /// @dev The caller becomes the owner. Initialization failure rolls back registration.
     /// @param _agent Key authorized to buy within the owner's limits.
     /// @param _agentExpiry Agent's expiry in Unix seconds. Ignored when the agent address is zero.
-    /// @param _limits Initial wallet budget and agent purchase limits.
-    /// @param _modelCoverLimits Initial cover caps by model feed.
+    /// @param _limits Initial wallet budget, agent purchase limits, and default per-feed cap.
+    /// @param _coverCaps Optional explicit cap overrides by model feed.
     /// @return Newly deployed policy wallet.
     function createWallet(
         address _agent,
         uint64 _agentExpiry,
         IVaneWallet.Limits calldata _limits,
-        IVaneWallet.ModelCoverLimit[] calldata _modelCoverLimits
+        IVaneWallet.CoverCapInput[] calldata _coverCaps
     ) external returns (IVaneWallet) {
         if (walletOf[msg.sender] != address(0)) {
             revert VaneWalletFactory__WalletAlreadyExists();
@@ -54,7 +54,7 @@ contract VaneWalletFactory is IVaneWalletFactory {
         VaneWallet wallet = VaneWallet(Clones.clone(address(implementation)));
         walletOf[msg.sender] = address(wallet);
         emit WalletCreated(msg.sender, address(wallet), _agent);
-        wallet.initialize(msg.sender, _agent, _agentExpiry, _limits, _modelCoverLimits);
+        wallet.initialize(msg.sender, _agent, _agentExpiry, _limits, _coverCaps);
 
         return wallet;
     }

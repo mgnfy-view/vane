@@ -84,9 +84,11 @@ interface IVaneLens {
         /// @notice Registered feed address.
         address feed;
         /// @notice Maximum whole cover units the wallet may buy for the feed in one epoch.
-        uint128 maxCoverUnits;
+        uint128 cap;
+        /// @notice Whether the wallet owner set an explicit cap for this feed.
+        bool explicit;
         /// @notice Whole cover units already bought for the feed in the displayed epoch.
-        uint256 coveredUnits;
+        uint256 usedThisEpoch;
     }
 
     /// @notice Wallet state and purchasing usage for the displayed epoch.
@@ -97,7 +99,7 @@ interface IVaneLens {
         address agent;
         /// @notice First Unix second at which the agent key is inactive.
         uint64 agentExpiry;
-        /// @notice Current wallet budget and agent limits.
+        /// @notice Current wallet budget, agent limits, and default per-feed cap.
         IVaneWallet.Limits limits;
         /// @notice Wallet balance in USDC base units.
         uint256 balance;
