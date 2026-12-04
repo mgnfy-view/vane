@@ -31,7 +31,7 @@ HTTP services bind to loopback. Each command reads only its own root profile and
 
 ### Local Anvil
 
-1. Install Foundry and Make, then run `pnpm --filter @vane/contracts deps` and `forge build --skip test --root packages/contracts` once to install the locked Solidity dependencies and compiler.
+1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
 2. Run `pnpm dev:local`. It seeds a model feed with one live offer, a funded policy wallet and buyer agent, and a funded vault and pricer. Contract calls use mock six-decimal USDC and a local HTS association fixture.
 3. To sign an owner approval, add the printed local RPC URL as chain `31337` in your browser wallet and import the appropriate disposable owner key from the private connection file. Reimport the fresh key after a restart.
 
