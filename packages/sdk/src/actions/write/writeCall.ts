@@ -1,4 +1,4 @@
-import { parseEventLogs, type TransactionReceipt } from 'viem'
+import { type Hash, parseEventLogs, type TransactionReceipt } from 'viem'
 
 import { abis } from '../../constants/abis.js'
 import { type VaneClient } from '../../createVaneClient.js'
@@ -9,9 +9,13 @@ import { type UnsignedCall } from '../../types.js'
 // ==================== Types ====================
 
 /** A prebuilt unsigned transaction or a builder whose failures should be explained. */
-export type WriteCallParameters =
+export type WriteCallParameters = (
   | { readonly call: UnsignedCall; readonly build?: never }
   | { readonly call?: never; readonly build: () => UnsignedCall }
+) & {
+  /** Observe the submitted transaction hash before confirmation. */
+  readonly onSubmitted?: (hash: Hash) => void
+}
 
 /** Confirmed receipt with decoded Vane and ERC-20 events. */
 export type WriteCallReturnType = TransactionReceipt & {
@@ -41,7 +45,7 @@ export async function writeCall(
   client: VaneClient,
   parameters: WriteCallParameters,
 ): Promise<WriteCallReturnType> {
-  const { call, build } = parameters
+  const { call, build, onSubmitted } = parameters
   const { walletClient, publicClient, chain } = client
   const signer = client.account ?? walletClient?.account
   if (!walletClient || !signer)
@@ -72,10 +76,26 @@ export async function writeCall(
       value,
       gas,
     })
-    const receipt = await publicClient.waitForTransactionReceipt({
-      hash,
-      timeout: 60_000,
-    })
+    try {
+      onSubmitted?.(hash)
+    } catch {
+      // A progress notification must not interrupt receipt tracking.
+    }
+    const receipt = await publicClient
+      .waitForTransactionReceipt({
+        hash,
+        timeout: 60_000,
+      })
+      .catch((cause: unknown) => {
+        throw new VaneError(
+          'The transaction was submitted. Check its receipt before retrying.',
+          {
+            code: 'confirmationPending',
+            data: { hash },
+            cause,
+          },
+        )
+      })
     if (receipt.status !== 'success')
       throw new VaneError('The submitted transaction reverted.', {
         code: 'transactionReverted',

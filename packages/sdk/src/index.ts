@@ -172,11 +172,29 @@ export {
   readFeeds,
 } from './actions/read/readFeeds.js'
 export {
+  type ReadIndexErrorType,
+  type ReadIndexParameters,
+  type ReadIndexReturnType,
+  readIndex,
+} from './actions/read/readIndex.js'
+export {
+  type ReadMarketActivityErrorType,
+  type ReadMarketActivityParameters,
+  type ReadMarketActivityReturnType,
+  readMarketActivity,
+} from './actions/read/readMarketActivity.js'
+export {
   type ReadPositionErrorType,
   type ReadPositionParameters,
   type ReadPositionReturnType,
   readPosition,
 } from './actions/read/readPosition.js'
+export {
+  type ReadPositionsErrorType,
+  type ReadPositionsParameters,
+  type ReadPositionsReturnType,
+  readPositions,
+} from './actions/read/readPositions.js'
 export {
   type ReadQuoteErrorType,
   type ReadQuoteParameters,

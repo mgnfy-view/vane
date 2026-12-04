@@ -76,7 +76,7 @@ export type MirrorClient = {
   /** Page over logs beginning at an inclusive consensus timestamp. */
   readonly contractLogs: (
     address: string,
-    options?: MirrorPageOptions,
+    options?: MirrorContractLogOptions,
   ) => AsyncGenerator<MirrorContractLog>
   /** Read all logs for one Ethereum transaction. */
   readonly transactionLogs: (
@@ -122,6 +122,16 @@ export type MirrorPageOptions = {
   readonly from?: string
   /** Optional caller cancellation. */
   readonly signal?: AbortSignal
+}
+
+/** Paging controls for indexed contract logs. */
+export type MirrorContractLogOptions = MirrorPageOptions & {
+  /** Sort consensus timestamps oldest or newest first. */
+  readonly order?: 'asc' | 'desc'
+  /** Topic filters by indexed position. Undefined positions are wildcards. */
+  readonly topics?: readonly (Hex | undefined)[]
+  /** Exclusive consensus timestamp upper bound. */
+  readonly before?: string
 }
 
 /** Create a REST client with bounded requests and origin-checked pagination. */
@@ -177,9 +187,19 @@ export function makeMirror(
   }
 
   return {
-    contractLogs(address: Address | string, opts: MirrorPageOptions = {}) {
-      const params = new URLSearchParams({ order: 'asc', limit: '100' })
-      if (opts.from) params.set('timestamp', `gte:${opts.from}`)
+    contractLogs(
+      address: Address | string,
+      opts: MirrorContractLogOptions = {},
+    ) {
+      const params = new URLSearchParams({
+        order: opts.order ?? 'asc',
+        limit: '100',
+      })
+      if (opts.from) params.append('timestamp', `gte:${opts.from}`)
+      if (opts.before) params.append('timestamp', `lt:${opts.before}`)
+      opts.topics?.forEach((topic, index) => {
+        if (topic !== undefined) params.set(`topic${index}`, topic)
+      })
       return pages(
         `/api/v1/contracts/${encodeURIComponent(address)}/results/logs`,
         'logs',
