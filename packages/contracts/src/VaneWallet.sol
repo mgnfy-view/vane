@@ -56,6 +56,9 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
     /// @notice Whole cover units already bought per epoch and model feed across every vault.
     mapping(uint256 epoch => mapping(address index => uint256 units)) public coveredUnitsByEpoch;
 
+    /// @notice Premium paid under agent authorization in each epoch, in USDC base units.
+    mapping(uint256 epoch => uint256 premium) public agentPremiumByEpoch;
+
     // ==================== Initialization ====================
 
     /// @notice Bind the implementation to its market and factory.
@@ -139,13 +142,13 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
     }
 
     /// @notice Buy orders in one epoch within the wallet's premium budget and per-model cover caps.
-    /// @dev The agent must be active and stay within the batch premium threshold and each order's premium rate cap.
-    ///      The owner can submit above the agent limits. The allowance is cleared after a successful purchase.
+    /// @dev The agent must be active and stay within its epoch allowance and each order's premium rate cap.
+    ///      Owner purchases count toward the wallet budget. The market's token approval is cleared after purchase.
     /// @param _orders Orders to execute atomically.
     /// @return Identifiers of purchased positions.
     function buyCover(IVaneMarket.Order[] calldata _orders) external nonReentrant returns (uint256[] memory) {
-        bool isOwner = msg.sender == owner;
-        if (!isOwner) {
+        bool byAgent = msg.sender != owner;
+        if (byAgent) {
             if (msg.sender != agent) revert VaneWallet__Unauthorized();
             if (block.timestamp >= agentExpiry) revert VaneWallet__AgentExpired();
         }
@@ -167,7 +170,7 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
             if (price > order.maxPremium) {
                 revert IVaneMarket.VaneMarket__PremiumLimitExceeded(price, order.maxPremium);
             }
-            if (!isOwner && price > Math.mulDiv(maximumPayout, purchaseLimits.maxPremiumRateBps, BASIS_POINTS)) {
+            if (byAgent && price > Math.mulDiv(maximumPayout, purchaseLimits.maxPremiumRateBps, BASIS_POINTS)) {
                 revert VaneWallet__PremiumRateExceeded(i);
             }
 
@@ -177,11 +180,15 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
         uint256 totalPremium = premiumByEpoch[epoch] + premium;
         if (totalPremium > purchaseLimits.epochPremiumBudget) revert VaneWallet__BudgetExceeded();
-        if (!isOwner && premium > purchaseLimits.approvalThreshold) revert VaneWallet__OwnerApprovalRequired();
+        if (byAgent) {
+            uint256 agentPremium = agentPremiumByEpoch[epoch] + premium;
+            if (agentPremium > purchaseLimits.agentAllowance) revert VaneWallet__AgentAllowanceExceeded();
+            agentPremiumByEpoch[epoch] = agentPremium;
+        }
 
         premiumByEpoch[epoch] = totalPremium;
 
-        emit CoverBought(epoch, premium, units);
+        emit CoverBought(epoch, premium, units, byAgent);
 
         SafeERC20.forceApprove(usdc, address(market), premium);
         uint256[] memory positionIds = market.buyCover(_orders);

@@ -482,6 +482,7 @@ contract ProtocolTest is Test {
         (uint256 sold,) = market.epochStatus(address(vault), 0);
         assertEq(sold, 0);
         assertEq(wallet.premiumByEpoch(0), 0);
+        assertEq(wallet.agentPremiumByEpoch(0), 0);
         assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 0);
     }
 
@@ -526,30 +527,52 @@ contract ProtocolTest is Test {
         assertEq(usdc.balanceOf(address(wallet)), 103.2e6);
     }
 
-    function testWalletAppliesEpochBudgetAndAgentThreshold() public {
+    function testWalletAppliesSharedEpochBudgetToOwnerAndAgent() public {
         vm.prank(buyer);
-        wallet.setLimits(IVaneWallet.Limits(5e6, 1e6, 2_000));
-        IVaneMarket.Order[] memory orders = _single(_order(vault, 0, 21));
+        wallet.setLimits(IVaneWallet.Limits(1e6, 1e6, 2_000));
 
-        vm.expectRevert(IVaneWallet.VaneWallet__OwnerApprovalRequired.selector);
-        vm.prank(agent);
-        wallet.buyCover(orders);
-
+        vm.expectEmit(true, false, false, true, address(wallet));
+        emit IVaneWallet.CoverBought(0, 0.6e6, 3, false);
         vm.prank(buyer);
-        wallet.buyCover(orders);
-        assertEq(wallet.premiumByEpoch(0), 4.2e6);
-        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 21);
+        wallet.buyCover(_single(_order(vault, 0, 3)));
+        assertEq(wallet.agentPremiumByEpoch(0), 0);
 
-        IVaneMarket.Order memory secondOrder = _order(secondVault, 0, 4);
-        secondOrder.index = address(secondFeed);
+        vm.expectEmit(true, false, false, true, address(wallet));
+        emit IVaneWallet.CoverBought(0, 0.4e6, 2, true);
+        _buy(vault, 0, 2);
+        assertEq(wallet.premiumByEpoch(0), 1e6);
+        assertEq(wallet.agentPremiumByEpoch(0), 0.4e6);
+
+        vm.expectRevert(IVaneWallet.VaneWallet__BudgetExceeded.selector);
+        _buy(vault, 0, 1);
         vm.expectRevert(IVaneWallet.VaneWallet__BudgetExceeded.selector);
         vm.prank(buyer);
-        wallet.buyCover(_single(secondOrder));
+        wallet.buyCover(_single(_order(vault, 0, 1)));
+    }
+
+    function testAgentAllowanceAccumulatesAcrossBatchesAndResetsByEpoch() public {
+        vm.prank(buyer);
+        wallet.setLimits(IVaneWallet.Limits(5e6, 1e6, 2_000));
+
+        _buy(vault, 0, 2);
+        _buy(secondVault, 0, 2);
+        assertEq(wallet.agentPremiumByEpoch(0), 1e6);
+
+        vm.expectRevert(IVaneWallet.VaneWallet__AgentAllowanceExceeded.selector);
+        _buy(vault, 0, 1);
+        assertEq(wallet.premiumByEpoch(0), 1e6);
+        assertEq(wallet.coveredUnitsByEpoch(0, address(firstFeed)), 4);
+
+        vm.prank(buyer);
+        wallet.buyCover(_single(_order(vault, 0, 1)));
+        assertEq(wallet.premiumByEpoch(0), 1.2e6);
+        assertEq(wallet.agentPremiumByEpoch(0), 1e6);
 
         vm.warp(NEXT_SALE_START);
         _post(vault, 1, firstFeed, PREMIUM);
         _buy(vault, 1, 5);
         assertEq(wallet.premiumByEpoch(1), 1e6);
+        assertEq(wallet.agentPremiumByEpoch(1), 1e6);
     }
 
     function testAgentPremiumRateIncludesExactLimit() public {
@@ -601,12 +624,20 @@ contract ProtocolTest is Test {
     function testRotatingAndRevokingAgentRemovesPurchaseAuthority() public {
         address nextAgent = makeAddr("replacement agent");
         IVaneMarket.Order[] memory orders = _single(_order(vault, 0, 1));
+        _buy(vault, 0, 1);
 
         vm.prank(buyer);
         wallet.setAgent(nextAgent, AGENT_EXPIRY);
         vm.expectRevert(IVaneWallet.VaneWallet__Unauthorized.selector);
         vm.prank(agent);
         wallet.buyCover(orders);
+        vm.prank(nextAgent);
+        wallet.buyCover(orders);
+        assertEq(wallet.agentPremiumByEpoch(0), 0.4e6);
+
+        vm.prank(buyer);
+        wallet.setLimits(IVaneWallet.Limits(10e6, 0.4e6, 2_000));
+        vm.expectRevert(IVaneWallet.VaneWallet__AgentAllowanceExceeded.selector);
         vm.prank(nextAgent);
         wallet.buyCover(orders);
 

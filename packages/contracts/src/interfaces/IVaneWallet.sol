@@ -11,12 +11,12 @@ import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 interface IVaneWallet {
     // ==================== Types ====================
 
-    /// @notice Wallet owner constraints shared by all orders in one cover epoch.
+    /// @notice Wallet-wide budget and agent purchase limits.
     struct Limits {
         /// @notice Aggregate premium budget in USDC base units.
         uint128 epochPremiumBudget;
-        /// @notice Largest batch premium the agent may execute, in USDC base units.
-        uint128 approvalThreshold;
+        /// @notice Maximum total premium the agent may spend in one epoch, in USDC base units.
+        uint128 agentAllowance;
         /// @notice Largest premium the agent may pay per order, in basis points of its maximum payout.
         uint16 maxPremiumRateBps;
     }
@@ -50,7 +50,8 @@ interface IVaneWallet {
     /// @param _epoch Target cover epoch.
     /// @param _premium Total premium in USDC base units.
     /// @param _units Number of whole cover units.
-    event CoverBought(uint256 indexed _epoch, uint256 _premium, uint256 _units);
+    /// @param _byAgent Whether the purchase used agent authorization.
+    event CoverBought(uint256 indexed _epoch, uint256 _premium, uint256 _units, bool _byAgent);
     /// @notice The wallet returned USDC to its owner.
     /// @param _amount Amount recorded or transferred, in base units.
     event Withdrawn(uint256 _amount);
@@ -74,8 +75,8 @@ interface IVaneWallet {
     /// @notice The purchase would exceed the wallet's cap for this model in the epoch.
     /// @param _index Address of the model's price feed.
     error VaneWallet__ModelCoverLimitExceeded(address _index);
-    /// @notice The wallet owner must submit this batch because it exceeds the agent threshold.
-    error VaneWallet__OwnerApprovalRequired();
+    /// @notice The purchase would exceed the agent's premium allowance for the epoch.
+    error VaneWallet__AgentAllowanceExceeded();
     /// @notice An agent premium-rate limit cannot exceed 100% of the maximum payout.
     error VaneWallet__InvalidPremiumRate();
     /// @notice The wallet owner must submit this order because it exceeds the agent premium-rate limit.
@@ -111,5 +112,6 @@ interface IVaneWallet {
     function limits() external view returns (uint128, uint128, uint16);
     function modelCoverLimits(address _index) external view returns (uint128);
     function premiumByEpoch(uint256 _epoch) external view returns (uint256);
+    function agentPremiumByEpoch(uint256 _epoch) external view returns (uint256);
     function coveredUnitsByEpoch(uint256 _epoch, address _index) external view returns (uint256);
 }

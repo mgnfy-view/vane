@@ -7,7 +7,7 @@ Vane sells cover denominated in native Hedera USDC. Prices and premiums are in U
 | `VaneFeed` | Records timestamped reporter prices for one model and supports historical price and average queries. `metadata()` returns the provider, API model ID, and pricing-source URL. `quoteToken()` returns the native USDC facade address. Both are fixed at deployment. The owner controls reporters and the per-update bound. |
 | `VaneVault` | Holds USDC and tracks locked and deferred payouts. The owner sets per-model risk limits and delegates an expiring pricer key. The pricer posts and cancels offers inside those limits. |
 | `VaneMarket` | Creates one vault per owner, verifies and executes purchases, and settles each vault's positions against the epoch's fixed cover interval. |
-| `VaneWallet` | Enforces one premium budget per epoch and a separate cover-unit cap for each model feed. Both apply to owner and agent purchases. Agent purchases also require a current authorization, a batch within the approval threshold, and a premium rate within the cap for each order. |
+| `VaneWallet` | Enforces a shared premium budget per epoch and a cover-unit cap for each model feed. Agent purchases also require a current authorization, room under the agent's epoch allowance, and a premium rate within the cap for each order. |
 | `VaneWalletFactory` | Clones, initializes, associates, and registers one wallet per owner in one transaction. |
 
 ## Reporting model prices
@@ -29,7 +29,9 @@ An underwriter enables a model by setting a positive `maxExposure` and `minPremi
 
 The owner supplies the pricer's expiry in Unix seconds at vault creation and can rotate or renew it with `setPricer(key, expiry)`. When the key expires, existing quotes remain eligible until their own expiry if they still pass the vault's risk checks. The owner or an active pricer can pause an individual offer or stop all new sales with `setSalesPaused(true)`. The owner can resume vault-wide sales. Existing cover can settle during a pause.
 
-Wallet creation accepts initial model cover caps by feed address. The owner can update individual caps with `setModelCoverLimits`. For example, a cap of 100 units lets the wallet buy 70 from one vault and 30 from another for the same model in the same epoch, while other models have their own caps. A zero or unset cap disables purchases for that model. Updating a cap keeps all prior purchases counted in their epochs. Use `coveredUnitsByEpoch(epoch, index)` to check units purchased for a model and `premiumByEpoch(epoch)` to check total premium across models.
+Wallet creation accepts initial model cover caps by feed address. The owner can update individual caps with `setModelCoverLimits`. For example, a cap of 100 units lets the wallet buy 70 from one vault and 30 from another for the same model in the same epoch, while other models have their own caps. A zero or unset cap disables purchases for that model. Updating a cap keeps all prior purchases counted in their epochs. Use `coveredUnitsByEpoch(epoch, index)` to check units purchased for a model.
+
+`premiumByEpoch(epoch)` tracks all wallet premiums against `epochPremiumBudget`. `agentPremiumByEpoch(epoch)` tracks agent purchases against `agentAllowance` across all batches and keys used in that epoch. `CoverBought` reports whether the owner or agent submitted the purchase through its `byAgent` flag.
 
 For each agent order, `maxPremiumRateBps` caps the premium as a share of its maximum payout. A rate of `2_000` allows up to 100 USDC in premium for an order whose maximum payout is 500 USDC. The accepted range is 0 to 10,000 basis points. Wallet creation sets the agent's expiry in Unix seconds. The key loses purchase authority at that second. The owner can renew or rotate the key with `setAgent(key, expiry)`, revoke it with `setAgent(address(0), 0)`, and submit purchases above the agent limits within the epoch budget and model cover caps.
 
