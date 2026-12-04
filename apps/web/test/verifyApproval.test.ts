@@ -3,7 +3,11 @@ import { createHmac } from 'node:crypto'
 import { custom } from 'viem'
 import { expect, test } from 'vitest'
 
-import { createVane, encodeSignRequest } from '@vane/sdk'
+import {
+  createVane,
+  encodeAgentIdentityUri,
+  encodeSignRequest,
+} from '@vane/sdk'
 
 import { verifyApproval } from '../lib/verifyApproval'
 
@@ -68,6 +72,38 @@ test('rejects modified, foreign-signer, and unrecognized approval calls', async 
   )
 })
 
+test('renders canonical identity registration and refresh approvals for the connected owner', async () => {
+  const sdk = fixtureSdk()
+  const agentUri = encodeAgentIdentityUri({
+    role: 'buyer',
+    mcpUrl: 'https://vane.example/mcp',
+    topicId: '0.0.4321',
+    account: '0x1000000000000000000000000000000000000007',
+    delegate: agent,
+  })
+  const register = sdk.build.registerAgentIdentity({ agentUri })
+  const refresh = sdk.build.updateAgentIdentity({ agentId: 17n, agentUri })
+
+  const registered = await verifyApproval(
+    sdk,
+    secret,
+    sign(register, 'Register buyer identity'),
+    owner,
+  )
+  const refreshed = await verifyApproval(
+    sdk,
+    secret,
+    sign(refresh, 'Refresh buyer identity'),
+    owner,
+  )
+
+  expect(registered.summaries[0]).toContain('Vane Buyer Agent')
+  expect(registered.summaries[0]).toContain('Decision topic 0.0.4321')
+  expect(registered.summaries[0]).toContain(`Delegate ${agent}`)
+  expect(refreshed.summaries[0]).toContain('Update ERC-8004 identity #17')
+  expect(refreshed.checkpoint).toEqual({ number: '5', hash })
+})
+
 function fixtureSdk() {
   return createVane({
     network: 'testnet',
@@ -83,18 +119,16 @@ function fixtureSdk() {
   })
 }
 
-function sign(call: {
-  to: `0x${string}`
-  data: `0x${string}`
-  value: bigint
-  gas: bigint
-}) {
+function sign(
+  call: { to: `0x${string}`; data: `0x${string}`; value: bigint; gas: bigint },
+  label = 'Set up buyer wallet',
+) {
   const payload = encodeSignRequest({
     version: 1,
     chainId: 296,
     signer: owner,
     deadline: BigInt(Math.floor(Date.now() / 1000)) + 60n,
-    label: 'Set up buyer wallet',
+    label,
     calls: [call],
   })
   const signature = createHmac('sha256', secret)

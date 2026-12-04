@@ -6,8 +6,10 @@ import {
 } from 'viem'
 
 import { abis } from './constants/abis.js'
+import { agentIdentityRegistry } from './constants/agentIdentity.js'
 import { type Action } from './constants/gasLimits.js'
 import { units } from './constants/units.js'
+import { describeAgentIdentity } from './describeAgentIdentity.js'
 import {
   type makeTargets,
   type Target,
@@ -38,7 +40,14 @@ const actionTargets = {
   transfer: 'usdc',
   reportPrice: 'feed',
 } satisfies Record<
-  Exclude<Action, 'transferHbar' | 'transferUsdc'> | 'transfer',
+  | Exclude<
+      Action,
+      | 'transferHbar'
+      | 'transferUsdc'
+      | 'registerAgentIdentity'
+      | 'updateAgentIdentity'
+    >
+  | 'transfer',
   Target
 >
 
@@ -82,11 +91,15 @@ const unrecognized = { summary: null, reason: 'unrecognized' } as const
 /** Describe a supported call, or give the sign page a reason to refuse it. */
 export function makeDescribe(
   targets: ReturnType<typeof makeTargets>,
+  chainId: number,
 ): (call: Call, request?: TargetContext['request']) => Promise<Description> {
   return async function describe(
     call: Call,
     request?: TargetContext['request'],
   ): Promise<Description> {
+    if (call.to.toLowerCase() === agentIdentityRegistry.toLowerCase())
+      return describeAgentIdentity(call, chainId, request) ?? unrecognized
+
     if (
       call.data === '0x' &&
       call.value > 0n &&

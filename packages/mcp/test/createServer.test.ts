@@ -10,7 +10,7 @@ import {
 import { expect, test, vi } from 'vitest'
 import { z } from 'zod'
 
-import { abis } from '@vane/sdk'
+import { abis, createVane } from '@vane/sdk'
 
 import { verifyApprovalPayload } from '../src/approval/verifyApprovalPayload.js'
 import { createRuntime, type Runtime } from '../src/createRuntime.js'
@@ -58,6 +58,40 @@ test('lists role-specific tools and exposes owner approvals without the opposite
   expect(observerTools).toContain('quote_cover')
   expect(observerTools).not.toContain('set_limits')
   expect(observerTools).not.toContain('pause_sales')
+})
+
+test('only exposes optional identity bootstrap on the shared Testnet connection', async () => {
+  const runtime = makeRuntime('buyer')
+  const testnet: Runtime = {
+    ...runtime,
+    sharedWrite: (_requestId, _name, _input, run) => run(),
+    agentIdentity: {
+      status: async () => ({ status: 'unregistered' }),
+      setup: vi.fn(),
+    },
+  }
+  const local = {
+    ...testnet,
+    sdk: createVane({ network: 'local', deployment }),
+  }
+  expect(await listTools(local)).not.toContain('setup_agent_identity')
+  expect(await listTools(runtime)).not.toContain('setup_agent_identity')
+  expect(await listTools(testnet)).toContain('setup_agent_identity')
+
+  const client = await connect(testnet)
+  try {
+    const result = await client.callTool({
+      name: 'get_connection',
+      arguments: {},
+    })
+    expect(result.structuredContent).toMatchObject({
+      ok: true,
+      result: { identity: { status: 'unregistered' } },
+    })
+    expect(testnet.agentIdentity?.setup).not.toHaveBeenCalled()
+  } finally {
+    await client.close()
+  }
 })
 
 test('returns encoded on-chain values as decimal strings through the MCP client', async () => {

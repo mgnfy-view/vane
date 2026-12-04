@@ -1,6 +1,5 @@
 import {
   type AccountId,
-  AccountInfoQuery,
   AccountUpdateTransaction,
   type Client,
   PrecheckStatusError,
@@ -16,14 +15,13 @@ import {
 } from '@hiero-ledger/sdk'
 
 import { readDecisionProfile } from '../actions/read/readDecisionProfile.js'
-import {
-  decisionTopicMemoPrefix,
-  hederaEntityIdSchema,
-} from '../constants/decisionTopic.js'
+import { hederaEntityIdSchema } from '../constants/decisionTopic.js'
 import { networks } from '../constants/networks.js'
 import { VaneError } from '../errors/VaneError.js'
 import { makeMirror } from '../makeMirror.js'
 import { parseDecisionTopicMemo } from '../utils/parseDecisionTopicMemo.js'
+import { decisionTopicMemo } from './decisionTopicMemo.js'
+import { readAgentAccountMemo } from './readAgentAccountMemo.js'
 import { type DecisionSetupClient } from './setupDecisionTopic.js'
 
 /** Native operations for an agent whose account is the operator and submit signer. */
@@ -39,19 +37,9 @@ export function createDecisionSetupClient(
   return {
     accountId,
     async readConfirmedTopic() {
-      const info = await new AccountInfoQuery()
-        .setAccountId(account)
-        .execute(client)
-      if (
-        !(info.key instanceof PublicKey) ||
-        info.key.toStringDer() !== publicKey
-      ) {
-        throw new VaneError(
-          'The configured agent key must match the account key.',
-          { code: 'invalidAgentKey' },
-        )
-      }
-      return parseDecisionTopicMemo(info.accountMemo)
+      return parseDecisionTopicMemo(
+        await readAgentAccountMemo(client, account, agentKey),
+      )
     },
     createdTopics: () => mirror.createdTopics(accountId),
     async topicSequence(topicId) {
@@ -89,15 +77,11 @@ export function createDecisionSetupClient(
       return receipt.topicId.toString()
     },
     async writeDecisionTopicMemo(topicId) {
-      const memo = `${decisionTopicMemoPrefix}${hederaEntityIdSchema.parse(topicId)}`
-      if (new TextEncoder().encode(memo).length > 100)
-        throw new RangeError('The account memo exceeds 100 UTF-8 bytes.')
-
       await confirmTransaction(
         client,
         new AccountUpdateTransaction()
           .setAccountId(account)
-          .setAccountMemo(memo),
+          .setAccountMemo(decisionTopicMemo(topicId)),
       )
     },
     async postProfile(topicId, bytes) {

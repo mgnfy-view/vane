@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto'
 import { type Address, getAddress, type Hex } from 'viem'
 import { z } from 'zod'
 
-import { VaneError } from '@vane/sdk'
+import { networks, VaneError } from '@vane/sdk'
+
+import {
+  type IdentityTopicOperation,
+  identityTopicErrorCodeSchema,
+  identityTopicResultSchema,
+} from './identityTopicOperation.js'
 
 const addressSchema = z
   .string()
@@ -25,6 +31,9 @@ export async function delegateClient(parameters: {
 }): Promise<{
   readonly address: Address
   readonly sign: (transaction: Hex) => Promise<Hex>
+  readonly identityTopic: (
+    operation: IdentityTopicOperation,
+  ) => Promise<{ readonly topicId: string }>
 }> {
   const { url, token, chainId, market, owner, role } = parameters
   const id = createHash('sha256')
@@ -41,10 +50,29 @@ export async function delegateClient(parameters: {
       const result = await post(url, token, `${path}/sign`, { transaction })
       return z.object({ transaction: signedSchema }).parse(result).transaction
     },
+    async identityTopic(operation) {
+      if (chainId !== networks.testnet.chain.id)
+        throw new TypeError('Identity topics require Hedera Testnet.')
+
+      const result = await post(
+        url,
+        token,
+        `${path}/identity-topic`,
+        operation,
+        60_000,
+      )
+      return identityTopicResultSchema.parse(result)
+    },
   }
 }
 
-async function post(url: URL, token: string, path: string, body?: unknown) {
+async function post(
+  url: URL,
+  token: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = 5_000,
+) {
   try {
     const response = await fetch(new URL(path, url), {
       method: 'POST',
@@ -54,11 +82,18 @@ async function post(url: URL, token: string, path: string, body?: unknown) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: 'error',
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(timeoutMs),
     })
+    if (response.status === 409 && path.endsWith('/identity-topic')) {
+      const failure = z
+        .object({ code: identityTopicErrorCodeSchema, message: z.string() })
+        .parse(await response.json())
+      throw new VaneError(failure.message, { code: failure.code })
+    }
     if (!response.ok) throw new Error('Delegate signer request failed.')
     return (await response.json()) as unknown
-  } catch {
+  } catch (error) {
+    if (error instanceof VaneError) throw error
     throw new VaneError('The delegate signer is unavailable.', {
       code: 'signerUnavailable',
     })

@@ -41,6 +41,12 @@ export {
   buildPostPrice,
 } from './actions/build/buildPostPrice.js'
 export {
+  type BuildRegisterAgentIdentityErrorType,
+  type BuildRegisterAgentIdentityParameters,
+  type BuildRegisterAgentIdentityReturnType,
+  buildRegisterAgentIdentity,
+} from './actions/build/buildRegisterAgentIdentity.js'
+export {
   type BuildReportPriceErrorType,
   type BuildReportPriceParameters,
   type BuildReportPriceReturnType,
@@ -118,6 +124,12 @@ export {
   type BuildTransferUsdcReturnType,
   buildTransferUsdc,
 } from './actions/build/buildTransferUsdc.js'
+export {
+  type BuildUpdateAgentIdentityErrorType,
+  type BuildUpdateAgentIdentityParameters,
+  type BuildUpdateAgentIdentityReturnType,
+  buildUpdateAgentIdentity,
+} from './actions/build/buildUpdateAgentIdentity.js'
 export {
   type BuildWithdrawErrorType,
   type BuildWithdrawParameters,
@@ -352,6 +364,10 @@ export {
   writeWithdrawUnlocked,
 } from './actions/write/writeWithdrawUnlocked.js'
 export { abis } from './constants/abis.js'
+export {
+  agentIdentityAbi,
+  agentIdentityRegistry,
+} from './constants/agentIdentity.js'
 export type {
   AgentProfile,
   AuditMessage,
@@ -371,8 +387,13 @@ export {
   type VaneClient,
   type VaneConfig,
 } from './createVaneClient.js'
+export { decodeAgentIdentityUri } from './decodeAgentIdentityUri.js'
 export { decodeSignRequest } from './decodeSignRequest.js'
 export type { Deployment } from './deploymentFor.js'
+export {
+  type AgentIdentity,
+  encodeAgentIdentityUri,
+} from './encodeAgentIdentityUri.js'
 export { encodeSignRequest } from './encodeSignRequest.js'
 export {
   VaneError,

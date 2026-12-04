@@ -13,9 +13,12 @@ import { z } from 'zod'
 
 import { createVane, type VaneConfig, VaneError } from '@vane/sdk'
 
+import { buildApproval } from '../buildApproval.js'
 import { type Runtime } from '../createRuntime.js'
 import { createServer } from '../createServer.js'
 import { readManagedContract } from '../readManagedContract.js'
+import { agentIdentityStore } from './agentIdentityStore.js'
+import { createAgentIdentity } from './createAgentIdentity.js'
 import { delegateClient } from './delegateClient.js'
 import { transactionJournal } from './transactionJournal.js'
 import { walletAuthorization } from './walletAuthorization.js'
@@ -141,6 +144,26 @@ export async function startSharedHttp(parameters: {
         sign: delegate.sign,
         authorize: async () => authorizeDelegate(runtime),
       })
+      const agentIdentity =
+        chain.network === 'testnet' && chainId === 296
+          ? createAgentIdentity({
+              sdk,
+              owner,
+              role,
+              delegate,
+              mcpUrl: resource.href,
+              store: agentIdentityStore({
+                pool,
+                chainId,
+                market: deployment.market,
+                owner,
+                role,
+              }),
+              approve: (label, calls, deadline) =>
+                buildApproval(runtime, label, calls, deadline),
+              readManagedAccount: () => readAuthorizedDelegate(runtime),
+            })
+          : undefined
       const runtime: Runtime = {
         sdk: createVane({
           ...chain,
@@ -151,6 +174,7 @@ export async function startSharedHttp(parameters: {
         signer,
         approval,
         audit: undefined,
+        ...(agentIdentity ? { agentIdentity } : {}),
         sharedWrite: journal.run,
         write: async (action) => action(),
       }
@@ -181,25 +205,30 @@ export async function startSharedHttp(parameters: {
 }
 
 async function authorizeDelegate(runtime: Runtime) {
-  const { role, signer, sdk } = runtime
+  const { signer, sdk } = runtime
   const now = (await sdk.client.publicClient.getBlock({ blockTag: 'latest' }))
     .timestamp
-  const grant =
-    role === 'buyer'
-      ? await readManagedContract(runtime, 'wallet').then(
-          ({ agent, agentExpiry }) => ({ address: agent, expiry: agentExpiry }),
-        )
-      : await readManagedContract(runtime, 'vault').then(
-          ({ pricer, pricerExpiry }) => ({
-            address: pricer,
-            expiry: pricerExpiry,
-          }),
-        )
-  if (!signer || !isAddressEqual(grant.address, signer) || grant.expiry <= now)
+  const grant = await readAuthorizedDelegate(runtime)
+  if (!signer || !isAddressEqual(grant.delegate, signer) || grant.expiry <= now)
     throw new VaneError(
       'Authorize the current delegate from the owner wallet before writing.',
       {
         code: 'delegateInactive',
       },
     )
+}
+
+async function readAuthorizedDelegate(runtime: Runtime) {
+  if (runtime.role === 'buyer') {
+    const { wallet, agent, agentExpiry } = await readManagedContract(
+      runtime,
+      'wallet',
+    )
+    return { address: wallet, delegate: agent, expiry: agentExpiry }
+  }
+  const { vault, pricer, pricerExpiry } = await readManagedContract(
+    runtime,
+    'vault',
+  )
+  return { address: vault, delegate: pricer, expiry: pricerExpiry }
 }

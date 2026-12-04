@@ -48,6 +48,11 @@ const keySchema = z.object({
 
 const accountInfoSchema = z.object({
   account: hederaEntityIdSchema,
+  evm_address: z
+    .string()
+    .regex(/^0x[0-9a-f]{40}$/i)
+    .transform((value) => getAddress(value))
+    .nullish(),
   memo: z.string(),
   key: keySchema.nullable(),
 })

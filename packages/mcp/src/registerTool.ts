@@ -13,7 +13,7 @@ export function registerTool<Schema extends z.ZodObject>(
     name: string
     description: string
     schema: Schema
-    access: 'read' | 'write' | 'approval'
+    access: 'read' | 'write' | 'approval' | 'setup'
     run: (input: z.output<Schema>) => unknown
   },
 ): void {
@@ -34,7 +34,7 @@ export function registerTool<Schema extends z.ZodObject>(
       description,
       inputSchema,
       annotations: {
-        readOnlyHint: access !== 'write',
+        readOnlyHint: access === 'read' || access === 'approval',
         destructiveHint: access === 'write',
         idempotentHint: access !== 'write',
         openWorldHint: true,

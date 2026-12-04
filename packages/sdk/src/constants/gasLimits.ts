@@ -1,6 +1,6 @@
 // ==================== Constants ====================
 
-/** Default transaction gas limits in EVM gas units. Batch actions add per-item gas. */
+/** Default transaction gas limits in EVM gas units before input-dependent costs. */
 export const defaultGas = {
   buyCover: 600_000n,
   postPrice: 550_000n,
@@ -22,6 +22,8 @@ export const defaultGas = {
   transferUsdc: 200_000n,
   transferHbar: 30_000n,
   reportPrice: 250_000n,
+  registerAgentIdentity: 250_000n,
+  updateAgentIdentity: 150_000n,
 } as const
 /** A transaction builder with a gas schedule. */
 export type Action = keyof typeof defaultGas

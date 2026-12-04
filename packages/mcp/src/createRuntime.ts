@@ -6,6 +6,7 @@ import { createVane, type Vane, VaneError } from '@vane/sdk'
 import { createHcs, type Hcs } from '@vane/sdk/hcs'
 
 import { type Config } from './readConfig.js'
+import { type createAgentIdentity } from './shared/createAgentIdentity.js'
 
 type Audit = {
   readonly client: Hcs
@@ -31,6 +32,8 @@ export type Runtime = {
     | undefined
   /** Optional HCS identity using the same agent key. */
   readonly audit: Audit | undefined
+  /** Optional Testnet ERC-8004 bootstrap for this shared connection. */
+  readonly agentIdentity?: ReturnType<typeof createAgentIdentity>
   /** Bind a shared write to an idempotent request before executing a tool. */
   readonly sharedWrite?: (
     requestId: string,

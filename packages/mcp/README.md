@@ -9,6 +9,12 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
 4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
 
+## Optional Testnet agent identity
+
+After authorizing and funding the delegate, ask the agent to call `setup_agent_identity`. The delegate pays for the HCS decision topic. Open the approval link and sign the ERC-8004 mint from the owner wallet. Call setup again to confirm the mint, publish the first HCS profile, and set the delegate’s account memo. If needed, pass the owner approval’s `transactionHash` from the wallet or explorer. `get_connection` shows the registered ID and topic.
+
+When the owner has already authorized a replacement delegate that the private signer controls, run the same setup tool. It publishes a replacement topic linked to the previous topic and returns an owner approval to update the existing identity. The NFT ID stays the same. Identity setup is optional and available only on Hedera Testnet. Local Anvil has no identity tool.
+
 ## Deploy shared MCP
 
 Build with `pnpm --filter @vane/mcp... run build`. On Railway, run the shared MCP and signer as separate Node services. Give the MCP service an HTTPS origin and keep the signer on the private network. The web app can run separately with the same deployment and approval secret.

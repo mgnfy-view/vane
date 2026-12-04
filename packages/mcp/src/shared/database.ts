@@ -45,6 +45,11 @@ export async function openDatabase(connectionString: string): Promise<Pool> {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS vane_one_pending_transaction
         ON vane_transactions (chain_id, signer) WHERE NOT settled;
+      CREATE TABLE IF NOT EXISTS vane_agent_identities (
+        chain_id integer NOT NULL, market text NOT NULL,
+        owner text NOT NULL, role text NOT NULL, state jsonb NOT NULL,
+        PRIMARY KEY (chain_id, market, owner, role)
+      );
     `)
     await client.query('COMMIT')
   } catch (error) {

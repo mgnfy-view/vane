@@ -5,6 +5,7 @@ import { buildCreateVault } from './actions/build/buildCreateVault.js'
 import { buildCreateWallet } from './actions/build/buildCreateWallet.js'
 import { buildPauseOffer } from './actions/build/buildPauseOffer.js'
 import { buildPostPrice } from './actions/build/buildPostPrice.js'
+import { buildRegisterAgentIdentity } from './actions/build/buildRegisterAgentIdentity.js'
 import { buildReportPrice } from './actions/build/buildReportPrice.js'
 import { buildSetAgent } from './actions/build/buildSetAgent.js'
 import { buildSetCoverCaps } from './actions/build/buildSetCoverCaps.js'
@@ -18,6 +19,7 @@ import { buildSetupVault } from './actions/build/buildSetupVault.js'
 import { buildSetupWallet } from './actions/build/buildSetupWallet.js'
 import { buildTransferHbar } from './actions/build/buildTransferHbar.js'
 import { buildTransferUsdc } from './actions/build/buildTransferUsdc.js'
+import { buildUpdateAgentIdentity } from './actions/build/buildUpdateAgentIdentity.js'
 import { buildWithdraw } from './actions/build/buildWithdraw.js'
 import { buildWithdrawUnlocked } from './actions/build/buildWithdrawUnlocked.js'
 import { readBoard } from './actions/read/readBoard.js'
@@ -108,6 +110,8 @@ function bindActions(client: VaneClient) {
       setSalesPaused: bind(buildSetSalesPaused),
       createWallet: bind(buildCreateWallet),
       createVault: bind(buildCreateVault),
+      registerAgentIdentity: bind(buildRegisterAgentIdentity),
+      updateAgentIdentity: bind(buildUpdateAgentIdentity),
       setLimits: bind(buildSetLimits),
       setCoverCaps: bind(buildSetCoverCaps),
       clearCoverCaps: bind(buildClearCoverCaps),
@@ -149,7 +153,7 @@ function bindActions(client: VaneClient) {
       send: bind(writeCall),
     },
     explain,
-    describe: makeDescribe(targets),
+    describe: makeDescribe(targets, client.chain.id),
     isKnownTarget: targets.isKnownTarget,
     events: { discover: bind(readEventSources), watch: bind(watchEvents) },
     mirror,
