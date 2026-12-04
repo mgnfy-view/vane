@@ -1,17 +1,17 @@
 ---
 name: typescript-style
-description: Apply Vane's TypeScript coding and API conventions, modeled on viem and wagmi, when creating, modifying, or reviewing code under packages/sdk/, packages/mcp/, apps/agents/, and apps/dashboard/. Covers tooling, file layout, imports, naming, action signatures, types, functions, comments, errors, async code, on-chain values, and tests. Do not use for Solidity work.
+description: Apply Vane's TypeScript coding and API conventions, modeled on viem and wagmi, when creating, modifying, or reviewing code under packages/sdk/, packages/mcp/, apps/agents/, and apps/web/. Covers tooling, file layout, imports, naming, action signatures, types, functions, comments, errors, async code, on-chain values, and tests. Do not use for Solidity work.
 ---
 
 # TypeScript Style
 
-Apply these rules to Vane's TypeScript workspaces: `packages/sdk/`, `packages/mcp/`, and `apps/dashboard/`. They also apply to `apps/agents/` if added. This skill lives at the repository root under `.agents/skills/`. Inspect neighboring files, the workspace's `tsconfig.json`, and the root `biome.json` when present before editing. Preserve established local structure unless this skill states a mandatory rule. Do not restyle generated code (`src/abis/`) or third-party code.
+Apply these rules to Vane's TypeScript workspaces: `packages/sdk/`, `packages/mcp/`, and `apps/web/`. They also apply to `apps/agents/` if added. This skill lives at the repository root under `.agents/skills/`. Inspect neighboring files, the workspace's `tsconfig.json`, and the root `biome.json` when present before editing. Preserve established local structure unless this skill states a mandatory rule. Do not restyle generated code (`src/abis/`) or third-party code.
 
 The conventions follow viem and wagmi, so Vane's code reads like the libraries it is built on. The goal is code that reads top to bottom without surprises: one function per file, small functions, one idea per block, and whitespace between ideas.
 
 ## Tooling and files
 
-- Use TypeScript `strict: true` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Packages use `"module": "NodeNext"`; the dashboard uses Next.js defaults.
+- Use TypeScript `strict: true` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Packages use `"module": "NodeNext"`; the web app uses Next.js defaults.
 - Let Biome enforce formatting and linting: two-space indentation, single quotes, semicolons only where needed (`"semicolons": "asNeeded"`), trailing commas, and an 80-character line width. Do not hand-format against it.
 - Use ES modules only. No CommonJS, no `require`.
 - Put one exported function per file, named after it in `camelCase`: `readBoard.ts`, `buildSetupWallet.ts`, `explainRevert.ts`. Types, constants, and small private helpers used only by that function live in the same file.
@@ -28,7 +28,7 @@ Group imports in this order, separated by blank lines:
 3. Workspace packages (`@vane/sdk`).
 4. Local modules.
 
-- Inside packages, write relative imports with the `.js` extension (`'./readBoard.js'`), as NodeNext ESM requires. The dashboard follows Next.js resolution and omits extensions.
+- Inside packages, write relative imports with the `.js` extension (`'./readBoard.js'`), as NodeNext ESM requires. The web app follows Next.js resolution and omits extensions.
 - Use inline type imports for types: `import { type Address, createPublicClient } from 'viem'`.
 - Use named exports only. No default exports, except where a framework requires one (Next.js pages and route handlers).
 - Each package exposes its public API through `index.ts` files at the package root and at each published entry point (`@vane/sdk`, `@vane/sdk/hcs`). Do not add other barrel files. Internal code imports from the defining file.
