@@ -487,8 +487,9 @@ contract ProtocolTest is Test {
     }
 
     function _post(IVaneVault _target, uint256 _epoch, VaneFeed _feed, uint128 _premium) private {
+        uint64 validUntil = uint64(vm.getBlockTimestamp() + QUOTE_LIFETIME);
         vm.prank(pricer);
-        _target.postPrice(_epoch, address(_feed), STRIKE, CEILING, _premium, uint64(block.timestamp + QUOTE_LIFETIME));
+        _target.postPrice(_epoch, address(_feed), STRIKE, CEILING, _premium, validUntil);
     }
 
     function _buy(IVaneVault _target, uint256 _epoch, uint128 _units) private {

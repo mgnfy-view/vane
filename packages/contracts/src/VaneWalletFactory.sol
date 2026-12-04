@@ -53,6 +53,8 @@ contract VaneWalletFactory is IVaneWalletFactory {
 
         VaneWallet wallet = VaneWallet(Clones.clone(address(implementation)));
         walletOf[msg.sender] = address(wallet);
+        // Cloning deploys a minimal proxy without invoking the wallet implementation.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit WalletCreated(msg.sender, address(wallet), _agent);
         wallet.initialize(msg.sender, _agent, _agentExpiry, _limits, _coverCaps);
 

@@ -118,6 +118,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
         isVault[address(vault)] = true;
         registeredVaults.push(address(vault));
         vault.associateToken();
+        // The creation guard stays active during token association.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit VaultCreated(msg.sender, address(vault), _pricer);
 
         return vault;
@@ -182,8 +184,13 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     function _buy(Order calldata _order, address _beneficiary) private returns (uint256) {
         VaneVault vault = _registeredVault(_order.vault);
 
+        // The buyer supplies the orders, and each order must lock its own collateral.
+        // forge-lint: disable-start(calls-loop)
         (uint256 premium, uint256 maximumPayout) =
             vault.lockExposure(_order.epoch, _order.index, _order.strike, _order.ceiling, _order.units);
+        // forge-lint: disable-end(calls-loop)
+        // A price above the buyer's limit invalidates the atomic batch.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         if (premium > _order.maxPremium) revert VaneMarket__PremiumLimitExceeded(premium, _order.maxPremium);
 
         uint256 id = positions.length;
@@ -203,6 +210,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
         );
         batches[_order.vault][_order.epoch].positionIds.push(id);
         SafeERC20.safeTransferFrom(usdc, _beneficiary, _order.vault, premium);
+        // The guarded purchase emits only after collecting the premium.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
 
         return id;
@@ -219,6 +228,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
         private
     {
         Position storage position = positions[_id];
+        // Each position has its own feed, and settleBatch caps the number of positions per call.
+        // forge-lint: disable-next-line(calls-loop)
         uint256 average = IVaneFeed(position.index).averagePrice(_start, _end);
         uint256 spread = position.ceiling - position.strike;
         uint256 payout = average > position.strike ? Math.min(average - position.strike, spread) * position.units : 0;
@@ -226,8 +237,14 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
         position.settled = true;
         position.payout = payout;
         ++_batch.settledCount;
+        // The preceding feed call is read-only.
+        // forge-lint: disable-next-line(reentrancy-events)
         if (_batch.settledCount == _batch.positionIds.length) emit EpochSettled(position.vault, position.epoch);
+        // Both settlement entry points are guarded. The position is settled before the call, and the batch is bounded.
+        // forge-lint: disable-next-line(reentrancy-no-eth, calls-loop)
         _vault.releaseExposure(position.index, position.beneficiary, spread * position.units, payout);
+        // The guarded settlement emits after the vault pays or records the deferred payout.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit CoverSettled(_id, average, payout);
     }
 
@@ -248,6 +265,8 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @param _vault Registered underwriter vault.
     /// @return Registered vault.
     function _registeredVault(address _vault) private view returns (VaneVault) {
+        // An unknown vault invalidates the entire purchase batch.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         if (!isVault[_vault]) revert VaneMarket__UnknownVault();
 
         return VaneVault(payable(_vault));
@@ -281,9 +300,13 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @return The zero-based epoch on sale, or zero when closed.
     function currentSaleEpoch() external view returns (bool, uint256) {
         uint256 timestamp = block.timestamp;
+        // Market sales open at the configured Unix timestamp.
+        // forge-lint: disable-next-line(block-timestamp)
         if (timestamp < firstSaleStart) return (false, 0);
 
         uint256 elapsed = timestamp - firstSaleStart;
+        // The sale window repeats on the market's chain-time schedule.
+        // forge-lint: disable-next-line(block-timestamp)
         if (elapsed % coverDuration >= saleDuration) return (false, 0);
 
         return (true, elapsed / coverDuration);
@@ -294,10 +317,14 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @return Whether the clock allows vault withdrawals, subject to reserve checks.
     function isCapitalWindowOpen() external view returns (bool) {
         uint256 timestamp = block.timestamp;
+        // Withdrawals are open before the first scheduled sale starts.
+        // forge-lint: disable-next-line(block-timestamp)
         if (timestamp < firstSaleStart) return true;
 
         (,, uint256 firstCoverEnd,) = epochTimes(0);
 
+        // Capital windows during active epochs follow settlement boundaries in chain time.
+        // forge-lint: disable-next-line(block-timestamp)
         return timestamp >= firstCoverEnd && (timestamp - firstCoverEnd) % coverDuration < settlementDuration;
     }
 

@@ -150,6 +150,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
 
         if (_amount > availableCapital()) revert VaneVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
+        // The guarded withdrawal emits after the transfer succeeds.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit CapitalWithdrawn(_amount);
     }
 
@@ -230,6 +232,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         (uint256 premium, uint256 maximumPayout) = quote(_epoch, _index, _strike, _ceiling, _units);
         totalLocked += maximumPayout;
         lockedByIndex[_index] += maximumPayout;
+        // The quote used to calculate exposure makes only read-only calls.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit ExposureLocked(_index, maximumPayout);
 
         return (premium, maximumPayout);
@@ -257,6 +261,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
         if (_payout != 0 && !SafeERC20.trySafeTransfer(usdc, _beneficiary, _payout)) {
             claimable[_beneficiary] += _payout;
             totalClaimable += _payout;
+            // The guarded release records a deferred payout only after delivery fails.
+            // forge-lint: disable-next-line(reentrancy-events)
             emit PayoutDeferred(_beneficiary, _payout);
         }
     }
@@ -279,8 +285,12 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Require the requested epoch to be in its sale window.
     /// @param _epoch Target cover epoch.
     function _requireSale(uint256 _epoch) private view {
+        // Cover end and settlement end are outside the sale window check.
+        // forge-lint: disable-next-line(unused-return)
         (uint256 saleStart, uint256 coverStart,,) = IEpochClock(market).epochTimes(_epoch);
         uint256 timestamp = block.timestamp;
+        // Both sale boundaries are defined in chain time.
+        // forge-lint: disable-next-line(block-timestamp)
         if (timestamp < saleStart || timestamp >= coverStart) revert VaneVault__InvalidPhase();
     }
 
@@ -298,7 +308,11 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
 
         uint256 timestamp = _offer.postedAt;
         for (uint256 i; i <= MAX_QUOTE_UPDATES; ++i) {
+            // The scan checks each observation within the fixed history limit.
+            // forge-lint: disable-next-line(calls-loop)
             if (_outsideBand(_offer.indexPrice, feed.priceAt(timestamp), _limits.maxIndexMoveBps)) return true;
+            // Each step advances to the next recorded update within the same bound.
+            // forge-lint: disable-next-line(calls-loop)
             timestamp = feed.nextUpdateAfter(timestamp);
             if (timestamp == 0) return false;
         }
@@ -335,6 +349,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @param _newPricer Account authorized to post offers, or zero to revoke it.
     /// @param _newPricerExpiry Future Unix timestamp at which pricing authority ends, ignored on revocation.
     function _setPricer(address _newPricer, uint64 _newPricerExpiry) private {
+        // A new pricer's Unix expiry must be in the future on the chain clock.
+        // forge-lint: disable-next-line(block-timestamp)
         if (_newPricer != address(0) && _newPricerExpiry <= block.timestamp) {
             revert VaneVault__InvalidPricerExpiry();
         }
@@ -349,6 +365,8 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Require the caller to be the currently authorized pricer.
     function _requirePricer() private view {
         if (msg.sender != pricer) revert VaneVault__Unauthorized();
+        // Pricing authority ends at its configured Unix expiry.
+        // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp >= pricerExpiry) revert VaneVault__PricerExpired();
     }
 

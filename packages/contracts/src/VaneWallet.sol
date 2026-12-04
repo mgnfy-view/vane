@@ -95,6 +95,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         _setCoverCaps(_initialCoverCaps);
         Hedera.associate(address(usdc));
 
+        // Setting the owner prevents another initialization before token association.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit WalletInitialized(_walletOwner, _initialAgent);
     }
 
@@ -152,6 +154,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
         SafeERC20.safeTransfer(usdc, owner, _amount);
 
+        // The guarded withdrawal emits after the owner receives the funds.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit Withdrawn(_amount);
     }
 
@@ -164,6 +168,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         bool byAgent = msg.sender != owner;
         if (byAgent) {
             if (msg.sender != agent) revert VaneWallet__Unauthorized();
+            // Agent authority ends at its configured Unix expiry.
+            // forge-lint: disable-next-line(block-timestamp)
             if (block.timestamp >= agentExpiry) revert VaneWallet__AgentExpired();
         }
         if (_orders.length == 0) revert VaneWallet__EmptyBatch();
@@ -174,15 +180,23 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         uint256 units = 0;
         for (uint256 i; i < _orders.length; ++i) {
             IVaneMarket.Order calldata order = _orders[i];
+            // The batch shares one epoch budget.
+            // forge-lint: disable-next-line(require-revert-in-loop)
             if (order.epoch != epoch) revert VaneWallet__EpochMismatch();
 
             _recordCoverUnits(epoch, order.index, order.units);
 
+            // The caller supplies the orders, and each order needs its own quote.
+            // forge-lint: disable-next-line(calls-loop)
             (uint256 price, uint256 maximumPayout) = market.quote(order);
             if (price > order.maxPremium) {
+                // A price above the caller's limit invalidates the atomic batch.
+                // forge-lint: disable-next-line(require-revert-in-loop)
                 revert IVaneMarket.VaneMarket__PremiumLimitExceeded(price, order.maxPremium);
             }
             if (byAgent && price > Math.mulDiv(maximumPayout, purchaseLimits.maxPremiumRateBps, BASIS_POINTS)) {
+                // Every agent order must satisfy the wallet's premium rate cap.
+                // forge-lint: disable-next-line(require-revert-in-loop)
                 revert VaneWallet__PremiumRateExceeded(i);
             }
 
@@ -200,6 +214,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
 
         premiumByEpoch[epoch] = totalPremium;
 
+        // The preceding quote and feed lookups are read-only.
+        // forge-lint: disable-next-line(reentrancy-events)
         emit CoverBought(epoch, premium, units, byAgent);
 
         SafeERC20.forceApprove(usdc, address(market), premium);
@@ -219,6 +235,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
         uint256 used = coveredUnitsByEpoch[_epoch][_feed];
         uint256 covered = used + _units;
         (uint128 cap,) = _capFor(_feed);
+        // Exceeding the feed cap invalidates the atomic batch.
+        // forge-lint: disable-next-line(require-revert-in-loop)
         if (covered > cap) revert VaneWallet__ModelCoverLimitExceeded(_feed, used, _units, cap);
 
         coveredUnitsByEpoch[_epoch][_feed] = covered;
@@ -239,6 +257,8 @@ contract VaneWallet is IVaneWallet, ReentrancyGuard {
     /// @param _newAgent Agent key, or zero to disable agent purchases.
     /// @param _newAgentExpiry Future Unix timestamp at which agent purchases stop, ignored on revocation.
     function _setAgent(address _newAgent, uint64 _newAgentExpiry) private {
+        // A new agent's Unix expiry must be in the future on the chain clock.
+        // forge-lint: disable-next-line(block-timestamp)
         if (_newAgent != address(0) && _newAgentExpiry <= block.timestamp) revert VaneWallet__InvalidAgentExpiry();
 
         uint64 expiry = _newAgent == address(0) ? 0 : _newAgentExpiry;

@@ -45,8 +45,12 @@ contract VaneLens is IVaneLens {
         (bool saleOpen, uint256 saleEpoch) = market.currentSaleEpoch();
         if (saleOpen) return (saleEpoch, Phase.Sale);
 
+        // Outside a sale, the first cover start anchors the displayed epoch.
+        // forge-lint: disable-next-line(unused-return)
         (, uint256 firstCoverStart,,) = market.epochTimes(0);
         uint256 timestamp = block.timestamp;
+        // The displayed phase uses the market's chain-time schedule.
+        // forge-lint: disable-next-line(block-timestamp)
         if (timestamp < firstCoverStart) return (0, Phase.Funding);
 
         return ((timestamp - firstCoverStart) / market.coverDuration(), Phase.Cover);
@@ -67,6 +71,8 @@ contract VaneLens is IVaneLens {
         result.strike = _terms.strike;
         result.ceiling = _terms.ceiling;
         bytes32 id = _vault.offerId(_epoch, result.feed, result.strike, result.ceiling);
+        // The snapshot displays premium and expiry, and quote success determines whether it is live.
+        // forge-lint: disable-next-line(unused-return)
         (,, result.premiumPerUnit, result.validUntil,) = _vault.offers(id);
         result.availableExposure = _vault.availableExposure(result.feed);
 
@@ -102,6 +108,8 @@ contract VaneLens is IVaneLens {
         (result.saleStart, result.coverStart, result.coverEnd, result.settlementEnd) = market.epochTimes(result.epoch);
 
         if (result.phase != Phase.Funding && market.isCapitalWindowOpen()) {
+            // Settlement epochs begin at cover end, which anchors this calculation.
+            // forge-lint: disable-next-line(unused-return)
             (,, uint256 firstCoverEnd,) = market.epochTimes(0);
             result.settlementOpen = true;
             result.settlementEpoch = (block.timestamp - firstCoverEnd) / market.coverDuration();
@@ -117,6 +125,8 @@ contract VaneLens is IVaneLens {
         FeedSnapshot[] memory result = new FeedSnapshot[](feedAddresses.length);
         for (uint256 i; i < feedAddresses.length; ++i) {
             IVaneFeed feed = IVaneFeed(feedAddresses[i]);
+            // Feed summaries expose provider and model ID and omit the pricing URL.
+            // forge-lint: disable-next-line(unused-return)
             (string memory provider, string memory modelId,) = feed.metadata();
             result[i] = FeedSnapshot(address(feed), provider, modelId, feed.currentPrice(), feed.observationCount());
         }
