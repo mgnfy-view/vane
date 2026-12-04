@@ -7,14 +7,14 @@ description: Apply Vane's TypeScript coding and API conventions, modeled on viem
 
 Apply these rules to Vane's TypeScript workspaces: `packages/sdk/`, `packages/mcp/`, and `apps/web/`. They also apply to `apps/agents/` if added. This skill lives at the repository root under `.agents/skills/`. Inspect neighboring files, the workspace's `tsconfig.json`, and the root `biome.json` when present before editing. Preserve established local structure unless this skill states a mandatory rule. Do not restyle generated code (`src/abis/`) or third-party code.
 
-The conventions follow viem and wagmi, so Vane's code reads like the libraries it is built on. The goal is code that reads top to bottom without surprises: one function per file, small functions, one idea per block, and whitespace between ideas.
+The conventions follow viem and wagmi. Keep functions small and group related functions, types, and helpers by responsibility so each module reads top to bottom.
 
 ## Tooling and files
 
 - Use TypeScript `strict: true` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Packages use `"module": "NodeNext"`; the web app uses Next.js defaults.
 - Let Biome enforce formatting and linting: two-space indentation, single quotes, semicolons only where needed (`"semicolons": "asNeeded"`), trailing commas, and an 80-character line width. Do not hand-format against it.
 - Use ES modules only. No CommonJS, no `require`.
-- Put one exported function per file, named after it in `camelCase`: `readBoard.ts`, `buildSetupWallet.ts`, `explainRevert.ts`. Types, constants, and small private helpers used only by that function live in the same file.
+- Give each module one responsibility. Related functions can share a `camelCase` file such as `actions/build/wallet.ts`, `actions/read/positions.ts`, or `fundingApprovals.ts`. Keep one-use types, constants, and helpers next to their callers. Split a module when its responsibilities, runtime dependencies, or framework entry points diverge.
 - Name React components and their files `PascalCase.tsx`.
 - Put TypeScript tests and shared fixtures in each workspace's top-level `test/` directory. Name test files `<file>.test.ts`.
 - Group files by responsibility in folders: `actions/read/`, `actions/write/`, `actions/build/`, `utils/`, `errors/`, `constants/`.
@@ -125,6 +125,7 @@ Omit a section comment when that section would be empty, and omit all section co
 
 - Keep functions short: about 30 lines is a soft ceiling. Extract a named helper when a block needs a comment to explain what it does.
 - Validate and return early. Put guard clauses at the top, separated from the main path by a blank line. Avoid nesting deeper than two levels.
+- Validate at trust boundaries and use the resulting typed values downstream. Remove repeated checks when the same value is already guaranteed. Keep authorization, live chain state checks, and independent validation across process boundaries.
 - Use one blank line between logical steps inside a function: gather inputs, validate, compute, act, return.
 - Prefer pure functions. Isolate side effects (network, signing, logging, storage) at the edges and keep them out of computation.
 - Prefer `const`. Use `let` only when reassignment is clearer than the alternative. Never use `var`.
