@@ -4,7 +4,7 @@ The web app shows the compute cover market, buyer and underwriter portfolios, re
 
 ## Start the app
 
-Run `pnpm dev:local` from the repository root for the seeded Anvil app on port 3000. Run `pnpm dev:testnet` to attach to an existing Testnet deployment on port 3001. Both commands start the matching MCP services and verify the deployment before serving app data. See the [workspace setup](../../README.md#development-environments).
+Run `pnpm dev:local` from the repository root for the Anvil app on port 3000 and the shared MCP. Start Postgres first using the [workspace setup](../../README.md#local-anvil). Run `pnpm dev:testnet` to attach to an existing Testnet deployment on port 3001.
 
 For standalone startup, use [.env.example](.env.example) as a reference, build the SDK and MCP, and run `pnpm --filter @vane/web dev`. Set `VANE_ENV` and a matching deployment manifest. Local mode requires a loopback RPC and uses chain 31337. Testnet mode uses chain 296 and enables Mirror Node history and HCS trails. `VANE_VIEW_OWNER` optionally prefills the portfolio.
 

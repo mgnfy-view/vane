@@ -47,19 +47,14 @@ async function main() {
   if (
     (network !== 'local' && network !== 'testnet') ||
     (network === 'testnet' && flag !== undefined && flag !== '--smoke') ||
-    (flag &&
-      flag !== '--smoke' &&
-      flag !== '--shared' &&
-      flag !== '--shared-smoke')
+    (flag !== undefined && flag !== '--smoke' && flag !== '--shared-smoke')
   )
     throw new Error(
       'Use the workspace dev or smoke command for local Anvil or Testnet.',
     )
   const isSharedSmoke = flag === '--shared-smoke'
   const isSmoke = flag === '--smoke' || isSharedSmoke
-  const isShared =
-    isSharedSmoke ||
-    (!isSmoke && (network === 'testnet' || flag === '--shared'))
+  const isShared = flag !== '--smoke'
   const profile = await readProfile({ root, network })
   const options = profile.options
   const databaseUrl =
@@ -426,15 +421,12 @@ async function main() {
       return
     }
 
+    assert(sharedUrl, 'The shared MCP did not provide a connection URL.')
     await writePrivate(credentials, {
       environment: network,
       chainId: networks[network].chain.id,
       deploymentFile: deploymentPath,
-      mcp: sharedUrl
-        ? { shared: { url: sharedUrl } }
-        : Object.fromEntries(
-            endpoints.map(({ name, url, token }) => [name, { url, token }]),
-          ),
+      mcp: { shared: { url: sharedUrl } },
       ...(localUsers.length ? { localUsers } : {}),
       ...(fixture
         ? {

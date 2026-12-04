@@ -19,17 +19,16 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install 
 
 | Command | Environment | MCP |
 | --- | --- | --- |
-| `pnpm dev:shared:local` | Hedera Testnet fork on Anvil chain 31337, with web on `:3000` | Shared OAuth endpoint at `http://127.0.0.1:8789/mcp` |
-| `pnpm dev:local` | The same Hedera fork and web app | Isolated buyer and underwriter endpoints on `:8787` and `:8788` |
+| `pnpm dev:local` | Hedera Testnet fork on Anvil chain 31337, with web on `:3000` | Shared OAuth endpoint at `http://127.0.0.1:8789/mcp` |
 | `pnpm dev:testnet` | Existing Hedera Testnet deployment on chain 296, with web on `:3001` | Shared OAuth endpoint at `http://127.0.0.1:8791/mcp` |
 
 ### Local Anvil
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
-2. Run `pnpm dev:local` for the seeded buyer and underwriter. For shared OAuth onboarding, start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:shared:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
+2. Start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
 3. Add the printed local RPC to your browser wallet and import a disposable owner from the private connection file. The shared runner puts funded onboarding accounts in `localUsers`. Add the shared URL to an OAuth-capable MCP client, connect the wallet, and ask the agent to set up a policy wallet or vault.
 
-Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Both local runners require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
+Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Local development and smoke checks require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
 
 `pnpm smoke:local` exercises purchases, approvals, and settlement without Postgres. `pnpm smoke:shared:local` adds Postgres and verifies shared onboarding, delegate isolation, and retries. Both use disposable accounts and ephemeral service ports.
 

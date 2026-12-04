@@ -4,7 +4,7 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 
 ## Connect an agent
 
-1. Start `pnpm dev:shared:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
+1. Start `pnpm dev:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
 2. Open the client’s authorization URL, choose buyer or underwriter, and sign the wallet challenge in your browser. Call `get_connection` to inspect the owner, role, and delegate.
 3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
 4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
@@ -29,7 +29,7 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 
 ## Standalone fixture and stdio
 
-`pnpm dev:local` starts the isolated buyer and underwriter endpoints on the Hedera Testnet fork. A standalone stdio client can also run `node --env-file=packages/mcp/.env packages/mcp/dist/src/index.js` from the repo root with [the standalone example](.env.example). Use this fixed-role process for a single owner under their own control.
+`pnpm smoke:local` uses isolated buyer and underwriter instances on the Hedera Testnet fork. A standalone stdio client can run `node --env-file=packages/mcp/.env packages/mcp/dist/src/index.js` from the repo root with [the standalone example](.env.example). Use this fixed-role process for a single owner under their own control.
 
 ## Tools and roles
 
