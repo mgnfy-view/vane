@@ -92,8 +92,9 @@ contract PolicyWallet is IPolicyWallet, ReentrancyGuard {
         _setAgent(_initialAgent, _initialAgentExpiry);
         _setLimits(_initialLimits);
         _setModelCoverLimits(_initialModelCoverLimits);
-        emit WalletInitialized(_walletOwner, _initialAgent);
         Hedera.associate(address(usdc));
+
+        emit WalletInitialized(_walletOwner, _initialAgent);
     }
 
     /// @notice Set the key allowed to submit bounded purchases and its expiry.

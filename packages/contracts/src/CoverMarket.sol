@@ -93,8 +93,8 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         UnderwriterVault vault = new UnderwriterVault(usdc, msg.sender, _pricer);
         vaultOf[msg.sender] = address(vault);
         isVault[address(vault)] = true;
-        emit VaultCreated(msg.sender, address(vault), _pricer);
         vault.associateToken();
+        emit VaultCreated(msg.sender, address(vault), _pricer);
         return vault;
     }
 
@@ -175,8 +175,8 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
             )
         );
         _batches[_order.vault][_order.epoch].positionIds.push(id);
-        emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
         SafeERC20.safeTransferFrom(usdc, _beneficiary, _order.vault, premium);
+        emit CoverPurchased(id, _beneficiary, _order.vault, _order.epoch, premium, maximumPayout);
         return id;
     }
 
@@ -202,9 +202,9 @@ contract CoverMarket is ICoverMarket, ReentrancyGuard {
         position.settled = true;
         position.payout = payout;
         ++_batch.settledCount;
-        emit CoverSettled(_id, average, payout);
         if (_batch.settledCount == _batch.positionIds.length) emit EpochSettled(position.vault, position.epoch);
         _vault.releaseExposure(position.index, position.beneficiary, spread * position.units, payout);
+        emit CoverSettled(_id, average, payout);
     }
 
     /// @notice Read the completed cover interval, rejecting early settlement.
