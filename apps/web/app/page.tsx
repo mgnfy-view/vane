@@ -178,14 +178,16 @@ export default async function Home(): Promise<ReactNode> {
               </a>
             ))}
           </div>
-          <p className="small">
-            Output prices per million tokens. See sources:{' '}
-            {hikes.map(([, name, , , url]) => (
-              <a className="sourceRef" key={name} href={url}>
-                {name} ↗
-              </a>
-            ))}
-          </p>
+          <div className="pricingSources small">
+            <p>Output prices per million tokens. See sources:</p>
+            <div>
+              {hikes.map(([, name, , , url]) => (
+                <a className="sourceRef" key={name} href={url}>
+                  {name} ↗
+                </a>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
       <section className="bleed marketingBand cobalt wind">
