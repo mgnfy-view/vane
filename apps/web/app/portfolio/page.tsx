@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
 import { type Address, getAddress, isAddress, zeroAddress } from 'viem'
@@ -16,6 +17,8 @@ import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
 import { UseConnectedOwner } from '../../components/UseConnectedOwner'
+import { readAgentIdentity } from '../../lib/agentDecisions'
+import { type DecisionIdentity } from '../../lib/decisionIdentity'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
@@ -108,17 +111,33 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
     (address): address is Address =>
       Boolean(address && address !== zeroAddress),
   )
-  const positions = await positionsFor(
-    sdk,
-    addresses,
-    walletValue?.wallet,
-  ).catch(() => undefined)
+  const lookup = (key: Address | undefined) =>
+    key && key !== zeroAddress
+      ? readAgentIdentity(sdk, key).then((result) => result.identity)
+      : undefined
+  const [positionsResult, agent, pricer] = await Promise.allSettled([
+    positionsFor(sdk, addresses, walletValue?.wallet),
+    lookup(walletValue?.agent),
+    lookup(vaultValue?.pricer),
+  ])
+  const positions =
+    positionsResult.status === 'fulfilled' ? positionsResult.value : undefined
 
   return (
     <>
       <div className="panelGrid">
-        <WalletCard wallet={walletValue} models={models} links={sdk.links} />
-        <VaultCard vault={vaultValue} models={models} links={sdk.links} />
+        <WalletCard
+          identity={agent}
+          wallet={walletValue}
+          models={models}
+          links={sdk.links}
+        />
+        <VaultCard
+          identity={pricer}
+          vault={vaultValue}
+          models={models}
+          links={sdk.links}
+        />
       </div>
       <section className="section">
         <div className="sectionHeading">
@@ -218,7 +237,69 @@ async function positionsFor(
     .slice(0, 10)
 }
 
-type CardContext = { models: Map<string, string>; links: Vane['links'] }
+type CardContext = {
+  models: Map<string, string>
+  links: Vane['links']
+  identity: PromiseSettledResult<DecisionIdentity | undefined>
+}
+
+function PortfolioAgent({
+  address,
+  expiry,
+  identity,
+  links,
+  agentRole,
+}: Pick<CardContext, 'identity' | 'links'> & {
+  address: Address
+  expiry: bigint
+  agentRole: 'buyer' | 'underwriter'
+}) {
+  const record = identity.status === 'fulfilled' ? identity.value : undefined
+  const explorer = record?.source === 'HCS' && links
+  return (
+    <div>
+      <dt>{agentRole === 'buyer' ? 'Agent' : 'Pricer'}</dt>
+      <dd className="small muted">
+        {address !== zeroAddress && (
+          <>
+            <span className="figure" title={address}>
+              {short(address)}
+            </span>
+            {' · '}
+          </>
+        )}
+        {identity.status === 'rejected' ? (
+          'Identity temporarily unavailable'
+        ) : !record?.topicId ? (
+          <Link href="/connect">Identity not set up</Link>
+        ) : (
+          <>
+            {record.agentId !== undefined &&
+              record.role === agentRole &&
+              (record.source === 'Local trail' || record.verified) && (
+                <>
+                  <span className="figure">Identity #{record.agentId}</span>
+                  {' · '}
+                </>
+              )}
+            {explorer ? (
+              <a href={explorer.topic(record.topicId)}>Decision topic ↗</a>
+            ) : (
+              <span>Local trail</span>
+            )}
+            {record.source === 'HCS' && !record.verified && ' · Unverified'}
+          </>
+        )}
+        {expiry > 0n && (
+          <>
+            {' '}
+            · Expires <span className="figure">{dateTime(expiry)}</span>
+          </>
+        )}
+      </dd>
+    </div>
+  )
+}
 
 function ContractAddress({
   address,
@@ -263,6 +344,7 @@ function LimitMeter({
   )
 }
 function WalletCard({
+  identity,
   wallet,
   models,
   links,
@@ -283,7 +365,13 @@ function WalletCard({
         <>
           <dl className="accountFigures">
             <Metric label="Balance" value={usdc(wallet.balance) + ' USDC'} />
-            <Metric label="Agent expiry" value={dateTime(wallet.agentExpiry)} />
+            <PortfolioAgent
+              identity={identity}
+              links={links}
+              address={wallet.agent}
+              expiry={wallet.agentExpiry}
+              agentRole="buyer"
+            />
           </dl>
           <h3>Limits</h3>
           <p>You set these. The agent can’t change them.</p>
@@ -344,6 +432,7 @@ function WalletCard({
   )
 }
 function VaultCard({
+  identity,
   vault,
   models,
   links,
@@ -374,9 +463,12 @@ function VaultCard({
               label="Available capital"
               value={usdc(vault.availableCapital) + ' USDC'}
             />
-            <Metric
-              label="Pricer expiry"
-              value={dateTime(vault.pricerExpiry)}
+            <PortfolioAgent
+              identity={identity}
+              links={links}
+              address={vault.pricer}
+              expiry={vault.pricerExpiry}
+              agentRole="underwriter"
             />
           </dl>
           <LimitMeter
