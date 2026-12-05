@@ -17,7 +17,11 @@ export function ApprovalLinkForm(): ReactNode {
     if (typeof field !== 'string') return
 
     try {
-      const url = new URL(field.trim(), window.location.origin)
+      const input = field.trim()
+      const url = new URL(
+        approvalIdSchema.safeParse(input).success ? `/sign/${input}` : input,
+        window.location.origin,
+      )
       if (
         !['http:', 'https:'].includes(url.protocol) ||
         !url.pathname.startsWith('/sign/')
@@ -35,26 +39,25 @@ export function ApprovalLinkForm(): ReactNode {
 
   return (
     <section className="panel approvalPanel">
-      <h2>Open a request</h2>
-      <p className="muted">
-        Paste the link from Vane MCP to review the proposed transactions.
-      </p>
       <form className="lookup approvalLookup" onSubmit={openLink}>
         <div className="field">
-          <label htmlFor="approvalLink">Approval link</label>
+          <label htmlFor="approvalLink">Approval link or ID</label>
           <input
             id="approvalLink"
             name="approvalLink"
-            placeholder="Paste your approval link"
+            placeholder="Paste a Vane approval link or ID"
             autoComplete="off"
             spellCheck={false}
             required
           />
         </div>
         <button className="button buttonPrimary" type="submit">
-          Review request <span aria-hidden>→</span>
+          Open
         </button>
       </form>
+      <p className="small muted">
+        Your agent shares this link when a request is outside its limits.
+      </p>
       {hasError && (
         <StateNotice warning>Enter a valid Vane approval link.</StateNotice>
       )}
