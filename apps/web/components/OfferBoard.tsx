@@ -17,21 +17,15 @@ type MarketOffer = ReadBoardReturnType['groups'][number]['offers'][number] & {
 /** Compare actual quote terms and copy a selected offer to Vane MCP. */
 export function OfferBoard({
   offers,
-  strike,
-  selectedFeed,
+  selected,
   failedVaults,
   epoch,
 }: {
   readonly offers: readonly MarketOffer[]
-  readonly strike: bigint | undefined
-  readonly selectedFeed: Address | undefined
+  readonly selected: MarketOffer | undefined
   readonly failedVaults: number
   readonly epoch: bigint
 }): ReactNode {
-  const visible = selectedFeed
-    ? offers.filter(({ feed }) => feed === selectedFeed)
-    : offers
-
   return (
     <section id="offers" className="section">
       <div className="sectionHeading">
@@ -50,7 +44,7 @@ export function OfferBoard({
           from other vaults are shown below.
         </StateNotice>
       )}
-      {visible.length ? (
+      {offers.length ? (
         <ScrollableTable label="Cover offers">
           <table>
             <caption className="srOnly">
@@ -66,12 +60,10 @@ export function OfferBoard({
               </tr>
             </thead>
             <tbody>
-              {visible.map((offer) => {
+              {offers.map((offer) => {
                 return (
                   <tr
-                    className={
-                      strike === offer.strike ? 'chosenRow' : undefined
-                    }
+                    className={selected === offer ? 'chosenRow' : undefined}
                     key={`${offer.vault}-${offer.feed}-${offer.strike}-${offer.ceiling}`}
                   >
                     <td className="figure" title={offer.vault}>
@@ -79,7 +71,8 @@ export function OfferBoard({
                     </td>
                     <td className="figure">
                       <Link
-                        href={`/market?feed=${offer.feed}&strike=${offer.strike}&ceiling=${offer.ceiling}#epoch-comparisons`}
+                        href={`/market?feed=${offer.feed}&strike=${offer.strike}&ceiling=${offer.ceiling}&vault=${offer.vault}#epoch-comparisons`}
+                        aria-current={selected === offer ? 'true' : undefined}
                         aria-label={`Compare strike ${usdc(offer.strike)} USDC with historical averages`}
                       >
                         {usdc(offer.strike)}

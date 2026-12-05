@@ -642,3 +642,9 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .landingHero .buttonRow {display:flex;gap:12px;flex-wrap:wrap;}
 .proofStrip a,.connectNeeds a {display:inline-flex;min-height:44px;align-items:center;}
 @media(max-width:800px){.homePair .example,.landingHero > *{min-width:0;}}
+
+#offers,#contracts { scroll-margin:16px; }
+#offers .figure a { display:inline-flex; align-items:center; min-height:44px; color:var(--tide); }
+.marketChart + .section,#offers { margin-top:28px; }
+#offers ~ .epochComparisons {margin-block:28px;}
+.tablePanel {border-radius:var(--radius-1);}

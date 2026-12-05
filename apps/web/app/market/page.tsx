@@ -18,6 +18,7 @@ export const metadata: Metadata = { title: 'Market' }
 
 type Search = {
   readonly feed?: string | string[]
+  readonly vault?: string | string[]
   readonly ceiling?: string | string[]
   readonly strike?: string | string[]
 }
@@ -89,6 +90,7 @@ async function MarketData({
     const selected = quotes.find(
       (offer) =>
         offer.strike.toString() === search.strike &&
+        (search.vault === undefined || offer.vault === search.vault) &&
         (search.ceiling === undefined ||
           offer.ceiling.toString() === search.ceiling),
     )
@@ -111,8 +113,7 @@ async function MarketData({
         />
         <OfferBoard
           offers={quotes}
-          selectedFeed={active}
-          strike={selected?.strike}
+          selected={selected}
           failedVaults={board.failedVaults.length}
           epoch={epoch.epoch}
         />
