@@ -127,12 +127,12 @@ export type MirrorPageOptions = {
   readonly from?: string
   /** Optional caller cancellation. */
   readonly signal?: AbortSignal
+  /** Sort consensus timestamps oldest or newest first. */
+  readonly order?: 'asc' | 'desc'
 }
 
 /** Paging controls for indexed contract logs. */
 export type MirrorContractLogOptions = MirrorPageOptions & {
-  /** Sort consensus timestamps oldest or newest first. */
-  readonly order?: 'asc' | 'desc'
   /** Topic filters by indexed position. Undefined positions are wildcards. */
   readonly topics?: readonly (Hex | undefined)[]
   /** Exclusive consensus timestamp upper bound. */
@@ -220,7 +220,10 @@ export function makeMirror(
       return asArray(result.logs).map(parseLog)
     },
     topicMessages(topic: string, opts: MirrorPageOptions = {}) {
-      const params = new URLSearchParams({ order: 'asc', limit: '100' })
+      const params = new URLSearchParams({
+        order: opts.order ?? 'asc',
+        limit: '100',
+      })
       if (opts.from) params.set('timestamp', `gte:${opts.from}`)
       return pages(
         `/api/v1/topics/${encodeURIComponent(topic)}/messages`,

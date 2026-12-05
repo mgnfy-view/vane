@@ -47,6 +47,9 @@ export const decisionSchema = z.strictObject({
     'settle',
     'review',
     'rejected',
+    'usage',
+    'guidance',
+    'desk',
   ]),
   summary: z.string().trim().min(1),
   tx: z.string().min(1).optional(),
@@ -59,11 +62,14 @@ export type Decision = z.infer<typeof decisionSchema>
 /** A profile or a decision in SDK representation. */
 export type AuditMessage = AgentProfile | Decision
 
+/** A decision decoded from its JSON wire representation. */
+export const wireDecisionSchema = decisionSchema.extend({
+  epoch: decimal.transform(BigInt),
+  data: z.record(z.string(), z.json()).optional(),
+})
+
 /** A public audit message decoded from compact JSON on Hedera. */
 export const wireAuditMessageSchema = z.discriminatedUnion('kind', [
   agentProfileSchema,
-  decisionSchema.extend({
-    epoch: decimal.transform(BigInt),
-    data: z.record(z.string(), z.json()).optional(),
-  }),
+  wireDecisionSchema,
 ])

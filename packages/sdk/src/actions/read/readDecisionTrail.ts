@@ -41,7 +41,12 @@ export async function* readDecisionTrail(
       )
 
     const sequence = entry.sequence_number
-    if (first && options.from === undefined && sequence !== 1n) {
+    if (
+      first &&
+      options.from === undefined &&
+      options.order !== 'desc' &&
+      sequence !== 1n
+    ) {
       throw new TypeError('The audit trail is missing its initial profile.')
     }
     first = false

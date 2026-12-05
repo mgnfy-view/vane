@@ -32,6 +32,9 @@ const decisionLabels = {
   settle: 'Settle cover',
   review: 'Review',
   rejected: 'Declined',
+  usage: 'Usage profile',
+  guidance: 'Owner guidance',
+  desk: 'Seller desk settings',
 }
 
 export default async function Activity({

@@ -31,6 +31,13 @@ export type IdentityTopicTransaction =
     }
   | { readonly action: 'memo'; readonly memo: string }
 
+type DecisionTransaction = {
+  readonly action: 'decision'
+  readonly topicId: string
+  readonly bytes: Uint8Array
+}
+type TopicTransaction = IdentityTopicTransaction | DecisionTransaction
+
 /** Evidence for the exact native transaction ID. */
 export type IdentityTopicReceipt =
   | {
@@ -41,8 +48,7 @@ export type IdentityTopicReceipt =
   | { readonly status: 'inactive' }
   | { readonly status: 'pending' }
 
-/** Native HCS operations for a verified Hedera Testnet delegate. */
-export type IdentityTopicClient = Pick<
+type TopicClient<Transaction extends TopicTransaction> = Pick<
   DecisionSetupClient,
   'topicSequence' | 'readProfile'
 > & {
@@ -53,17 +59,24 @@ export type IdentityTopicClient = Pick<
   /** Submit or reconcile the same transaction ID until the result is known. */
   readonly confirm: (
     id: string,
-    transaction: IdentityTopicTransaction,
+    transaction: Transaction,
     isRetry?: boolean,
   ) => Promise<IdentityTopicReceipt>
   /** Close the delegate's native network connections. */
   readonly close: () => void
 }
 
+/** Native HCS identity operations for a verified Hedera Testnet delegate. */
+export type IdentityTopicClient = TopicClient<IdentityTopicTransaction>
+
+/** Native HCS decision submission for a verified Hedera Testnet delegate. */
+export type DecisionTopicClient = TopicClient<DecisionTransaction>
+
 const transactionDurationSec = 120
 const transactionNames = {
   prepare: 'CONSENSUSCREATETOPIC',
   profile: 'CONSENSUSSUBMITMESSAGE',
+  decision: 'CONSENSUSSUBMITMESSAGE',
   memo: 'CRYPTOUPDATEACCOUNT',
 } as const
 
@@ -73,6 +86,22 @@ export async function createIdentityTopicClient(
   agentKey: PrivateKey,
   action: IdentityTopicTransaction['action'],
 ): Promise<IdentityTopicClient> {
+  return openTopicClient<IdentityTopicTransaction>(address, agentKey, action)
+}
+
+/** Resolve the delegate account for idempotent decision publication. */
+export async function createDecisionTopicClient(
+  address: Address,
+  agentKey: PrivateKey,
+): Promise<DecisionTopicClient> {
+  return openTopicClient<DecisionTransaction>(address, agentKey, 'decision')
+}
+
+async function openTopicClient<Transaction extends TopicTransaction>(
+  address: Address,
+  agentKey: PrivateKey,
+  action: Transaction['action'],
+): Promise<TopicClient<Transaction>> {
   if (!isAddressEqual(address, `0x${agentKey.publicKey.toEvmAddress()}`)) {
     throw new VaneError('The delegate key does not match its EVM alias.', {
       code: 'invalidAgentKey',
@@ -156,7 +185,7 @@ async function confirm(
   account: AccountId,
   agentKey: PrivateKey,
   id: string,
-  input: IdentityTopicTransaction,
+  input: TopicTransaction,
   isRetry = false,
   isHollow = false,
 ): Promise<IdentityTopicReceipt> {
@@ -227,12 +256,13 @@ function receiptResult(
 function buildTransaction(
   account: AccountId,
   agentKey: PrivateKey,
-  input: IdentityTopicTransaction,
+  input: TopicTransaction,
 ) {
   switch (input.action) {
     case 'prepare':
       return new TopicCreateTransaction().setSubmitKey(agentKey.publicKey)
     case 'profile':
+    case 'decision':
       return new TopicMessageSubmitTransaction()
         .setTopicId(hederaEntityIdSchema.parse(input.topicId))
         .setMessage(input.bytes)

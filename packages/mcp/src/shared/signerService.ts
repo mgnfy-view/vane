@@ -20,6 +20,10 @@ import {
   identityTopicErrorCodeSchema,
   identityTopicOperationSchema,
 } from './identityTopicOperation.js'
+import {
+  decisionPublicationSchema,
+  publishDecision,
+} from './publishDecision.js'
 import { signerIdentityTopic } from './signerIdentityTopic.js'
 
 const identifier = z.string().regex(/^[\da-f]{64}$/)
@@ -140,6 +144,29 @@ export async function signerService(parameters: {
     },
   )
 
+  app.post(
+    '/delegates/:id/decision',
+    express.json({ limit: '4kb' }),
+    async (req, res) => {
+      if (chainId !== networks.testnet.chain.id) {
+        res.sendStatus(404)
+        return
+      }
+      const delegateId = identifier.parse(req.params.id)
+      const { topicId, message } = decisionPublicationSchema.parse(req.body)
+      const secret = await delegateKey(pool, key, delegateId)
+      const result = await publishDecision({
+        pool,
+        delegateId,
+        address: privateKeyToAccount(secret).address,
+        agentKey: PrivateKey.fromStringECDSA(secret.slice(2)),
+        topicId,
+        message,
+      })
+      res.json(result)
+    },
+  )
+
   app.use(
     (
       _error: unknown,
@@ -173,6 +200,12 @@ async function initialize(pool: Pool) {
     await connection.query(`
       CREATE TABLE IF NOT EXISTS vane_signer_keys (
         id text PRIMARY KEY, encrypted_key bytea NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS vane_signer_audit (
+        delegate_id text NOT NULL REFERENCES vane_signer_keys(id),
+        topic_id text NOT NULL, record_key text NOT NULL,
+        transaction_id text, payload bytea NOT NULL, receipt jsonb,
+        PRIMARY KEY (delegate_id, topic_id, record_key)
       );
       CREATE TABLE IF NOT EXISTS vane_signer_identity_topics (
         attempt_id uuid PRIMARY KEY,

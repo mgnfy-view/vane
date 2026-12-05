@@ -4,12 +4,14 @@ import { type Address, getAddress, type Hex } from 'viem'
 import { z } from 'zod'
 
 import { networks, VaneError } from '@vane/sdk'
+import { type Decision } from '@vane/sdk/hcs'
 
 import {
   type IdentityTopicOperation,
   identityTopicErrorCodeSchema,
   identityTopicResultSchema,
 } from './identityTopicOperation.js'
+import { decisionReceiptSchema } from './publishDecision.js'
 
 const addressSchema = z
   .string()
@@ -31,6 +33,10 @@ export async function delegateClient(parameters: {
 }): Promise<{
   readonly address: Address
   readonly sign: (transaction: Hex) => Promise<Hex>
+  readonly decision?: (
+    topicId: string,
+    message: Decision,
+  ) => Promise<{ transactionId: string; sequence?: bigint }>
   readonly identityTopic: (
     operation: IdentityTopicOperation,
   ) => Promise<{ readonly topicId: string }>
@@ -49,6 +55,26 @@ export async function delegateClient(parameters: {
     async sign(transaction) {
       const result = await post(url, token, `${path}/sign`, { transaction })
       return z.object({ transaction: signedSchema }).parse(result).transaction
+    },
+    async decision(topicId, { epoch, ...message }) {
+      if (chainId !== networks.testnet.chain.id)
+        throw new TypeError('Decision topics require Hedera Testnet.')
+
+      const result = decisionReceiptSchema.parse(
+        await post(
+          url,
+          token,
+          `${path}/decision`,
+          { topicId, message: { ...message, epoch: epoch.toString() } },
+          45_000,
+        ),
+      )
+      return {
+        transactionId: result.transactionId,
+        ...(result.sequence === undefined
+          ? {}
+          : { sequence: BigInt(result.sequence) }),
+      }
     },
     async identityTopic(operation) {
       if (chainId !== networks.testnet.chain.id)

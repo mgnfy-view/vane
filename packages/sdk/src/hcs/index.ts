@@ -3,11 +3,14 @@ export {
   agentProfileSchema,
   type Decision,
   decisionSchema,
+  wireDecisionSchema,
 } from '../constants/auditMessageSchemas.js'
 export { parseDecisionTopicMemo } from '../utils/parseDecisionTopicMemo.js'
 export { type CreateHcsParameters, createHcs, type Hcs } from './createHcs.js'
 export {
+  createDecisionTopicClient,
   createIdentityTopicClient,
+  type DecisionTopicClient,
   type IdentityTopicClient,
   type IdentityTopicTransaction,
 } from './createIdentityTopicClient.js'
