@@ -109,11 +109,15 @@ export {
   buildWithdraw,
 } from './actions/build/wallet.js'
 export {
+  type ReadFeedHistoryErrorType,
+  type ReadFeedHistoryParameters,
+  type ReadFeedHistoryReturnType,
   type ReadFeedsErrorType,
   type ReadFeedsReturnType,
   type ReadIndexErrorType,
   type ReadIndexParameters,
   type ReadIndexReturnType,
+  readFeedHistory,
   readFeeds,
   readIndex,
 } from './actions/read/feeds.js'
@@ -167,6 +171,12 @@ export {
   type ReadEpochReturnType,
   readEpoch,
 } from './actions/read/readEpoch.js'
+export {
+  type ReadEpochAveragesErrorType,
+  type ReadEpochAveragesParameters,
+  type ReadEpochAveragesReturnType,
+  readEpochAverages,
+} from './actions/read/readEpochAverages.js'
 export {
   type ReadEventSourcesErrorType,
   type ReadEventSourcesParameters,
@@ -317,6 +327,11 @@ export type {
   AuditMessage,
   Decision,
 } from './constants/auditMessageSchemas.js'
+export { localTopicSchema } from './constants/auditMessageSchemas.js'
+export {
+  buyerDecisionData,
+  sellerDecisionData,
+} from './constants/decisionData.js'
 export { defaultGas, type GasOverrides } from './constants/gasLimits.js'
 export {
   hederaTestnet,
@@ -324,6 +339,7 @@ export {
   networks,
   vaneLocal,
 } from './constants/networks.js'
+export { submissionFeeds } from './constants/submissionFeeds.js'
 export { units } from './constants/units.js'
 export { createVane, type Vane } from './createVane.js'
 export {
@@ -331,6 +347,7 @@ export {
   type VaneClient,
   type VaneConfig,
 } from './createVaneClient.js'
+export type { DecisionTrail } from './decisionTrail.js'
 export { decodeAgentIdentityUri } from './decodeAgentIdentityUri.js'
 export type { Deployment } from './deploymentFor.js'
 export {
@@ -348,7 +365,7 @@ export {
   explain,
 } from './explain.js'
 export { isKnownTarget } from './isKnownTarget.js'
-export { makeMirror } from './makeMirror.js'
+export { type MirrorClient, makeMirror } from './makeMirror.js'
 export {
   type DeploymentManifest,
   parseDeploymentManifest,
@@ -368,6 +385,8 @@ export type {
   SetupStep,
   UnsignedCall,
 } from './types.js'
+export { decodeAuditMessage } from './utils/decodeAuditMessage.js'
+export { encodeAuditMessage } from './utils/encodeAuditMessage.js'
 export { verifyDeployment } from './verifyDeployment.js'
 export {
   type EventCursor,

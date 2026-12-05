@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { hederaEntityIdSchema } from './decisionTopic.js'
 
+export const localTopicSchema = z.templateLiteral(['local:', z.uuid()])
+
 const identity = {
   v: z.literal(1),
   uaid: z.string().trim().min(1),
@@ -20,7 +22,7 @@ export const agentProfileSchema = z
       .max(78)
       .pipe(z.string().refine((value) => BigInt(value) <= maxAgentId))
       .optional(),
-    previousTopic: hederaEntityIdSchema.optional(),
+    previousTopic: z.union([hederaEntityIdSchema, localTopicSchema]).optional(),
     previousTopicClosedAt: decimal.optional(),
   })
   .refine(

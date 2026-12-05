@@ -13,8 +13,8 @@ import {
 import { test, vi } from 'vitest'
 
 import { createDecisionSetupClient } from '../src/hcs/createDecisionSetupClient.js'
-import { encodeAuditMessage } from '../src/hcs/encodeAuditMessage.js'
 import { decodeAuditMessage } from '../src/utils/decodeAuditMessage.js'
+import { encodeAuditMessage } from '../src/utils/encodeAuditMessage.js'
 
 test('submits topic creation, the agent memo, and then the profile on the same account', async () => {
   const account = AccountId.fromString('0.0.123')

@@ -15,8 +15,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { agentProfileSchema } from '../src/constants/auditMessageSchemas.js'
 import { createIdentityTopicClient } from '../src/hcs/createIdentityTopicClient.js'
-import { encodeAuditMessage } from '../src/hcs/encodeAuditMessage.js'
 import { decodeAuditMessage } from '../src/utils/decodeAuditMessage.js'
+import { encodeAuditMessage } from '../src/utils/encodeAuditMessage.js'
 
 const accountId = '0.0.123'
 const topicId = '0.0.456'

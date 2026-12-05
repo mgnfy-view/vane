@@ -4,7 +4,7 @@ import {
   agentProfileSchema,
 } from '../constants/auditMessageSchemas.js'
 import { VaneError } from '../errors/VaneError.js'
-import { encodeAuditMessage } from './encodeAuditMessage.js'
+import { encodeAuditMessage } from '../utils/encodeAuditMessage.js'
 
 // ==================== Types ====================
 

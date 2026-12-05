@@ -4,7 +4,7 @@ import {
   agentIdentityAbi,
   agentIdentityRegistry,
 } from '../../constants/agentIdentity.js'
-import { hederaTestnet } from '../../constants/networks.js'
+import { hederaTestnet, vaneLocal } from '../../constants/networks.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { decodeAgentIdentityUri } from '../../decodeAgentIdentityUri.js'
 import { type UnsignedCall } from '../../types.js'
@@ -77,10 +77,13 @@ function buildAgentIdentityCall(
   parameters: Parameters,
 ): UnsignedCall {
   const { action, agentUri } = parameters
-  if (client.chain.id !== hederaTestnet.id)
-    throw new TypeError('Vane agent identities require Hedera Testnet')
-  if (!decodeAgentIdentityUri(agentUri))
-    throw new TypeError('Expected a canonical Vane agent identity URI')
+  if (client.chain.id !== hederaTestnet.id && client.chain.id !== vaneLocal.id)
+    throw new TypeError('Unsupported Vane agent identity network')
+  const identity = decodeAgentIdentityUri(agentUri)
+  if (!identity || (identity.chainId ?? hederaTestnet.id) !== client.chain.id)
+    throw new TypeError(
+      'Expected a canonical Vane agent identity URI for this network',
+    )
 
   const data =
     action === 'registerAgentIdentity'

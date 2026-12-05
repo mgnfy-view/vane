@@ -5,6 +5,7 @@ export {
   decisionSchema,
   wireDecisionSchema,
 } from '../constants/auditMessageSchemas.js'
+export { encodeAuditMessage } from '../utils/encodeAuditMessage.js'
 export { parseDecisionTopicMemo } from '../utils/parseDecisionTopicMemo.js'
 export { type CreateHcsParameters, createHcs, type Hcs } from './createHcs.js'
 export {
@@ -15,7 +16,6 @@ export {
   type IdentityTopicTransaction,
 } from './createIdentityTopicClient.js'
 export { decisionTopicMemo } from './decisionTopicMemo.js'
-export { encodeAuditMessage } from './encodeAuditMessage.js'
 export { encodeDecision } from './encodeDecision.js'
 export type {
   LogDecisionErrorType,

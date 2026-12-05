@@ -9,10 +9,8 @@ export function decodeAuditMessage(
   bytes: Uint8Array,
   sequence: bigint,
 ): AuditMessage {
-  if (bytes.length >= auditMessageLimitBytes) {
-    throw new RangeError(
-      'HCS audit message must be smaller than 1 KB in UTF-8.',
-    )
+  if (bytes.length > auditMessageLimitBytes) {
+    throw new RangeError('Audit message must fit in 1,024 UTF-8 bytes.')
   }
 
   const payload: unknown = JSON.parse(

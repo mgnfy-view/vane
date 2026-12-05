@@ -7,11 +7,9 @@ import { decodeAuditMessage } from './decodeAuditMessage.js'
 export function decodeMirrorAuditMessage(
   entry: MirrorTopicMessage,
 ): AuditMessage {
-  const maxBase64Length = 4 * Math.ceil((auditMessageLimitBytes - 1) / 3)
+  const maxBase64Length = 4 * Math.ceil(auditMessageLimitBytes / 3)
   if (entry.message.length > maxBase64Length) {
-    throw new RangeError(
-      'HCS audit message must be smaller than 1 KB in UTF-8.',
-    )
+    throw new RangeError('Audit message must fit in 1,024 UTF-8 bytes.')
   }
 
   const bytes = Uint8Array.from(atob(entry.message), (value) =>

@@ -105,3 +105,71 @@ export async function readIndex(
 
   return { ...model, observations }
 }
+
+export type ReadFeedHistoryParameters = {
+  readonly feed: Address
+  readonly fromSec: bigint
+}
+export type ReadFeedHistoryReturnType = ReadIndexReturnType['observations']
+export type ReadFeedHistoryErrorType = ReadIndexErrorType
+
+/** Read time-bounded checkpoints, including the carried price at the left edge. */
+export async function readFeedHistory(
+  client: VaneClient,
+  parameters: ReadFeedHistoryParameters,
+): Promise<ReadFeedHistoryReturnType> {
+  const { feed, fromSec } = parameters
+  return readAtBlock(
+    client,
+    `history:${feed}:${fromSec}`,
+    async (selection) => {
+      const { publicClient } = client
+      const target = {
+        abi: abis.feed,
+        address: getAddress(feed),
+        ...selection,
+      } as const
+      const [count, block] = await Promise.all([
+        publicClient.readContract({
+          ...target,
+          functionName: 'observationCount',
+        }),
+        publicClient.getBlock(selection),
+      ])
+      const observation = async (index: bigint) => {
+        const [timestampSec, priceUsdc] = await publicClient.readContract({
+          ...target,
+          functionName: 'observations',
+          args: [index],
+        })
+        return { timestampSec, priceUsdc }
+      }
+      let low = 0n
+      let high = count - 1n
+      while (low < high) {
+        const middle = (low + high + 1n) / 2n
+        const point = await observation(middle)
+        if (point.timestampSec <= fromSec) low = middle
+        else high = middle - 1n
+      }
+      const first = await observation(low)
+      const points = [first]
+      if (first.timestampSec < fromSec)
+        points[0] = { ...first, timestampSec: fromSec }
+      for (let offset = low + 1n; offset < count; offset += 8n) {
+        const batch = Array.from(
+          { length: Number(count - offset < 8n ? count - offset : 8n) },
+          (_, index) => observation(offset + BigInt(index)),
+        )
+        points.push(...(await Promise.all(batch)))
+      }
+      const last = points.at(-1)
+      if (last && block.timestamp > last.timestampSec)
+        points.push({
+          timestampSec: block.timestamp,
+          priceUsdc: last.priceUsdc,
+        })
+      return points
+    },
+  )
+}

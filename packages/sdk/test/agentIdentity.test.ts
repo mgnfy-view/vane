@@ -180,18 +180,32 @@ test('rejects registry approvals for modified targets, selectors, calldata, valu
   }
 })
 
-test('rejects building or describing identity calls outside Hedera Testnet', async () => {
+test('binds registry approvals to the same chain as the identity metadata', async () => {
   const local = createVane({ network: 'local', deployment })
   const agentUri = encodeAgentIdentityUri(buyer)
   const call = sdk.build.registerAgentIdentity({ agentUri })
   const localCall = { ...call, chainId: 31337 }
 
   expect(() => local.build.registerAgentIdentity({ agentUri })).toThrow(
-    'Hedera Testnet',
+    'for this network',
   )
   expect(() =>
     local.build.updateAgentIdentity({ agentId: 17n, agentUri }),
-  ).toThrow('Hedera Testnet')
+  ).toThrow('for this network')
+  const localUri = encodeAgentIdentityUri({
+    ...buyer,
+    chainId: 31337,
+    topicId: 'local:786c599d-1bc8-4260-88a4-1f5acba9d5a5',
+  })
+  const localRegistration = local.build.registerAgentIdentity({
+    agentUri: localUri,
+  })
+  expect(await local.describe(localRegistration)).toMatchObject({
+    action: 'registerAgentIdentity',
+  })
+  expect(() => sdk.build.registerAgentIdentity({ agentUri: localUri })).toThrow(
+    'for this network',
+  )
   expect((await local.describe(call)).summary).toBeNull()
   expect((await sdk.describe(localCall)).summary).toBeNull()
   expect(

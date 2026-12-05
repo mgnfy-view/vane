@@ -4,7 +4,7 @@ import {
   agentIdentityAbi,
   agentIdentityRoles,
 } from './constants/agentIdentity.js'
-import { hederaTestnet } from './constants/networks.js'
+import { hederaTestnet, vaneLocal } from './constants/networks.js'
 import { decodeAgentIdentityUri } from './decodeAgentIdentityUri.js'
 import { type SignRequest } from './signRequest.js'
 import { type Call } from './types.js'
@@ -21,7 +21,7 @@ export function describeAgentIdentity(
   request?: SignRequest,
 ): AgentIdentityDescription | undefined {
   if (
-    chainId !== hederaTestnet.id ||
+    (chainId !== hederaTestnet.id && chainId !== vaneLocal.id) ||
     (request && request.chainId !== chainId) ||
     ('chainId' in call && call.chainId !== chainId) ||
     call.value !== 0n
@@ -41,7 +41,8 @@ export function describeAgentIdentity(
     const identity = decodeAgentIdentityUri(
       functionName === 'register' ? args[0] : args[1],
     )
-    if (!identity) return undefined
+    if (!identity || (identity.chainId ?? hederaTestnet.id) !== chainId)
+      return undefined
 
     const isBuyer = identity.role === 'buyer'
     const { name } = agentIdentityRoles[identity.role]

@@ -35,6 +35,7 @@ import { readFeeds } from './actions/read/feeds.js'
 import { readPosition } from './actions/read/positions.js'
 import { readBoard } from './actions/read/readBoard.js'
 import { readEpoch } from './actions/read/readEpoch.js'
+import { readEpochAverages } from './actions/read/readEpochAverages.js'
 import { readEventSources } from './actions/read/readEventSources.js'
 import { readQuote } from './actions/read/readQuote.js'
 import { readVault } from './actions/read/readVault.js'
@@ -111,6 +112,7 @@ function bindActions(client: VaneClient) {
     client,
     read: {
       epoch: () => readEpoch(client),
+      epochAverages: bind(readEpochAverages),
       feeds: () => readFeeds(client),
       vaultOffers: bind(readVaultOffers),
       board: bind(readBoard),

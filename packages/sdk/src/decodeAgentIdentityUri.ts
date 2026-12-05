@@ -5,6 +5,7 @@ import {
   agentIdentityRoles,
   agentIdentityUriPrefix,
 } from './constants/agentIdentity.js'
+import { vaneLocal } from './constants/networks.js'
 import {
   type AgentIdentity,
   encodeAgentIdentityUri,
@@ -37,6 +38,9 @@ export function decodeAgentIdentityUri(uri: string): AgentIdentity | undefined {
     const identity: AgentIdentity = {
       role,
       mcpUrl: mcp.endpoint,
+      ...(account.endpoint.startsWith(`eip155:${vaneLocal.id}:`)
+        ? { chainId: vaneLocal.id }
+        : {}),
       topicId: topic.endpoint.split('/').at(-1) ?? '',
       account: getAddress(account.endpoint.split(':').at(-1) ?? ''),
       delegate: getAddress(delegate.endpoint.split(':').at(-1) ?? ''),
