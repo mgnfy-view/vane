@@ -9,7 +9,10 @@ import {
   type DecisionTrailEntry,
   readDecisionTrail,
 } from '../src/actions/read/readDecisionTrail.js'
-import { verifyDecisionTopic } from '../src/actions/read/verifyDecisionTopic.js'
+import {
+  readVerifiedDecisionTopic,
+  verifyDecisionTopic,
+} from '../src/actions/read/verifyDecisionTopic.js'
 import { encodeDecision } from '../src/hcs/encodeDecision.js'
 import { makeMirror } from '../src/makeMirror.js'
 
@@ -27,9 +30,11 @@ const decision = {
 } as const
 
 test('discovers the memo and checks the topic submit key against the account', async () => {
+  let reads = 0
   const mirror = makeMirror('https://mirror.example', async (input) => {
     const url = new URL(input.toString())
     if (url.pathname === `/api/v1/accounts/${agent}`) {
+      reads++
       assert.equal(url.searchParams.get('transactions'), 'false')
       return Response.json({
         account: agent,
@@ -51,6 +56,11 @@ test('discovers the memo and checks the topic submit key against the account', a
     })
   })
 
+  assert.deepEqual(await readVerifiedDecisionTopic(mirror, { agent }), {
+    status: 'verified',
+    topicId,
+  })
+  assert.equal(reads, 1)
   assert.equal(await readDecisionTopic(mirror, { agent }), topicId)
   assert.equal(await verifyDecisionTopic(mirror, { agent, topicId }), true)
   assert.equal(

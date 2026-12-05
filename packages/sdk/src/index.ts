@@ -217,6 +217,10 @@ export {
   type VerifyDecisionTopicErrorType,
   type VerifyDecisionTopicParameters,
   type VerifyDecisionTopicReturnType,
+  type ReadVerifiedDecisionTopicParameters,
+  type ReadVerifiedDecisionTopicReturnType,
+  type ReadVerifiedDecisionTopicErrorType,
+  readVerifiedDecisionTopic,
   verifyDecisionTopic,
 } from './actions/read/verifyDecisionTopic.js'
 export {

@@ -3,8 +3,7 @@ import { isAddressEqual } from 'viem'
 import {
   agentIdentityRegistry,
   readDecisionProfile,
-  readDecisionTopic,
-  verifyDecisionTopic,
+  readVerifiedDecisionTopic,
 } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
@@ -46,14 +45,12 @@ export async function verifiedTopic(
       : undefined
   }
   if (!mirror) return undefined
-  const topicId = await readDecisionTopic(mirror, { agent: signer })
-  if (!topicId || topicId !== identity.topicId) return undefined
-  const [verified, recorded] = await Promise.all([
-    verifyDecisionTopic(mirror, { agent: signer, topicId }),
-    readDecisionProfile(mirror, { topicId }),
-  ])
+  const topic = await readVerifiedDecisionTopic(mirror, { agent: signer })
+  if (topic.status !== 'verified' || topic.topicId !== identity.topicId)
+    return undefined
+  const { topicId } = topic
+  const recorded = await readDecisionProfile(mirror, { topicId })
   if (
-    !verified ||
     recorded.status !== 'ready' ||
     recorded.profile.uaid !== uaid ||
     recorded.profile.role !== role ||

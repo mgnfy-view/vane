@@ -7,8 +7,7 @@ import {
   makeMirror,
   networks,
   readDecisionProfile,
-  readDecisionTopic,
-  verifyDecisionTopic,
+  readVerifiedDecisionTopic,
 } from '@vane/sdk'
 import {
   createDecisionTopicClient,
@@ -44,14 +43,13 @@ export async function publishDecision(parameters: {
   const { pool, delegateId, address, agentKey, topicId, message } = parameters
   const payload = encodeDecision(message)
   const mirror = makeMirror(networks.testnet.mirrorUrl)
-  const [canonical, verified, profile] = await Promise.all([
-    readDecisionTopic(mirror, { agent: address }),
-    verifyDecisionTopic(mirror, { agent: address, topicId }),
+  const [topic, profile] = await Promise.all([
+    readVerifiedDecisionTopic(mirror, { agent: address }),
     readDecisionProfile(mirror, { topicId }),
   ])
   if (
-    canonical !== topicId ||
-    !verified ||
+    topic.status !== 'verified' ||
+    topic.topicId !== topicId ||
     profile.status !== 'ready' ||
     profile.profile.uaid !== message.uaid ||
     profile.profile.role !== message.role

@@ -7,10 +7,9 @@ import {
   type Decision,
   type DecisionTrailEntry,
   readDecisionProfile,
-  readDecisionTopic,
+  readVerifiedDecisionTopic,
   readDecisionTrail,
   type Vane,
-  verifyDecisionTopic,
 } from '@vane/sdk'
 
 import { webDatabase } from './webDatabase'
@@ -77,12 +76,12 @@ export async function readAgentDecisions(
     const accounts = agent ? [agent] : featured
     const results = await Promise.allSettled(
       accounts.map(async (account) => {
-        const topicId = await readDecisionTopic(mirror, { agent: account })
-        if (
-          !topicId ||
-          !(await verifyDecisionTopic(mirror, { agent: account, topicId }))
-        )
-          return []
+        const topic = await readVerifiedDecisionTopic(mirror, {
+          agent: account,
+          signal,
+        })
+        if (topic.status !== 'verified') return []
+        const { topicId } = topic
         const profile = await readDecisionProfile(mirror, { topicId })
         if (profile.status !== 'ready') return []
         return collect(

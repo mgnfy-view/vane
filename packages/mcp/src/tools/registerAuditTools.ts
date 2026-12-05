@@ -2,10 +2,9 @@ import { z } from 'zod'
 
 import {
   readDecisionProfile,
-  readDecisionTopic,
+  readVerifiedDecisionTopic,
   readDecisionTrail,
   VaneError,
-  verifyDecisionTopic,
 } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
@@ -29,11 +28,9 @@ export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
     }),
     access: 'read',
     run: async ({ agent, limit }) => {
-      const topicId = await readDecisionTopic(mirror, { agent })
-      if (!topicId) return { status: 'unpublished' }
-      if (!(await verifyDecisionTopic(mirror, { agent, topicId })))
-        return { status: 'unverified', topicId }
-
+      const topic = await readVerifiedDecisionTopic(mirror, { agent })
+      if (topic.status !== 'verified') return topic
+      const { topicId } = topic
       const profile = await readDecisionProfile(mirror, { topicId })
       if (profile.status !== 'ready') return { ...profile, topicId }
 

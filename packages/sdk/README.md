@@ -76,7 +76,7 @@ Setup looks up the agent's account memo first. Without a memo, it scans the agen
 
 An interrupted setup resumes from the memo or indexed topic history. Immediately after topic creation, a Mirror Node indexing delay can make it temporarily undiscoverable. Concurrent setup across server processes is outside this flow's scope.
 
-Readers can call `readDecisionTopic`, `verifyDecisionTopic`, `readDecisionProfile`, and `readDecisionTrail` from the browser-safe SDK. Show **Setting up** when `readDecisionProfile` returns `status: 'settingUp'`. The trail validates the profile and decisions with Zod and enforces the UTF-8 size limit.
+Readers can call `readVerifiedDecisionTopic` to discover and verify a topic with one account lookup, then use `readDecisionProfile` and `readDecisionTrail` from the browser-safe SDK. Show **Setting up** when `readDecisionProfile` returns `status: 'settingUp'`. The trail validates the profile and decisions with Zod and enforces the UTF-8 size limit.
 
 ## Verification
 
