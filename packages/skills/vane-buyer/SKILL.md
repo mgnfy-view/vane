@@ -41,7 +41,7 @@ Report the transaction and audit separately. An unconfirmed audit is never a rea
 
 ### 6. Review and carry the lesson forward
 
-After `coverEndSec`, read confirmed outcomes with `get_memory`. Call `settle_cover` with the position `id`, a stable `requestId` and `summary` for any unsettled position in scope. Reuse the same request if it is pending. Once the outcomes are confirmed, record one `review` lesson for the epoch through `log_decision`. Compare forecast and realized average, premium paid and payout, then name one adjustment to carry into the next forecast.
+From `coverEndSec` onward, read confirmed outcomes with `get_memory`. Call `settle_cover` with the position `id`, a stable `requestId` and `summary` for any unsettled position in scope. Reuse the same request if it is pending. Once the outcomes are confirmed, record one `review` lesson for the epoch through `log_decision`. Compare forecast and realized average, premium paid and payout, then name one adjustment to carry into the next forecast.
 
 ## Owner settings and memory
 

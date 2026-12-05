@@ -15,9 +15,11 @@ Vane sells cover against increases in model output-token prices. Premiums and pa
 
 One cover unit represents one million output tokens. Before publishing to `VaneFeed`, divide the provider's USD price per million output tokens by the USD price of one USDC. Publish the result in six-decimal USDC base units. At $0.98 per USDC, a model price of $2.45 per million is 2.5 USDC, or `2500000` base units.
 
-Use `currentSaleEpoch()` to find the open sale and `epochTimes(epoch)` for its boundaries. Cover periods run back to back, and the prior epoch can settle during the next cover period.
+Use `currentSaleEpoch()` to find the open sale. `epochTimes(epoch)` returns the sale start, cover start, and cover end. Cover periods run back to back.
 
-A position reserves `(ceiling − strike) × units` and pays `min(max(average − strike, 0), ceiling − strike) × units` after cover ends. Anyone can call `settlePosition(id)` or `settleBatch(vault, epoch, limit)`. Failed payouts stay reserved for `claimPayout`.
+A position reserves `(ceiling − strike) × units` and pays `min(max(average − strike, 0), ceiling − strike) × units`. Anyone can call `settlePosition(id)` or `settleBatch(vault, epoch, limit)` from cover end onward. Failed payouts stay reserved for `claimPayout`.
+
+Vault owners can call `withdrawUnlocked` at any time up to `availableCapital()`. Locked exposure and deferred payouts stay reserved. A withdrawal can reduce how much cover a live offer can sell.
 
 ## Setup and tests
 

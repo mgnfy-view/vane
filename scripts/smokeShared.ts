@@ -153,6 +153,22 @@ export async function smokeShared(parameters: {
       first.address,
       await seller.call('deposit_capital', { amountUsdc: '50000000' }),
     )
+    const saleStatus = z
+      .object({
+        saleOpen: z.literal(true),
+        actions: z.array(z.string()),
+      })
+      .parse(await seller.call('get_status'))
+    assert(saleStatus.actions.includes('withdraw_unlocked'))
+    await approve(
+      firstSdk,
+      first.address,
+      await seller.call('withdraw_unlocked', { amountUsdc: '1000000' }),
+    )
+    assert.equal(
+      (await firstSdk.read.vault({ owner: first.address })).availableCapital,
+      49_000_000n,
+    )
     await approve(
       firstSdk,
       first.address,

@@ -18,7 +18,7 @@ Start with `get_status`, then call `get_memory` and `get_exposure`. Confirm the 
 | Sale opens or the owner requests prices | Form a view, price and publish in steps 2 to 4 |
 | Material move or `repriceRequired` | Update the view and reprice the existing grid in steps 2 to 4 |
 | Scheduled refresh | Run step 5 while sales are open |
-| Cover ends | Run step 6 for the completed epoch, even if a new sale has opened |
+| Cover ends or an older epoch still has unsettled positions | Run step 6 for the completed epoch, even if a new sale has opened |
 
 Reconcile any in-flight write first. Without a ready pricer, report the missing authorization or gas and stop writes. Outside the sale window, stop pricing and refreshing, then check whether any completed epoch needs settlement. When vault sales are paused, leave them paused until the owner signs a supported resume action.
 
@@ -50,13 +50,15 @@ If a page is incomplete, reconcile that page at the same offset with its origina
 
 ### 6. Settle, review and carry the lesson forward
 
-At cover end, call `get_settlement` with the completed epoch. If `remaining` is positive, call `settle_batch` with that epoch, a limit of 1 to 16, a stable UUID `requestId` and `summary`. After each confirmed batch, reread the count. Continue until zero. If progress stops or a batch is pending, surface the blocker and preserve the request ID.
+From cover end onward, call `get_settlement` with the completed epoch. If `remaining` is positive, call `settle_batch` with that epoch, a limit of 1 to 16, a stable UUID `requestId` and `summary`. After each confirmed batch, reread the count. Continue until zero. If progress stops or a batch is pending, surface the blocker and preserve the request ID.
 
 Read confirmed outcomes with `get_memory`. Compare realized cover averages, premiums earned and calculated payouts. Distinguish a pricing miss from normal losses already allowed for by the forecast. Record one `review` lesson for the epoch through `log_decision`, and use it in the next pricing run.
 
 ## Owner settings and memory
 
-Ask for clarification when an owner directive is ambiguous. Use owner signature links for onchain risk limits, capital movements and resuming sales. To persist owner-provided settings, use `log_decision` with `record.kind: desk` and feed-specific `settings`, or `record.kind: guidance` with `ownerGuidance` and optional `expirySec`. Guidance without an expiry lasts through the end of the next cover epoch. For reviews, send `record.kind: review` with the epoch and rationale. Topic records are public. Keep private details in the run input. On Anvil, use run-supplied settings, chain-confirmed outcomes and the owner report to carry lessons forward.
+Ask for clarification when an owner directive is ambiguous. Use owner signature links for onchain risk limits, capital movements and resuming sales. An owner can sign a `withdraw_unlocked` approval in any phase up to the vault's available capital. Locked exposure and deferred payouts stay reserved. Reread exposure after a confirmed withdrawal because live offers can lose capacity.
+
+To persist owner-provided settings, use `log_decision` with `record.kind: desk` and feed-specific `settings`, or `record.kind: guidance` with `ownerGuidance` and optional `expirySec`. Guidance without an expiry lasts through the end of the next cover epoch. For reviews, send `record.kind: review` with the epoch and rationale. Topic records are public. Keep private details in the run input. On Anvil, use run-supplied settings, chain-confirmed outcomes and the owner report to carry lessons forward.
 
 ## Report to the owner
 

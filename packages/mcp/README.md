@@ -60,7 +60,7 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 Run the MCP prompt for the selected role, or load the matching Markdown exported by `@vane/skills`. Interactive agents and external schedules start runs.
 
 - The [buyer playbook](../skills/vane-buyer/SKILL.md) uses `get_offers`, `analyze_cover` and `quote_cover` to choose an exact purchase. Pass the opaque quote ID to `buy_cover`, or use `propose_cover` when only the delegate allowance fails. New buyer execution ends 120 seconds before cover starts on the chain clock. Existing receipts can still be reconciled.
-- The [seller playbook](../skills/vane-seller/SKILL.md) uses the underwriter connection. It calculates `price_offers`, posts one offer per `post_prices` call, and follows `refresh_quotes` pages from an external schedule. `get_settlement` reports how many positions remain before bounded settlement.
+- The [seller playbook](../skills/vane-seller/SKILL.md) uses the underwriter connection. It calculates `price_offers`, posts one offer per `post_prices` call, and follows `refresh_quotes` pages from an external schedule. From cover end onward, `get_settlement` reports how many positions remain for bounded settlement. Owners can sign a `withdraw_unlocked` approval in any phase, up to the vault's available capital.
 
 Tool results include `environment` and `chainId`. Onchain amounts and Unix timestamps use decimal strings. Prices use USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post, and the contracts enforce guardrails during execution.
 
