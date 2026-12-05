@@ -6,6 +6,7 @@ import {
   encodeErrorResult,
   encodeFunctionResult,
   type Hex,
+  toHex,
 } from 'viem'
 import { expect, test, vi } from 'vitest'
 import { z } from 'zod'
@@ -135,7 +136,21 @@ test('returns encoded on-chain values as decimal strings through the MCP client'
 test('returns a short link for an approval bound to the owner, chain, payload, and expiry', async () => {
   const publisher = vi
     .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(Response.json({ approvalId }, { status: 201 }))
+    .mockImplementation(async (_url, options) => {
+      if (options?.method === 'PUT')
+        return Response.json({ approvalId }, { status: 201 })
+      const { id } = z
+        .object({ id: z.number(), method: z.literal('eth_getBlockByNumber') })
+        .parse(JSON.parse(String(options?.body)))
+      return Response.json({
+        id,
+        jsonrpc: '2.0',
+        result: {
+          number: '0x1',
+          timestamp: toHex(Math.floor(Date.now() / 1_000)),
+        },
+      })
+    })
   const client = await connect(makeRuntime('buyer'))
   const limits = {
     epochPremiumBudget: '300000000',
@@ -157,13 +172,18 @@ test('returns a short link for an approval bound to the owner, chain, payload, a
         url: `http://127.0.0.1:3000/sign/${approvalId}`,
       },
     })
-    expect(publisher).toHaveBeenCalledExactlyOnceWith(
-      new URL('http://127.0.0.1:3000/api/approvals'),
-      expect.objectContaining({ method: 'PUT' }),
+    const approvalRequests = publisher.mock.calls.filter(
+      ([, options]) => options?.method === 'PUT',
     )
+    expect(approvalRequests).toEqual([
+      [
+        new URL('http://127.0.0.1:3000/api/approvals'),
+        expect.objectContaining({ method: 'PUT' }),
+      ],
+    ])
     const { payload, signature } = z
       .object({ payload: z.string(), signature: z.string() })
-      .parse(JSON.parse(String(publisher.mock.calls[0]?.[1]?.body)))
+      .parse(JSON.parse(String(approvalRequests[0]?.[1]?.body)))
     const parameters = {
       payload,
       signature,
@@ -278,6 +298,12 @@ test('proposes owner approval when agent allowance fails simulation without send
       calls.push(method)
       if (method === 'eth_chainId')
         return Response.json({ id, jsonrpc: '2.0', result: '0x128' })
+      if (method === 'eth_getBlockByNumber')
+        return Response.json({
+          id,
+          jsonrpc: '2.0',
+          result: { number: '0x1', timestamp: toHex(saleEnd - 60n) },
+        })
       if (method !== 'eth_call')
         throw new Error(`Unexpected RPC method ${method}`)
 

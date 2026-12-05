@@ -31,7 +31,9 @@ export async function buildApproval(
       { code: 'approvalUnavailable' },
     )
 
-  const nowSec = BigInt(Math.floor(Date.now() / 1000))
+  const { timestamp: nowSec } = await sdk.client.publicClient.getBlock({
+    blockTag: 'latest',
+  })
   const defaultDeadlineSec = nowSec + 600n
   const deadline =
     deadlineSec !== undefined && deadlineSec < defaultDeadlineSec
@@ -63,14 +65,16 @@ export async function buildApproval(
 
   const payload = encodeSignRequest(request)
   const signature = signApprovalPayload(payload, approval.secret)
-  const id = await approval.put({ payload, signature }, deadline).catch(() => {
-    throw new VaneError(
-      'The approval could not be stored. Try again in a moment.',
-      {
-        code: 'approvalUnavailable',
-      },
-    )
-  })
+  const id = await approval
+    .put({ payload, signature }, deadline, nowSec)
+    .catch(() => {
+      throw new VaneError(
+        'The approval could not be stored. Try again in a moment.',
+        {
+          code: 'approvalUnavailable',
+        },
+      )
+    })
   const url = new URL(`/sign/${id}`, approval.url)
   return {
     status: 'approvalRequired',

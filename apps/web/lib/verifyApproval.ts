@@ -13,12 +13,16 @@ export async function verifyApproval(
   signer?: Address,
 ): Promise<ApprovalReview> {
   const { payload, signature } = signedApprovalSchema.parse(raw)
+  const { timestamp: nowSec } = await sdk.client.publicClient.getBlock({
+    blockTag: 'latest',
+  })
   const request = verifyApprovalPayload({
     payload,
     signature,
     secret,
     ...(signer !== undefined ? { signer } : {}),
     chainId: sdk.client.chain.id,
+    nowSec,
   })
   const summaries: string[] = []
 

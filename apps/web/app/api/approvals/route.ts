@@ -20,12 +20,17 @@ export async function PUT(request: Request): Promise<Response> {
 
   let signed: ReturnType<typeof signedApprovalSchema.parse>
   let deadlineSec: bigint
+  let nowSec: bigint
   try {
     signed = signedApprovalSchema.parse(await readBody(request))
+    nowSec = (
+      await config.sdk.client.publicClient.getBlock({ blockTag: 'latest' })
+    ).timestamp
     const approval = verifyApprovalPayload({
       ...signed,
       secret: config.secret,
       chainId: config.sdk.client.chain.id,
+      nowSec,
     })
     deadlineSec = approval.deadline
   } catch {
@@ -35,7 +40,11 @@ export async function PUT(request: Request): Promise<Response> {
   try {
     const pool = await webDatabase()
     if (!pool) return unavailable()
-    const approvalId = await createApprovalStore(pool).put(signed, deadlineSec)
+    const approvalId = await createApprovalStore(pool).put(
+      signed,
+      deadlineSec,
+      nowSec,
+    )
     return reply({ approvalId }, 201)
   } catch {
     return unavailable()

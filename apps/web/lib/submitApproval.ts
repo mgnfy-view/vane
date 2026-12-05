@@ -73,12 +73,13 @@ export async function submitApproval(parameters: {
     throw new Error(
       'Your wallet RPC is on a different network from this deployment.',
     )
-  if (BigInt(Math.floor(Date.now() / 1000)) >= request.deadline)
-    throw new Error('This approval has expired.')
-
   const transaction: UnsignedCall = { ...call, chainId }
   if (pendingHash)
     return checkPending(sdk, pendingHash, transaction, signer.address)
+  if (
+    (await relay.getBlock({ blockTag: 'latest' })).timestamp >= request.deadline
+  )
+    throw new Error('This approval has expired.')
   try {
     const receipt = await sdk.write.send({ call: transaction, onSubmitted })
     return receipt.transactionHash

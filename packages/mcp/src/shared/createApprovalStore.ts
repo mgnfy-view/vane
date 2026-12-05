@@ -12,16 +12,20 @@ export type SignedApproval = {
 
 /** Insert immutable approvals and read them until their signed deadline. */
 export function createApprovalStore(pool: Pool): {
-  put: (approval: SignedApproval, deadlineSec: bigint) => Promise<string>
+  put: (
+    approval: SignedApproval,
+    deadlineSec: bigint,
+    nowSec: bigint,
+  ) => Promise<string>
   get: (id: string) => Promise<SignedApproval | undefined>
 } {
   return {
-    async put({ payload, signature }, deadlineSec) {
+    async put({ payload, signature }, deadlineSec, nowSec) {
       const id = randomBytes(16).toString('base64url')
       const { rows } = await pool.query<{ id: string }>(
         `WITH expired AS (
            DELETE FROM vane_approvals WHERE id IN (
-             SELECT id FROM vane_approvals WHERE expires_at <= now()
+             SELECT id FROM vane_approvals WHERE expires_at <= to_timestamp($5::bigint)
              ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
            )
          )
@@ -29,7 +33,7 @@ export function createApprovalStore(pool: Pool): {
          VALUES ($1, $2, $3, to_timestamp($4::bigint))
          ON CONFLICT (signature) DO UPDATE SET signature = EXCLUDED.signature
          RETURNING id`,
-        [id, payload, signature, deadlineSec.toString()],
+        [id, payload, signature, deadlineSec.toString(), nowSec.toString()],
       )
       const approval = rows[0]
       if (!approval) throw new Error('Vane could not store the approval.')
@@ -37,7 +41,7 @@ export function createApprovalStore(pool: Pool): {
     },
     async get(id) {
       const { rows } = await pool.query<SignedApproval>(
-        'SELECT payload, signature FROM vane_approvals WHERE id = $1 AND expires_at > now()',
+        'SELECT payload, signature FROM vane_approvals WHERE id = $1',
         [id],
       )
       return rows[0]
