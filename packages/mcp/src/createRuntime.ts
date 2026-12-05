@@ -1,14 +1,15 @@
 import { PrivateKey } from '@hiero-ledger/sdk'
-import { type Address } from 'viem'
+import { type Address, type Hash } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
 import { createVane, type Vane, VaneError } from '@vane/sdk'
-import { createHcs, type Hcs } from '@vane/sdk/hcs'
+import { createHcs, type Decision, type Hcs } from '@vane/sdk/hcs'
 
 import { publishApproval } from './ownerApprovals.js'
 import { type Config } from './readConfig.js'
 import { type createAgentIdentity } from './shared/createAgentIdentity.js'
 import { type createApprovalStore } from './shared/createApprovalStore.js'
+import { type playbookStore } from './shared/playbookStore.js'
 
 type Audit = {
   readonly client: Hcs
@@ -38,14 +39,26 @@ export type Runtime = {
     | undefined
   /** Optional HCS identity using the same agent key. */
   readonly audit: Audit | undefined
+  /** Publish a shared Testnet decision via the private signer. */
+  readonly sharedAudit?: (
+    topicId: string,
+    message: Decision,
+  ) => Promise<{ transactionId: string; sequence?: bigint }>
   /** Optional Testnet ERC-8004 bootstrap for this shared connection. */
   readonly agentIdentity?: ReturnType<typeof createAgentIdentity>
+  /** Persistence scoped to this authenticated playbook connection. */
+  readonly playbook?: ReturnType<typeof playbookStore>
   /** Bind a shared write to an idempotent request before executing a tool. */
   readonly sharedWrite?: (
     requestId: string,
     name: string,
     input: unknown,
     run: () => Promise<unknown>,
+    beforeBroadcast?: () => Promise<void>,
+    reconcile?: (
+      hash: Hash,
+      success: boolean,
+    ) => Promise<Record<string, unknown>>,
   ) => Promise<unknown>
   /** Run a write while preventing competing submissions from this process. */
   readonly write: <T>(action: () => Promise<T>) => Promise<T>

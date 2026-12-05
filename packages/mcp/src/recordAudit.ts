@@ -2,6 +2,7 @@ import { readDecisionTopic } from '@vane/sdk'
 import { type Decision } from '@vane/sdk/hcs'
 
 import { type Runtime } from './createRuntime.js'
+import { verifiedTopic } from './playbooks/verifiedTopic.js'
 
 /** Publish a decision and report audit failure independently of the confirmed chain action. */
 export async function recordAudit(
@@ -17,6 +18,22 @@ export async function recordAudit(
     }
 > {
   const { audit, sdk } = runtime
+  if (runtime.sharedAudit) {
+    try {
+      const topic = await verifiedTopic(runtime)
+      if (!topic) return { status: 'setupRequired' }
+      const { topicId, uaid, role } = topic
+      const result = await runtime.sharedAudit(topicId, {
+        v: 1,
+        uaid,
+        role,
+        ...decision,
+      })
+      return { status: 'recorded', topicId, ...result }
+    } catch {
+      return { status: 'unconfirmed' }
+    }
+  }
   if (!audit || !sdk.mirror) return { status: 'disabled' }
 
   try {

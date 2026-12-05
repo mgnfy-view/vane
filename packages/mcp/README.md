@@ -5,9 +5,9 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 ## Connect an agent
 
 1. Start `pnpm dev:local` or `pnpm dev:testnet` using the [workspace setup](../../README.md#development-environments). Add the printed `/api/mcp` URL to a client that supports Streamable HTTP, OAuth, and dynamic client registration.
-2. Open the client’s authorization URL, connect an installed wallet such as Rabby or MetaMask, and sign in. Choose buyer or underwriter and select **Authorize agent**. Call `get_connection` to inspect the owner, role, and delegate.
+2. Open the client’s authorization URL, connect an installed wallet such as Rabby or MetaMask, and sign in. Choose buyer or underwriter and select **Authorize agent**. Call `get_status` to inspect the role, delegate readiness, epoch windows, and limits.
 3. For a new buyer call `setup_wallet`, then `fund_wallet`. For a new underwriter call `create_vault`, then `deposit_capital` and `set_risk_limits`. Sign each approval in the owner wallet. For an existing wallet or vault, use `assign_agent` or `assign_pricer` to authorize the new delegate. Fund the delegate address with gas before agent writes. The create tools can include that funding in the approval.
-4. Give each agent write a UUID in `requestId`. Reuse that ID and the same inputs on retry. A recovered request returns its recorded transaction and receipt status. A pending submission blocks the next write for that delegate until the receipt is reconciled. In shared mode `post_prices` submits one offer per call.
+4. Reuse the opaque `quoteId` and rationale when retrying a purchase. For seller and settlement writes, reuse the UUID `requestId` and original inputs. A pending submission blocks the next write by that delegate until it is reconciled. `post_prices` submits one offer per shared call.
 
 For `pnpm dev:local`, connect a disposable browser account to the printed Anvil RPC and fund the owner under **Dev tools → Airdrop** in the web app before setup. The local market starts empty. The smoke commands create their own owners and offers.
 
@@ -55,33 +55,33 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 
 `pnpm smoke:local` uses isolated buyer and underwriter instances on the Hedera Testnet fork. A standalone stdio client can run `node --env-file=packages/mcp/.env packages/mcp/dist/src/index.js` from the repo root with [the standalone example](.env.example). Use this fixed-role process for a single owner under their own control.
 
-## Tools and roles
+## Shared playbooks
 
-| Role | Workflow |
-| --- | --- |
-| Read-only | Inspect epochs, model prices and history, offers, exact-size quotes, wallet limits, vault exposure, recent positions, and agent decision trails. |
-| Buyer | Compare quotes, evaluate the agent's own price scenarios, and call `buy_cover` with exact offer terms, per-order premium ceilings, and a rationale. An order exceeding the remaining agent allowance can produce an owner approval. |
-| Underwriter | Evaluate the pricer's own price scenarios, publish or replace offers, pause individual offers or all sales, and settle cover from the configured vault. Each posted offer is a separate transaction. |
-| Owner via approval link | Create and fund a policy wallet or underwriting vault, authorize the configured delegate, update limits, withdraw funds, and resume vault sales. The owner reviews and signs each request in their wallet. |
+Run the MCP prompt for the selected role, or load the matching Markdown exported by `@vane/skills`. Interactive agents and external schedules start runs.
 
-Tool results include `environment` and `chainId`. On-chain amounts and Unix timestamps use decimal strings. Prices are USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post. The server submits only named actions with a delegated key, and the contracts enforce guardrails during simulation and execution.
+- The [buyer playbook](../skills/vane-buyer/SKILL.md) uses `get_offers`, `analyze_cover` and `quote_cover` to choose an exact purchase. Pass the opaque quote ID to `buy_cover`, or use `propose_cover` when only the delegate allowance fails. New buyer execution ends 120 seconds before cover starts on the chain clock. Existing receipts can still be reconciled.
+- The [seller playbook](../skills/vane-seller/SKILL.md) uses the underwriter connection. It calculates `price_offers`, posts one offer per `post_prices` call, and follows `refresh_quotes` pages from an external schedule. `get_settlement` reports how many positions remain before bounded settlement.
 
-When a shared write lacks native gas, Vane returns a funding approval for the delegate's estimated shortfall. A buyer purchase short of USDC can return an approval to deposit the difference into the policy wallet. Sign the funding approval and retry the original write with the same `requestId`. An underwriter's `quote_order` can suggest a USDC deposit for its own vault if available collateral is the constraint and the order fits within its exposure limit.
+Tool results include `environment` and `chainId`. Onchain amounts and Unix timestamps use decimal strings. Prices use USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post, and the contracts enforce guardrails during execution.
+
+A shared write that lacks native gas can return an owner funding approval for the estimated shortfall. Fund the signer and retry using the original quote or request ID. For wallet USDC, use `fund_wallet` before retrying. The standalone fixture supports exact-order calls and its existing funding proposals.
 
 Owner proposals return short `/sign/<approval-id>` links. The web app stores the signed request in Postgres and checks the signature, owner, chain, deadline, and call descriptions before signing. For standalone MCP, set `VANE_WEB_URL` and use the same `VANE_SIGN_SECRET` as the web app. Old approval URLs with inline payloads must be regenerated. Create the contract before requesting USDC funding or configuring an existing vault's risk limits.
 
 ## Decision audit trail
 
+Shared Testnet connections use the delegate’s verified HCS topic after identity setup. Use `log_decision` for skips, reviews, and owner-supplied profiles, guidance, or seller desk settings. `get_memory` returns those records separately from chain-confirmed positions. On Anvil, supply settings in the prompt and read positions from chain.
+
 With the standalone Testnet process, enable HCS with `VANE_HCS_ACCOUNT_ID` and `VANE_AGENT_UAID`. Use the native account controlled by the same key as `VANE_AGENT_KEY`. Call `setup_decision_topic` during onboarding and retry it if the profile is still indexing. Setup reuses the agent's account memo and one canonical topic.
 
-Purchases, repricing, pauses, settlement and buy approvals include an HCS audit status in the tool response. Use `log_decision` for a skip, rejection, or review. Messages are public, so include only reasoning suitable for publication. If an action is confirmed while its audit is pending, check the topic before logging again. If relay confirmation is pending, check the returned transaction hash before retrying the action.
+Purchases, repricing, pauses, settlement and buy approvals include an HCS audit status in the tool response. Messages are public, so include only reasoning suitable for publication. If an action is confirmed while its audit is pending, check the topic before logging again. If relay confirmation is pending, check the returned transaction hash before retrying the action.
 
 ## Verify
 
 ```sh
-pnpm --filter @vane/sdk build
+pnpm --filter @vane/mcp... build
 pnpm --filter @vane/mcp typecheck
 pnpm --filter @vane/mcp test
 ```
 
-Run `pnpm smoke:shared:local` from the root for wallet authorization, owner isolation, delegate revocation, and transaction retries against Postgres and Anvil.
+Run `pnpm smoke:shared:local` from the root for both playbooks on three model feeds, including owner authorization, stale and duplicate quotes, expiry at the exact cutoff, refresh, and settlement against Postgres and Anvil.

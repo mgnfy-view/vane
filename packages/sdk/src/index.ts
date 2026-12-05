@@ -118,6 +118,16 @@ export {
   readIndex,
 } from './actions/read/feeds.js'
 export {
+  type ReadFeedPriceAtErrorType,
+  type ReadFeedPriceAtParameters,
+  type ReadFeedPriceAtReturnType,
+  type ReadOfferStateErrorType,
+  type ReadOfferStateParameters,
+  type ReadOfferStateReturnType,
+  readFeedPriceAt,
+  readOfferState,
+} from './actions/read/offerState.js'
+export {
   type ReadPositionErrorType,
   type ReadPositionParameters,
   type ReadPositionReturnType,

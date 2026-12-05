@@ -1,4 +1,4 @@
-import { zeroAddress } from 'viem'
+import { encodeAbiParameters, keccak256, zeroAddress } from 'viem'
 import { z } from 'zod'
 
 import { readIndex, readPositions, VaneError } from '@vane/sdk'
@@ -25,7 +25,10 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
       'List registered model feeds and latest prices in USDC base units per million output tokens.',
     schema: z.strictObject({}),
     access: 'read',
-    run: sdk.read.feeds,
+    run: async () =>
+      (await sdk.read.feeds()).map((model) =>
+        runtime.playbook ? publicFeed(model) : model,
+      ),
   })
   registerTool(server, runtime, {
     name: 'get_index',
@@ -36,12 +39,17 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
       limit: z.number().int().min(1).max(16).default(6),
     }),
     access: 'read',
-    run: (parameters) => readIndex(sdk.client, parameters),
+    run: async (parameters) => {
+      const model = await readIndex(sdk.client, parameters)
+      return runtime.playbook
+        ? { ...publicFeed(model), observations: model.observations }
+        : model
+    },
   })
   registerTool(server, runtime, {
-    name: 'quote_cover',
+    name: runtime.playbook ? 'get_offers' : 'quote_cover',
     description:
-      'List live offers and remaining exposure for a feed in the sale epoch. An exact order requires a separate quote.',
+      'List live offers and remaining exposure for a feed in the sale epoch.',
     schema: z.strictObject({ feed: address, epoch: uint.optional() }),
     access: 'read',
     run: async ({ feed, epoch }) => {
@@ -58,30 +66,60 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
         groups: groups
           .map(({ vault, offers }) => ({
             vault,
-            offers: offers.filter((offer) => offer.feed === feed && offer.live),
+            offers: offers
+              .filter((offer) => offer.feed === feed && offer.live)
+              .map((offer) =>
+                runtime.playbook
+                  ? {
+                      feed: offer.feed,
+                      strike: offer.strike,
+                      ceiling: offer.ceiling,
+                      premiumPerUnit: offer.premiumPerUnit,
+                      validUntil: offer.validUntil,
+                      availableExposure: offer.availableExposure,
+                      offerId: keccak256(
+                        encodeAbiParameters(
+                          [
+                            { type: 'uint256' },
+                            { type: 'address' },
+                            { type: 'uint128' },
+                            { type: 'uint128' },
+                          ],
+                          [
+                            selectedEpoch,
+                            offer.feed,
+                            offer.strike,
+                            offer.ceiling,
+                          ],
+                        ),
+                      ),
+                    }
+                  : offer,
+              ),
           }))
           .filter(({ offers }) => offers.length > 0),
         failedVaults,
       }
     },
   })
-  registerTool(server, runtime, {
-    name: 'quote_order',
-    description:
-      'Quote the premium and payout for the requested size. An underwriter can receive a collateral approval for a shortfall on their own vault.',
-    schema: z.strictObject({ order }),
-    access: 'read',
-    run: async ({ order }) => {
-      const quote = await sdk.read.quote({ order })
-      if (quote.ok || quote.reason.code !== 'VaneVault__InsufficientCapacity')
-        return quote
-      const fundingApproval = await buildVaultFundingApproval(
-        runtime,
-        order,
-      ).catch(() => undefined)
-      return fundingApproval ? { ...quote, fundingApproval } : quote
-    },
-  })
+  if (!runtime.playbook)
+    registerTool(server, runtime, {
+      name: 'quote_order',
+      description:
+        'Quote the premium and payout for the requested size. An underwriter can receive a collateral approval for a shortfall on their own vault.',
+      schema: z.strictObject({ order }),
+      access: 'read',
+      run: async ({ order }) => {
+        const quote = await sdk.read.quote({ order })
+        if (quote.ok || quote.reason.code !== 'VaneVault__InsufficientCapacity')
+          return quote
+        const fundingApproval = await buildVaultFundingApproval(
+          runtime,
+          order,
+        ).catch(() => undefined)
+        return fundingApproval ? { ...quote, fundingApproval } : quote
+      },
+    })
   registerPortfolioTools(server, runtime)
 }
 
@@ -148,4 +186,12 @@ function registerPortfolioTools(server: ToolServer, runtime: Runtime) {
       })
     },
   })
+}
+
+function publicFeed({
+  feed,
+  currentPrice,
+  observationCount,
+}: Awaited<ReturnType<Runtime['sdk']['read']['feeds']>>[number]) {
+  return { feed, currentPrice, observationCount }
 }

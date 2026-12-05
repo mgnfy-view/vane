@@ -10,6 +10,7 @@ import { buildApproval } from './ownerApprovals.js'
 export async function buildGasApproval(
   runtime: Runtime,
   details: unknown,
+  deadlineSec?: bigint,
 ): Promise<Awaited<ReturnType<typeof buildApproval>> | undefined> {
   const { sdk, signer, owner, approval } = runtime
   if (!signer || !owner || !approval || !details || typeof details !== 'object')
@@ -24,7 +25,7 @@ export async function buildGasApproval(
   const step = sdk.client.network === 'testnet' ? units.weibarsPerTinybar : 1n
   const valueWeibar = ((details.gasShortfallWei + step - 1n) / step) * step
   const call = sdk.build.transferHbar({ recipient: signer, valueWeibar })
-  return buildApproval(runtime, 'Fund delegate gas', [call]).catch(
+  return buildApproval(runtime, 'Fund delegate gas', [call], deadlineSec).catch(
     () => undefined,
   )
 }

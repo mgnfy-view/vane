@@ -15,8 +15,17 @@ import { type UnsignedCall, type Vane, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 
-type Intent = { requestId: string; fingerprint: string }
-type Entry = { fingerprint: string; hash: Hash; signed_transaction: Hex }
+type Intent = {
+  requestId: string
+  fingerprint: string
+  beforeBroadcast?: () => Promise<void>
+}
+type Entry = {
+  fingerprint: string
+  hash: Hash
+  signed_transaction: Hex
+  settled: boolean
+}
 type PublicClient = Vane['client']['publicClient']
 
 /** Serialize submissions per delegate and persist signed bytes before broadcast. */
@@ -40,6 +49,8 @@ export function transactionJournal(parameters: {
     name,
     input,
     execute,
+    beforeBroadcast,
+    reconcile,
   ) => {
     const fingerprint = createHash('sha256')
       .update(
@@ -51,20 +62,27 @@ export function transactionJournal(parameters: {
     const {
       rows: [existing],
     } = await pool.query<Entry>(
-      `SELECT fingerprint, hash, signed_transaction FROM vane_transactions
+      `SELECT fingerprint, hash, signed_transaction, settled FROM vane_transactions
        WHERE chain_id = $1 AND signer = $2 AND request_id = $3`,
       [...key, requestId],
     )
     if (!existing) {
       await authorize()
-      return active.run({ requestId, fingerprint }, execute)
+      return active.run(
+        {
+          requestId,
+          fingerprint,
+          ...(beforeBroadcast ? { beforeBroadcast } : {}),
+        },
+        execute,
+      )
     }
     match(existing, fingerprint)
     const receipt = await readReceipt(client, existing.hash)
     if (!receipt) {
       if (!(await knownTransaction(client, existing.hash))) {
         await authorize()
-        await broadcast(client, existing)
+        await guardedBroadcast(existing, beforeBroadcast)
       }
       return { status: 'pending', tx: existing.hash }
     }
@@ -72,7 +90,36 @@ export function transactionJournal(parameters: {
     return {
       status: receipt.status === 'success' ? 'confirmed' : 'reverted',
       tx: existing.hash,
+      ...(reconcile
+        ? await reconcile(existing.hash, receipt.status === 'success')
+        : {}),
     }
+  }
+
+  async function guardedBroadcast(
+    entry: Entry,
+    guard: Intent['beforeBroadcast'],
+  ) {
+    if (guard) {
+      const receipt = await readReceipt(client, entry.hash)
+      if (receipt || (await knownTransaction(client, entry.hash))) return
+      if (entry.settled)
+        throw new VaneError(
+          'The signed quote is no longer available for submission.',
+          { code: 'staleQuote' },
+        )
+      try {
+        await guard()
+      } catch (error) {
+        if (
+          error instanceof VaneError &&
+          ['buyerWindowClosed', 'staleQuote'].includes(error.code)
+        )
+          await markSettled(pool, key, entry.hash)
+        throw error
+      }
+    }
+    await broadcast(client, entry)
   }
 
   return {
@@ -85,7 +132,7 @@ export function transactionJournal(parameters: {
         const {
           rows: [existing],
         } = await connection.query<Entry>(
-          `SELECT fingerprint, hash, signed_transaction FROM vane_transactions
+          `SELECT fingerprint, hash, signed_transaction, settled FROM vane_transactions
            WHERE chain_id = $1 AND signer = $2 AND request_id = $3`,
           [...key, requestId],
         )
@@ -96,7 +143,7 @@ export function transactionJournal(parameters: {
         const {
           rows: [pending],
         } = await connection.query<Entry>(
-          `SELECT fingerprint, hash, signed_transaction FROM vane_transactions
+          `SELECT fingerprint, hash, signed_transaction, settled FROM vane_transactions
            WHERE chain_id = $1 AND signer = $2 AND NOT settled`,
           [...key],
         )
@@ -110,6 +157,7 @@ export function transactionJournal(parameters: {
           await markSettled(connection, key, pending.hash)
         }
 
+        await intent.beforeBroadcast?.()
         const [nonce, gasPrice, balance] = await Promise.all([
           client.getTransactionCount({ address: signer, blockTag: 'pending' }),
           client.getGasPrice(),
@@ -144,9 +192,9 @@ export function transactionJournal(parameters: {
            VALUES ($1, $2, $3, $4, $5, $6)`,
           [...key, requestId, fingerprint, hash, signed],
         )
-        return { fingerprint, hash, signed_transaction: signed }
+        return { fingerprint, hash, signed_transaction: signed, settled: false }
       })
-      await broadcast(client, entry)
+      await guardedBroadcast(entry, intent.beforeBroadcast)
       return entry.hash
     },
   }

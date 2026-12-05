@@ -4,6 +4,8 @@ import { VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
+import { registerSellerPlaybook } from '../playbooks/registerSellerPlaybook.js'
+import { requirePublishedGrid } from '../playbooks/sellerPricing.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, timestamp, uint, uint128 } from '../schemas.js'
 
@@ -25,6 +27,7 @@ export function registerUnderwriterTools(
   runtime: Runtime,
 ): void {
   const { sdk, write } = runtime
+  if (runtime.playbook) registerSellerPlaybook(server, runtime)
   registerTool(server, runtime, {
     name: 'post_prices',
     description: runtime.sharedWrite
@@ -47,6 +50,11 @@ export function registerUnderwriterTools(
         .max(runtime.sharedWrite ? 1 : 8),
     }),
     access: 'write',
+    reconcileDecision: ({ epoch, summary }) => ({
+      kind: 'reprice',
+      epoch,
+      summary,
+    }),
     run: ({ epoch, summary, offers }) =>
       write(async () => {
         const confirmed = []
@@ -56,7 +64,11 @@ export function registerUnderwriterTools(
               await executeVaultAction(
                 runtime,
                 { kind: 'reprice', epoch, summary },
-                ({ vault }) => sdk.build.postPrice({ ...offer, epoch, vault }),
+                async ({ vault }) => {
+                  if (runtime.playbook)
+                    await requirePublishedGrid(runtime, epoch, vault, offer)
+                  return sdk.build.postPrice({ ...offer, epoch, vault })
+                },
               ),
             )
           } catch (error) {
@@ -77,6 +89,11 @@ export function registerUnderwriterTools(
     description: 'Pause one offer of the configured vault.',
     schema: z.strictObject(offer),
     access: 'write',
+    reconcileDecision: ({ epoch, summary }) => ({
+      kind: 'pause',
+      epoch,
+      summary,
+    }),
     run: ({ summary, ...terms }) =>
       write(() =>
         executeVaultAction(
@@ -118,6 +135,11 @@ function registerSettlementTools(server: ToolServer, runtime: Runtime) {
       summary,
     }),
     access: 'write',
+    reconcileDecision: ({ epoch, summary }) => ({
+      kind: 'settle',
+      epoch,
+      summary,
+    }),
     run: ({ summary, ...batch }) =>
       write(() =>
         executeVaultAction(
@@ -133,6 +155,11 @@ function registerSettlementTools(server: ToolServer, runtime: Runtime) {
       'Settle one position from the configured vault after its cover period.',
     schema: z.strictObject({ id: uint, summary }),
     access: 'write',
+    reconcileDecision: async ({ id, summary }) => ({
+      kind: 'settle',
+      epoch: (await sdk.read.position({ id })).epoch,
+      summary,
+    }),
     run: ({ id, summary }) =>
       write(async () => {
         const position = await sdk.read.position({ id })

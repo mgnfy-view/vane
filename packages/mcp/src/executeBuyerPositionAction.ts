@@ -48,7 +48,7 @@ export async function executeBuyerPositionAction(
     status: 'confirmed',
     tx,
     ...(sdk.links ? { link: sdk.links.tx(tx) } : {}),
-    events: receipt.events,
+    ...(runtime.playbook ? {} : { events: receipt.events }),
     audit,
   }
 }

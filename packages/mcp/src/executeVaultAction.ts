@@ -13,7 +13,7 @@ export async function executeVaultAction(
   decision: Pick<Decision, 'kind' | 'epoch' | 'summary'>,
   build: (
     snapshot: Awaited<ReturnType<Runtime['sdk']['read']['vault']>>,
-  ) => UnsignedCall,
+  ) => UnsignedCall | Promise<UnsignedCall>,
 ): Promise<unknown> {
   const { sdk, signer } = runtime
   const state = await readManagedVault(runtime)
@@ -24,7 +24,7 @@ export async function executeVaultAction(
 
   let receipt: Awaited<ReturnType<Runtime['sdk']['write']['send']>>
   try {
-    receipt = await sdk.write.send({ call: build(state) })
+    receipt = await sdk.write.send({ call: await build(state) })
   } catch (error) {
     const { code } = sdk.explain(error)
     if (code !== 'confirmationPending')
@@ -42,7 +42,7 @@ export async function executeVaultAction(
     status: 'confirmed',
     tx,
     ...(sdk.links ? { link: sdk.links.tx(tx) } : {}),
-    events: receipt.events,
+    ...(runtime.playbook ? {} : { events: receipt.events }),
     audit,
   }
 }

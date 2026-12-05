@@ -34,6 +34,17 @@ export async function openDatabase(connectionString: string): Promise<Pool> {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS vane_one_pending_transaction
         ON vane_transactions (chain_id, signer) WHERE NOT settled;
+      CREATE TABLE IF NOT EXISTS vane_cover_selections (
+        scope text NOT NULL, id uuid PRIMARY KEY, kind text NOT NULL,
+        candidate_id uuid, expiry_sec bigint NOT NULL, payload jsonb NOT NULL,
+        UNIQUE (scope, candidate_id)
+      );
+      CREATE INDEX IF NOT EXISTS vane_cover_selections_expiry
+        ON vane_cover_selections (scope, kind, expiry_sec);
+      CREATE TABLE IF NOT EXISTS vane_seller_grids (
+        scope text NOT NULL, epoch numeric NOT NULL, feed text NOT NULL, terms jsonb NOT NULL, frozen boolean NOT NULL,
+        PRIMARY KEY (scope, epoch, feed)
+      );
       CREATE TABLE IF NOT EXISTS vane_agent_identities (
         chain_id integer NOT NULL, market text NOT NULL,
         owner text NOT NULL, role text NOT NULL, state jsonb NOT NULL,

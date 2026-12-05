@@ -17,7 +17,7 @@ import { address, summary, uint } from '../schemas.js'
 export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
   const { sdk, audit } = runtime
   const { mirror, links } = sdk
-  if (!mirror || !links) return
+  if (runtime.playbook || !mirror || !links) return
   const agentId = z.string().regex(/^0\.0\.[1-9]\d*$/)
   registerTool(server, runtime, {
     name: 'get_decision_trail',

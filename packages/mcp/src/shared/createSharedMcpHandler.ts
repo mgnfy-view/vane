@@ -12,6 +12,7 @@ import { agentIdentityStore } from './agentIdentityStore.js'
 import { createAgentIdentity } from './createAgentIdentity.js'
 import { createApprovalStore } from './createApprovalStore.js'
 import { delegateClient } from './delegateClient.js'
+import { playbookStore } from './playbookStore.js'
 import { transactionJournal } from './transactionJournal.js'
 
 /** Serve the shared tools for the owner and role verified by the web server. */
@@ -81,6 +82,17 @@ export async function createSharedMcpHandler(parameters: {
     approval: { ...approval, put: createApprovalStore(pool).put },
     audit: undefined,
     ...(agentIdentity ? { agentIdentity } : {}),
+    ...(agentIdentity && delegate.decision
+      ? { sharedAudit: delegate.decision }
+      : {}),
+    playbook: playbookStore({
+      pool,
+      chainId,
+      market: deployment.market,
+      owner,
+      delegate: signer,
+      role,
+    }),
     sharedWrite: journal.run,
     write: async (action) => action(),
   }

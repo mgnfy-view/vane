@@ -1,9 +1,11 @@
 import { z } from 'zod'
 
 import { explain } from '@vane/sdk'
+import { type Decision } from '@vane/sdk/hcs'
 
 import { type Runtime } from './createRuntime.js'
 import { buildGasApproval } from './fundingApprovals.js'
+import { recordAudit } from './recordAudit.js'
 
 /** Tool registration shared by the standalone and shared MCP SDK versions. */
 export type ToolServer = {
@@ -21,6 +23,13 @@ export type ToolServer = {
     },
     run: (input: unknown) => Promise<ReturnType<typeof result>>,
   ): unknown
+  registerPrompt(
+    name: string,
+    config: { description: string },
+    run: () => {
+      messages: { role: 'user'; content: { type: 'text'; text: string } }[]
+    },
+  ): unknown
 }
 
 /** Register a validated Vane tool with JSON-safe amounts and sanitized failures. */
@@ -31,11 +40,16 @@ export function registerTool<Schema extends z.ZodObject>(
     name: string
     description: string
     schema: Schema
-    access: 'read' | 'write' | 'approval' | 'setup'
+    access: 'read' | 'write' | 'journaled' | 'approval' | 'setup'
     run: (input: z.output<Schema>) => unknown
+    reconcileDecision?: (
+      input: z.output<Schema>,
+    ) =>
+      | Pick<Decision, 'kind' | 'epoch' | 'summary'>
+      | Promise<Pick<Decision, 'kind' | 'epoch' | 'summary'>>
   },
 ): void {
-  const { name, description, schema, run, access } = tool
+  const { name, description, schema, run, access, reconcileDecision } = tool
   const { network: environment, chain } = runtime.sdk.client
   const context = { environment, chainId: chain.id }
   const sharedWrite = access === 'write' ? runtime.sharedWrite : undefined
@@ -53,7 +67,7 @@ export function registerTool<Schema extends z.ZodObject>(
       inputSchema,
       annotations: {
         readOnlyHint: access === 'read' || access === 'approval',
-        destructiveHint: access === 'write',
+        destructiveHint: access === 'write' || access === 'journaled',
         idempotentHint: access !== 'write',
         openWorldHint: true,
       },
@@ -68,8 +82,29 @@ export function registerTool<Schema extends z.ZodObject>(
             requestId: string
           }
           requestId = id
-          output = await sharedWrite(id, name, parameters, async () =>
-            run(parameters as z.output<Schema>),
+          const parsed = parameters as z.output<Schema>
+          output = await sharedWrite(
+            id,
+            name,
+            parameters,
+            async () => run(parsed),
+            undefined,
+            runtime.sharedAudit && reconcileDecision
+              ? async (tx, success) => {
+                  try {
+                    const decision = await reconcileDecision(parsed)
+                    return {
+                      audit: await recordAudit(runtime, {
+                        ...decision,
+                        kind: success ? decision.kind : 'rejected',
+                        tx,
+                      }),
+                    }
+                  } catch {
+                    return { audit: { status: 'unconfirmed' } }
+                  }
+                }
+              : undefined,
           )
         } else {
           output = await run(input as z.output<Schema>)
@@ -91,7 +126,8 @@ export function registerTool<Schema extends z.ZodObject>(
             })
           }
         }
-        return result({ ...context, ok: false, error: reason }, true)
+        const failure = runtime.playbook ? publicFailure(reason) : reason
+        return result({ ...context, ok: false, error: failure }, true)
       }
     },
   )
@@ -108,4 +144,22 @@ function result(body: Record<string, unknown>, isError = false) {
     content: [{ type: 'text' as const, text }],
     isError,
   }
+}
+
+function publicFailure({ code, sentence, data }: ReturnType<typeof explain>) {
+  if (code === 'Error' || code === 'reverted' || code === 'unknown')
+    return {
+      code: code === 'Error' ? 'reverted' : code,
+      sentence: 'The Vane call could not be completed.',
+    }
+
+  if (
+    data &&
+    typeof data === 'object' &&
+    'hash' in data &&
+    typeof data.hash === 'string' &&
+    /^0x[\da-f]{64}$/i.test(data.hash)
+  )
+    return { code, sentence, data: { hash: data.hash } }
+  return { code, sentence }
 }
