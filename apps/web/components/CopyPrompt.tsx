@@ -2,8 +2,14 @@
 
 import { type ReactNode, useState } from 'react'
 
-/** Copy exact offer terms to send to an MCP-connected buyer. */
-export function CopyPrompt({ prompt }: { readonly prompt: string }): ReactNode {
+/** Copy connection details or a prompt. */
+export function CopyPrompt({
+  prompt,
+  label,
+}: {
+  readonly prompt: string
+  readonly label: string
+}): ReactNode {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   return (
@@ -23,10 +29,10 @@ export function CopyPrompt({ prompt }: { readonly prompt: string }): ReactNode {
         ? 'Copied'
         : status === 'failed'
           ? 'Copy failed'
-          : 'Copy offer'}
+          : label}
       <span className="srOnly" role="status">
         {status === 'copied'
-          ? 'Offer copied for Vane MCP'
+          ? 'Copied to clipboard'
           : status === 'failed'
             ? 'Copy failed'
             : ''}

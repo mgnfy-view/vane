@@ -4,7 +4,6 @@ import { type ReactNode } from 'react'
 const pages = [
   { href: '/market', label: 'Offers' },
   { href: '/portfolio', label: 'Portfolio' },
-  { href: '/activity', label: 'Agent activity' },
 ] as const
 
 /** Navigate between public market data, positions, and the activity trail. */

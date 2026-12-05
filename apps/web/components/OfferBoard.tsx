@@ -58,7 +58,7 @@ export function OfferBoard({
         <ScrollableTable label="Cover offers">
           <table>
             <caption className="srOnly">
-              Cover offers for tide {epoch.toString()}
+              Cover offers for epoch {epoch.toString()}
             </caption>
             <thead>
               <tr>
@@ -75,7 +75,7 @@ export function OfferBoard({
             <tbody>
               {visible.map((offer) => {
                 const model = feeds.find(({ feed }) => feed === offer.feed)
-                const prompt = `Use Vane MCP to quote this offer before buying: model feed ${offer.feed}, vault ${offer.vault}, epoch ${epoch}, strike ${offer.strike}, ceiling ${offer.ceiling}. All prices are in USDC base units. Ask me how many units to cover.`
+                const prompt = `Use the vane-buyer skill to decide whether to hedge ${model?.modelId ?? offer.feed} for epoch ${epoch}. My expected usage is ___ units.`
                 return (
                   <tr
                     key={`${offer.vault}-${offer.feed}-${offer.strike}-${offer.ceiling}`}
@@ -100,7 +100,11 @@ export function OfferBoard({
                         {offer.live ? 'Live' : 'Unavailable'}
                       </span>
                     </td>
-                    <td>{offer.live && <CopyPrompt prompt={prompt} />}</td>
+                    <td>
+                      {offer.live && (
+                        <CopyPrompt prompt={prompt} label="Copy buyer prompt" />
+                      )}
+                    </td>
                   </tr>
                 )
               })}

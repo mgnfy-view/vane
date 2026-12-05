@@ -126,7 +126,7 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
               <thead>
                 <tr>
                   <th>Position</th>
-                  <th>Tide</th>
+                  <th>Epoch</th>
                   <th>Units</th>
                   <th>Premium</th>
                   <th>Cover end</th>

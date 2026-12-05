@@ -2,7 +2,7 @@ import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
 import { getAddress, isAddress } from 'viem'
 
-import { type ReadEpochReturnType, readIndex } from '@vane/sdk'
+import { type ReadEpochReturnType, readFeedHistory } from '@vane/sdk'
 
 import { MarketIndex } from '../../components/MarketIndex'
 import { MarketNavigation } from '../../components/MarketNavigation'
@@ -57,30 +57,35 @@ async function MarketData({
       : undefined
 
   try {
-    const [epoch, feeds] = await Promise.all([
+    const [epoch, feeds, head] = await Promise.all([
       sdk.read.epoch(),
       sdk.read.feeds(),
+      sdk.client.publicClient.getBlock(),
     ])
     const selectedFeed = feeds.find(({ feed }) => feed === query)?.feed
     const active = selectedFeed ?? feeds[0]?.feed
-    const [board, history] = await Promise.all([
+    const [board, averages] = await Promise.all([
       sdk.read.board({ epoch: epoch.epoch }),
       active
-        ? readIndex(sdk.client, { feed: active, limit: 12 }).catch(
-            () => undefined,
-          )
+        ? sdk.read.epochAverages({ feed: active }).catch(() => undefined)
         : undefined,
     ])
     const offers = board.groups.flatMap(({ vault, offers }) =>
       offers.map((offer) => ({ ...offer, vault })),
     )
     const live = offers.filter(({ live }) => live)
-    const reference = live.find(({ feed }) => feed === active)
+    const history =
+      active && averages
+        ? await readFeedHistory(sdk.client, {
+            feed: active,
+            fromSec: averages.historyStartSec,
+          }).catch(() => undefined)
+        : undefined
 
     return (
       <>
         <div className="grid12 marketSummary">
-          <TidePanel epoch={epoch} />
+          <EpochPanel epoch={epoch} nowSec={head.timestamp} />
           <dl className="marketNumbers panel">
             <div>
               <dt className="label">Live offers</dt>
@@ -107,7 +112,7 @@ async function MarketData({
           feeds={feeds}
           active={active}
           history={history}
-          reference={reference}
+          averages={averages}
         />
       </>
     )
@@ -121,7 +126,13 @@ async function MarketData({
   }
 }
 
-function TidePanel({ epoch }: { epoch: ReadEpochReturnType }) {
+function EpochPanel({
+  epoch,
+  nowSec,
+}: {
+  epoch: ReadEpochReturnType
+  nowSec: bigint
+}) {
   const isSale = epoch.phase === 1
   const isCover = epoch.phase === 2
   const cutoff = isSale
@@ -129,16 +140,16 @@ function TidePanel({ epoch }: { epoch: ReadEpochReturnType }) {
     : isCover
       ? epoch.coverEnd
       : epoch.saleStart
-  const remainingSec = cutoff - BigInt(Math.floor(Date.now() / 1000))
+  const remainingSec = cutoff - nowSec
   const endsSoon = isSale && remainingSec > 0n && remainingSec <= 900n
 
   return (
-    <section className="panel tidePanel" aria-label="Current tide">
+    <section className="panel epochPanel" aria-label="Current epoch">
       <div>
-        <p className="label">Current tide</p>
+        <p className="label">Current epoch</p>
         <strong className="figure numberLarge">{epoch.epoch.toString()}</strong>
       </div>
-      <div className="tideTiming">
+      <div className="epochTiming">
         <span
           className={
             isSale ? 'pill pillSale' : isCover ? 'pill pillCover' : 'pill'

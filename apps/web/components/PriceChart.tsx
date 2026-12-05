@@ -8,21 +8,18 @@ export type ChartObservation = {
   readonly priceUsdc: bigint
 }
 
-type CoverBand = { readonly strike: bigint; readonly ceiling: bigint }
 type Point = { readonly x: number; readonly y: number }
 type ChartProps = {
   readonly observations: readonly ChartObservation[]
-  readonly band: CoverBand | undefined
   readonly description: string
 }
 
 const chartHeight = 168
 const insets = { top: 16, right: 16, bottom: 16, left: 8 }
 
-/** Plot observed prices and the displayed offer band using the brand's chart tokens. */
+/** Plot the effective price between feed observations using the brand's chart tokens. */
 export function PriceChart({
   observations,
-  band,
   description,
 }: ChartProps): ReactNode {
   const element = useRef<HTMLCanvasElement>(null)
@@ -30,12 +27,12 @@ export function PriceChart({
   useEffect(() => {
     const canvas = element.current
     if (!canvas || !observations.length) return
-    const draw = () => renderChart(canvas, observations, band)
+    const draw = () => renderChart(canvas, observations)
     const resize = new ResizeObserver(draw)
     resize.observe(canvas)
     draw()
     return () => resize.disconnect()
-  }, [observations, band])
+  }, [observations])
 
   return (
     <canvas
@@ -52,7 +49,6 @@ export function PriceChart({
 function renderChart(
   canvas: HTMLCanvasElement,
   observations: ChartProps['observations'],
-  band: CoverBand | undefined,
 ) {
   const ctx = canvas.getContext('2d')
   const width = canvas.clientWidth
@@ -67,13 +63,12 @@ function renderChart(
   ctx.lineCap = 'round'
 
   const style = getComputedStyle(canvas)
-  const chart = chartCoordinates(width, observations, band)
+  const chart = chartCoordinates(width, observations)
   const { points, top, bottom, left, right } = chart
 
   ctx.lineWidth = 1
   ctx.strokeStyle = style.getPropertyValue('--line')
   drawHorizontal(ctx, left, right, bottom)
-  if (band) drawBand(ctx, chart, band, style)
 
   const current = points.at(-1)
   if (!current) return
@@ -100,12 +95,10 @@ function renderChart(
 function chartCoordinates(
   width: number,
   observations: ChartProps['observations'],
-  band: CoverBand | undefined,
 ) {
   const first = observations[0]?.timestampSec ?? 0n
   const last = observations.at(-1)?.timestampSec ?? first
   const prices = observations.map(({ priceUsdc }) => priceUsdc)
-  if (band) prices.push(band.strike, band.ceiling)
   let minimum = prices[0] ?? 0n
   let maximum = minimum
   for (const price of prices) {
@@ -130,39 +123,7 @@ function chartCoordinates(
         : left + ratio(timestampSec - first, last - first) * (right - left),
     y: y(priceUsdc),
   }))
-  return { points, y, top, bottom, left, right }
-}
-
-function drawBand(
-  ctx: CanvasRenderingContext2D,
-  chart: ReturnType<typeof chartCoordinates>,
-  band: CoverBand,
-  style: CSSStyleDeclaration,
-) {
-  const { points, y, left, right } = chart
-  const ceiling = y(band.ceiling)
-  const strike = y(band.strike)
-  const first = points[0]
-  const last = points.at(-1)
-  ctx.fillStyle = style.getPropertyValue('--foam')
-  ctx.fillRect(left, ceiling, right - left, strike - ceiling)
-  drawHorizontal(ctx, left, right, strike)
-  drawHorizontal(ctx, left, right, ceiling)
-
-  if (points.length < 2 || !first || !last) return
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(left, ceiling, right - left, strike - ceiling)
-  ctx.clip()
-  ctx.fillStyle = style.getPropertyValue('--tide')
-  ctx.globalAlpha = 0.13
-  ctx.beginPath()
-  trace(ctx, points)
-  ctx.lineTo(last.x, strike)
-  ctx.lineTo(first.x, strike)
-  ctx.closePath()
-  ctx.fill()
-  ctx.restore()
+  return { points, top, bottom, left, right }
 }
 
 function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
@@ -171,8 +132,8 @@ function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
   ctx.moveTo(first.x, first.y)
   let previous = first
   for (const point of points.slice(1)) {
-    const mid = (previous.x + point.x) / 2
-    ctx.bezierCurveTo(mid, previous.y, mid, point.y, point.x, point.y)
+    ctx.lineTo(point.x, previous.y)
+    ctx.lineTo(point.x, point.y)
     previous = point
   }
 }

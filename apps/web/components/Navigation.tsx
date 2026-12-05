@@ -7,18 +7,14 @@ import { type ReactNode } from 'react'
 const pages = [
   { href: '/', label: 'Home' },
   { href: '/market', label: 'Market' },
-  { href: '/approvals', label: 'Approvals' },
+  { href: '/activity', label: 'Activity' },
+  { href: '/connect', label: 'Connect' },
 ]
 
 /** Highlight the relevant area when a user follows a portfolio or signing link. */
 export function Navigation(): ReactNode {
   const pathname = usePathname()
-  const section =
-    pathname === '/sign' || pathname.startsWith('/sign/')
-      ? '/approvals'
-      : pathname === '/portfolio' || pathname === '/activity'
-        ? '/market'
-        : pathname
+  const section = pathname === '/portfolio' ? '/market' : pathname
 
   return (
     <nav aria-label="Main navigation" className="navigation">

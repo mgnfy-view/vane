@@ -1,41 +1,22 @@
 import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
-import { isAddress, isHash } from 'viem'
 
 import {
-  type DecisionTrailEntry,
   type ReadMarketActivityReturnType,
-  readDecisionProfile,
-  readDecisionTopic,
-  readDecisionTrail,
   readMarketActivity,
   type Vane,
-  verifyDecisionTopic,
 } from '@vane/sdk'
 
-import { MarketNavigation } from '../../components/MarketNavigation'
+import { DecisionCards } from '../../components/DecisionCards'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
+import { readAgentDecisions } from '../../lib/agentDecisions'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Agent activity' }
-
-const decisionLabels = {
-  buy: 'Buy cover',
-  skip: 'Skip cover',
-  proposal: 'Owner proposal',
-  reprice: 'Post a price',
-  pause: 'Pause sales',
-  settle: 'Settle cover',
-  review: 'Review',
-  rejected: 'Declined',
-  usage: 'Usage profile',
-  guidance: 'Owner guidance',
-  desk: 'Seller desk settings',
-}
 
 export default async function Activity({
   searchParams,
@@ -47,7 +28,6 @@ export default async function Activity({
   const runtime = await webRuntime()
   return (
     <>
-      <MarketNavigation current="/activity" />
       <div className="pageHeading">
         <div>
           <h1>Agent activity</h1>
@@ -77,21 +57,14 @@ async function ActivityData({
     readMarketActivity(sdk.client, {
       limit: 15,
     }).catch(() => undefined),
-    lookupDecisions(sdk, agent),
+    readAgentDecisions(sdk, agent, 20),
   ])
 
   return (
     <>
       <section>
         <div className="sectionHeading">
-          <h2>Market transactions</h2>
-          <span>{isLocal ? 'Local chain' : 'Past 7 days'}</span>
-        </div>
-        <Transactions entries={transactions} links={links} />
-      </section>
-      <section className="section">
-        <div className="sectionHeading">
-          <h2>HCS decision trail</h2>
+          <h2>Decision trail</h2>
         </div>
         <form action="/activity" className="lookup">
           <div className="field">
@@ -109,103 +82,21 @@ async function ActivityData({
             Load decisions
           </button>
         </form>
-        {'message' in decisions || !links ? (
-          <StateNotice>
-            {'message' in decisions
-              ? decisions.message
-              : 'HCS is available on Hedera Testnet.'}
-          </StateNotice>
-        ) : (
-          <div className="panel">
-            <div className="panelHeading">
-              <h3>{decisions.uaid}</h3>
-              <a
-                className="textLink activityLink"
-                href={links.topic(decisions.topicId)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                View topic <span aria-hidden>↗</span>
-              </a>
-            </div>
-            <ol className="hcsList">
-              {decisions.entries.map(({ sequence, timestamp, message }) => (
-                <li key={sequence.toString()}>
-                  <div className="decisionHeading">
-                    <h3>
-                      {message.kind === 'profile'
-                        ? 'Agent profile'
-                        : decisionLabels[message.kind]}
-                    </h3>
-                    <time className="small muted figure">
-                      {dateTime(timestamp)}
-                    </time>
-                  </div>
-                  <p>
-                    {message.kind === 'profile'
-                      ? `${message.uaid} · ${message.role}`
-                      : message.summary}
-                  </p>
-                  {message.kind !== 'profile' &&
-                    message.tx &&
-                    isHash(message.tx) && (
-                      <a
-                        className="textLink"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={links.tx(message.tx)}
-                      >
-                        View transaction <span aria-hidden>↗</span>
-                      </a>
-                    )}
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
+        <DecisionCards
+          entries={decisions.entries}
+          links={links}
+          notice={decisions.notice}
+        />
+      </section>
+      <section className="section">
+        <div className="sectionHeading">
+          <h2>Market transactions</h2>
+          <span>{isLocal ? 'Local chain' : 'Past 7 days'}</span>
+        </div>
+        <Transactions entries={transactions} links={links} />
       </section>
     </>
   )
-}
-
-async function lookupDecisions(sdk: Vane, agent: string | undefined) {
-  const { mirror } = sdk
-  if (!mirror)
-    return {
-      message: 'HCS decisions are available with a Hedera Testnet deployment.',
-    }
-  if (!agent)
-    return {
-      message:
-        'Enter an agent account to find the audit topic in its Hedera memo.',
-    }
-  if (!isAddress(agent) && !/^0\.0\.[1-9]\d*$/.test(agent))
-    return { message: 'Enter a valid Hedera account ID or EVM address.' }
-
-  try {
-    const topicId = await readDecisionTopic(mirror, { agent })
-    if (!topicId)
-      return { message: 'This agent has not published a decision topic.' }
-    if (!(await verifyDecisionTopic(mirror, { agent, topicId })))
-      return {
-        message:
-          'The topic submit key could not be verified against the agent account.',
-      }
-    const profile = await readDecisionProfile(mirror, { topicId })
-    if (profile.status === 'settingUp')
-      return {
-        message:
-          'The agent is setting up its topic. The profile will appear after Mirror Node indexing.',
-      }
-    const entries: DecisionTrailEntry[] = []
-    for await (const entry of readDecisionTrail(mirror, { topicId })) {
-      entries.push(entry)
-      if (entries.length === 20) break
-    }
-    return { topicId, uaid: profile.profile.uaid, entries }
-  } catch {
-    return { message: 'The decision trail is temporarily unavailable.' }
-  }
 }
 
 function Transactions({
