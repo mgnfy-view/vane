@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
 import {
   type Address,
   createTestClient,
+  createWalletClient,
+  getAddress,
   type Hex,
   http,
   zeroAddress,
@@ -19,279 +22,630 @@ import { connectSmokeOAuth } from './connectSmokeOAuth.ts'
 import { reviewSmokeApproval } from './reviewSmokeApproval.ts'
 import { type LocalFixture } from './seedLocal.ts'
 
-type Account = ReturnType<typeof privateKeyToAccount>
 type Credentials = { readonly address: Address; readonly privateKey: Hex }
+
+const rationale =
+  'The scenarios support the selected coverage. The wallet can absorb the remaining exposure.'
 const limits = {
   epochPremiumBudget: '50000000',
   agentAllowance: '20000000',
   maxPremiumRateBps: '2000',
   defaultCoverUnits: '100',
 }
+const vaultLimits = {
+  maxExposure: '40000000',
+  minPremiumRateBps: '500',
+  maxIndexMoveBps: '1500',
+}
+const confirmed = z.object({
+  status: z.literal('confirmed'),
+  tx: z.string().regex(/^0x[\da-f]{64}$/i),
+})
+const quote = z.object({
+  quoteId: z.uuid(),
+  expirySec: z.string(),
+  limitFit: z.object({ agentAllowance: z.boolean() }),
+})
+const approval = z.object({
+  status: z.literal('approvalRequired'),
+  url: z.url(),
+  deadlineSec: z.string(),
+})
+const priceOffer = z.object({
+  feed: z.string(),
+  strikeUsdc: z.string(),
+  ceilingUsdc: z.string(),
+  premiumUsdc: z.string(),
+  expirySec: z.string(),
+})
 
-/** Exercise shared OAuth onboarding, tenant isolation, and retries on disposable Postgres and Anvil. */
+/** Exercise the shared buyer and seller playbooks against three models on the Anvil stack. */
 export async function smokeShared(parameters: {
   readonly mcpUrl: string
   readonly fixture: LocalFixture
   readonly rpcUrl: string
   readonly users: readonly Credentials[]
+  readonly reporter: Address
 }): Promise<void> {
-  const { mcpUrl, fixture, rpcUrl, users } = parameters
+  const { mcpUrl, fixture, rpcUrl, users, reporter } = parameters
   const [first, second] = users.map(({ privateKey }) =>
     privateKeyToAccount(privateKey),
   )
-  assert(first && second)
+  const [feedA, feedB, feedC] =
+    fixture.deployment.feeds?.map((feed) => getAddress(feed)) ?? []
+  assert(first && second && feedA && feedB && feedC)
+  const feeds = [feedA, feedB, feedC]
   const signIn = await connectSmokeOAuth(mcpUrl)
-
-  const accounts = [first, second]
+  const client = (token: string) =>
+    connectMcp({ url: mcpUrl, token, network: 'local' })
   const clients: McpConnection[] = []
+  const config = {
+    network: 'local',
+    deployment: fixture.deployment,
+    rpcUrl,
+    pinReads: false,
+  } as const
+  const firstSdk = createVane({ ...config, account: first })
+  const secondSdk = createVane({ ...config, account: second })
+  const { coverStart, coverEnd } = await firstSdk.read.epoch()
+  const epoch = fixture.epoch.toString()
+  const transport = http(rpcUrl, { timeout: 5_000 })
+  const test = createTestClient({ chain: vaneLocal, mode: 'anvil', transport })
+
   try {
-    for (const account of accounts) {
-      const token = await signIn(account, account === first ? second : first)
-      clients.push(await connectMcp({ url: mcpUrl, token, network: 'local' }))
-    }
-    const [firstClient, secondClient] = clients
-    assert(firstClient && secondClient)
-    const underwriter = await connectMcp({
-      url: mcpUrl,
-      network: 'local',
-      token: await signIn(first, second, 'underwriter'),
-    })
-    clients.push(underwriter)
-    assert.deepEqual(
-      (
-        (await underwriter.call('get_connection')) as {
-          owner: string
-          role: string
-        }
-      ).owner,
-      first.address,
-    )
-    assert((await underwriter.tools()).includes('post_prices'))
-    assert(!(await underwriter.tools()).includes('buy_cover'))
-    const sdk = (account: Account) =>
-      createVane({
-        network: 'local',
-        deployment: fixture.deployment,
-        rpcUrl,
-        account,
-        pinReads: false,
-      })
-    const firstSdk = sdk(first)
-    const secondSdk = sdk(second)
-    const delegates = []
-    for (const [connection, ownerSdk, owner] of [
-      [firstClient, firstSdk, first.address],
-      [secondClient, secondSdk, second.address],
+    const buyer = await client(await signIn(first, second))
+    clients.push(buyer)
+    const otherBuyer = await client(await signIn(second, first))
+    clients.push(otherBuyer)
+    const seller = await client(await signIn(first, second, 'underwriter'))
+    clients.push(seller)
+
+    await assertPrompt(buyer, 'vane-buyer')
+    await assertPrompt(seller, 'vane-seller')
+    assert(!(await seller.tools()).includes('buy_cover'))
+    assert(!(await buyer.tools()).includes('post_prices'))
+
+    for (const [connection, sdk, owner] of [
+      [buyer, firstSdk, first.address],
+      [otherBuyer, secondSdk, second.address],
     ] as const) {
-      const connectionState = z
+      const status = z
         .object({
-          owner: z.string(),
           role: z.literal('buyer'),
-          delegate: z.string(),
+          managed: z.literal(zeroAddress),
+          delegate: z.object({ address: z.string(), ready: z.literal(false) }),
         })
-        .parse(await connection.call('get_connection'))
-      assert.equal(connectionState.owner, owner)
-      delegates.push(connectionState.delegate)
-      assert.equal((await ownerSdk.read.wallet({ owner })).wallet, zeroAddress)
+        .parse(await connection.call('get_status'))
       await approve(
-        ownerSdk,
+        sdk,
         owner,
         await connection.call('setup_wallet', {
           limits,
-          expirySec: (
-            (await ownerSdk.client.publicClient.getBlock()).timestamp + 3600n
-          ).toString(),
+          expirySec: (coverEnd + 3600n).toString(),
           valueWeibar: '1000000000000000000',
         }),
       )
       await approve(
-        ownerSdk,
+        sdk,
         owner,
         await connection.call('fund_wallet', { amountUsdc: '25000000' }),
       )
-      const wallet = await ownerSdk.read.wallet({ owner })
-      assert.equal(wallet.agent, connectionState.delegate)
-      assert.equal(wallet.balance, 25_000_000n)
-    }
-    assert.notEqual(delegates[0], delegates[1])
-    assert(!(await firstClient.tools()).includes('post_prices'))
-
-    const input = {
-      requestId: randomUUID(),
-      orders: [
-        {
-          vault: fixture.vault,
-          index: fixture.feed,
-          epoch: fixture.epoch.toString(),
-          strike: '2000000',
-          ceiling: '5000000',
-          units: '10',
-          maxPremium: '3000000',
-        },
-      ],
-      summary: 'Buy the fixture quote once.',
-    }
-    const firstAttempts = await Promise.allSettled([
-      firstClient.call('buy_cover', input),
-      firstClient.call('buy_cover', input),
-    ])
-    const confirmed = z.object({
-      status: z.literal('confirmed'),
-      tx: z.string(),
-    })
-    const completed = firstAttempts.flatMap((attempt) => {
-      const result = confirmed.safeParse(
-        attempt.status === 'fulfilled' ? attempt.value : undefined,
+      assert.equal(
+        (await sdk.read.wallet({ owner })).agent,
+        status.delegate.address,
       )
-      return result.success ? [result.data] : []
-    })
-    const [purchase] = completed
-    assert(purchase, 'Neither concurrent purchase request confirmed.')
-    const { tx } = purchase
-    assert(completed.every((result) => result.tx === tx))
-    for (const result of await Promise.all([
-      firstClient.call('buy_cover', input),
-      firstClient.call('buy_cover', input),
-    ])) {
-      assert.deepEqual(result, { tx, status: 'confirmed' })
     }
-    await assert.rejects(
-      firstClient.call('buy_cover', { ...input, summary: 'Changed intent' }),
-      /requestConflict/,
-    )
-    const other = z
-      .object({ tx: z.string() })
-      .parse(await secondClient.call('buy_cover', input))
-    assert.notEqual(other.tx, tx)
-    const firstWallet = await firstSdk.read.wallet({ owner: first.address })
-    assert.equal(firstWallet.agentPremium, 3_000_000n)
-    assert.equal(
-      (await secondSdk.read.wallet({ owner: second.address })).agentPremium,
-      3_000_000n,
-    )
-    await retryPending(secondClient, rpcUrl, input)
-    await firstSdk.write.setAgent({
-      wallet: firstWallet.wallet,
-      agent: zeroAddress,
-      expirySec: 0n,
-    })
-    await assert.rejects(
-      firstClient.call('buy_cover', { ...input, requestId: randomUUID() }),
-      /delegateInactive/,
-    )
-    const pricerToken = await signIn(second, first, 'underwriter')
-    const pricer = await connectMcp({
-      url: mcpUrl,
-      token: pricerToken,
-      network: 'local',
-    })
-    clients.push(pricer)
-    assert((await pricer.tools()).includes('post_prices'))
-    assert(!(await pricer.tools()).includes('buy_cover'))
-    const now = (await secondSdk.client.publicClient.getBlock()).timestamp
+
+    z.object({
+      role: z.literal('underwriter'),
+      managed: z.literal(zeroAddress),
+    }).parse(await seller.call('get_status'))
     await approve(
-      secondSdk,
-      second.address,
-      await pricer.call('create_vault', {
-        expirySec: (now + 3600n).toString(),
+      firstSdk,
+      first.address,
+      await seller.call('create_vault', {
+        expirySec: (coverEnd + 3600n).toString(),
         valueWeibar: '1000000000000000000',
       }),
     )
     await approve(
-      secondSdk,
-      second.address,
-      await pricer.call('deposit_capital', {
-        amountUsdc: '30000000',
-      }),
+      firstSdk,
+      first.address,
+      await seller.call('deposit_capital', { amountUsdc: '50000000' }),
     )
     await approve(
-      secondSdk,
-      second.address,
-      await pricer.call('set_risk_limits', {
+      firstSdk,
+      first.address,
+      await seller.call('set_risk_limits', {
+        models: feeds.map((feed) => ({ feed, limits: vaultLimits })),
+      }),
+    )
+    const { vault } = await firstSdk.read.vault({ owner: first.address })
+
+    await postModel(seller, epoch, feedA, '3000000', ['4000000', '5000000'])
+    await postModel(seller, epoch, feedB, '6000000', [
+      '8000000',
+      '9000000',
+      '10000000',
+    ])
+    await postModel(seller, epoch, feedC, '1500000', ['2000000', '3000000'])
+    for (const feed of feeds) {
+      const index = await buyer.call('get_index', { feed })
+      assert.deepEqual(
+        Object.keys(z.record(z.string(), z.unknown()).parse(index)).sort(),
+        ['currentPrice', 'feed', 'observationCount', 'observations'],
+      )
+    }
+    const listed = await buyer.call('get_feeds')
+    assert(
+      !/Vane local|local-compute|provider|modelId/.test(JSON.stringify(listed)),
+    )
+    assert.equal(z.array(z.unknown()).parse(listed).length, 3)
+
+    console.log('Shared prompts and three sanitized model feeds verified.')
+    const split = await analyze(buyer, epoch, feedA, '4', '3000000', 'split')
+    assert.equal(new Set(split.orders.map(({ vault }) => vault)).size, 2)
+    const firstQuote = await quoteCandidate(buyer, split.candidateId)
+    assert.deepEqual(await quoteCandidate(buyer, split.candidateId), firstQuote)
+    await assert.rejects(
+      otherBuyer.call('buy_cover', { quoteId: firstQuote.quoteId, rationale }),
+      /staleQuote/,
+    )
+    const firstInput = { quoteId: firstQuote.quoteId, rationale }
+    const attempts = await Promise.allSettled([
+      buyer.call('buy_cover', firstInput),
+      buyer.call('buy_cover', firstInput),
+    ])
+    const receipts = attempts.flatMap((result) => {
+      const checked = confirmed.safeParse(
+        result.status === 'fulfilled' ? result.value : null,
+      )
+      return checked.success ? [checked.data] : []
+    })
+    const [purchase] = receipts
+    assert(purchase)
+    assert(receipts.every(({ tx }) => tx === purchase.tx))
+    assert.deepEqual(
+      confirmed.parse(await buyer.call('buy_cover', firstInput)),
+      purchase,
+    )
+    await assert.rejects(
+      buyer.call('buy_cover', { ...firstInput, rationale: 'Changed intent' }),
+      /requestConflict/,
+    )
+
+    const single = await analyze(buyer, epoch, feedB, '2', '6000000', 'single')
+    const singleQuote = await quoteCandidate(buyer, single.candidateId)
+    confirmed.parse(
+      await buyer.call('buy_cover', {
+        quoteId: singleQuote.quoteId,
+        rationale,
+      }),
+    )
+
+    const skip = await analyze(buyer, epoch, feedC, '2', '1500000', 'skip')
+    assert.equal(skip.worstScenarioBillUsdc, '3000000')
+    z.object({ audit: z.object({ status: z.literal('disabled') }) }).parse(
+      await buyer.call('log_decision', {
+        record: {
+          kind: 'skip',
+          epoch,
+          rationale: 'The forecast does not justify the premium.',
+        },
+      }),
+    )
+
+    console.log(
+      'Shared single purchase, vault split, duplicate quote, and skip verified.',
+    )
+    const stale = await quoteCandidate(
+      buyer,
+      (await analyze(buyer, epoch, feedC, '2', '1500000', 'single'))
+        .candidateId,
+    )
+    const beforeRefresh = await currentTime(firstSdk)
+    await moveClock(test, beforeRefresh + 185n)
+    const renewal = await refreshAll(seller, epoch)
+    assert(renewal.some(({ action }) => action === 'renewed'))
+    const afterRenewal = await firstSdk.read.board({ epoch: fixture.epoch })
+    const renewable = afterRenewal.groups
+      .find((group) => group.vault === vault)
+      ?.offers.find((row) => row.feed === feedC)
+    assert.equal(
+      renewable?.premiumPerUnit,
+      100_000n,
+      `Refreshed premium was ${renewable?.premiumPerUnit}`,
+    )
+    assert(renewable.validUntil > beforeRefresh + 300n)
+    await reportPrice({
+      config,
+      test,
+      reporter,
+      feed: feedC,
+      priceUsdc: 2_500_000n,
+    })
+    await assert.rejects(
+      buyer.call('buy_cover', { quoteId: stale.quoteId, rationale }),
+      /staleQuote/,
+    )
+    const moved = await refreshAll(seller, epoch)
+    assert(moved.some((row) => row.feed === feedC && row.repriceRequired))
+    await postModel(
+      seller,
+      epoch,
+      feedC,
+      '2500000',
+      ['2000000', '3000000'],
+      ['6000000'],
+    )
+
+    const vaultState = await firstSdk.read.vault({ owner: first.address })
+    const locked = vaultState.feeds.find(({ feed }) => feed === feedA)?.locked
+    assert(locked && locked > 0n)
+    await approve(
+      firstSdk,
+      first.address,
+      await seller.call('set_risk_limits', {
         models: [
           {
-            feed: fixture.feed,
-            limits: {
-              maxExposure: '30000000',
-              minPremiumRateBps: '500',
-              maxIndexMoveBps: '1500',
-            },
+            feed: feedA,
+            limits: { ...vaultLimits, maxExposure: locked.toString() },
           },
         ],
       }),
     )
-    const quote = await pricer.call('post_prices', {
-      epoch: fixture.epoch.toString(),
-      requestId: randomUUID(),
-      summary: 'Post a shared vault quote.',
-      offers: [
-        {
-          feed: fixture.feed,
-          strikeUsdc: '2000000',
-          ceilingUsdc: '5000000',
-          premiumUsdc: '300000',
-          expirySec: (now + 1800n).toString(),
-        },
-      ],
+    const paused = await refreshAll(seller, epoch)
+    assert(
+      paused.some(
+        (row) => row.feed === feedA && row.action === 'capacityPause',
+      ),
+    )
+
+    await approve(
+      firstSdk,
+      first.address,
+      await buyer.call('set_limits', {
+        limits: { ...limits, agentAllowance: '0' },
+      }),
+    )
+    console.log(
+      'Seller renewal, stale price detection, repricing, and capacity pauses verified.',
+    )
+    const cutoff = coverStart - 120n
+    await moveClock(test, cutoff - 30n)
+    await postModel(
+      seller,
+      epoch,
+      feedB,
+      '6000000',
+      ['8000000', '9000000', '10000000'],
+      undefined,
+      true,
+    )
+    const overAllowance = await quoteCandidate(
+      buyer,
+      (await analyze(buyer, epoch, feedA, '5', '3000000', 'single'))
+        .candidateId,
+    )
+    assert.equal(
+      overAllowance.expirySec,
+      cutoff.toString(),
+      `Over-allowance quote expiry was ${overAllowance.expirySec}; expected ${cutoff}`,
+    )
+    assert.equal(
+      overAllowance.limitFit.agentAllowance,
+      false,
+      'The quote should exceed the delegate allowance.',
+    )
+    const proposal = approval.parse(
+      await buyer.call('propose_cover', {
+        quoteId: overAllowance.quoteId,
+        rationale,
+      }),
+    )
+    assert.equal(
+      proposal.deadlineSec,
+      cutoff.toString(),
+      `Proposal deadline was ${proposal.deadlineSec}; expected ${cutoff}`,
+    )
+    assert((await reviewSmokeApproval(proposal.url, first.address)).ok)
+
+    const pendingQuote = await quoteCandidate(
+      otherBuyer,
+      (await analyze(otherBuyer, epoch, feedB, '1', '6000000', 'single'))
+        .candidateId,
+    )
+    const cutoffQuote = await quoteCandidate(
+      otherBuyer,
+      (await analyze(otherBuyer, epoch, feedA, '1', '3000000', 'single'))
+        .candidateId,
+    )
+    await retryAtCutoff(otherBuyer, test, pendingQuote.quoteId, cutoff)
+    assert.equal(
+      (await reviewSmokeApproval(proposal.url, first.address)).ok,
+      false,
+    )
+    await assert.rejects(
+      otherBuyer.call('buy_cover', { quoteId: cutoffQuote.quoteId, rationale }),
+      /buyerWindowClosed/,
+    )
+    await assert.rejects(
+      buyer.call('propose_cover', {
+        quoteId: overAllowance.quoteId,
+        rationale,
+      }),
+      /buyerWindowClosed/,
+    )
+
+    console.log('Over-allowance approval and exact two-minute cutoff verified.')
+    await reportPrice({
+      config,
+      test,
+      reporter,
+      feed: feedA,
+      priceUsdc: 6_000_000n,
     })
-    z.object({
-      status: z.literal('confirmed'),
-      confirmed: z.array(z.object({ tx: z.string() })).length(1),
-    }).parse(quote)
+    await moveClock(test, coverEnd)
+    confirmed.parse(
+      await seller.call('settle_batch', {
+        epoch,
+        limit: '16',
+        summary: rationale,
+        requestId: randomUUID(),
+      }),
+    )
+    z.object({ remaining: z.literal('0') }).parse(
+      await seller.call('get_settlement', { epoch }),
+    )
+    const buyerMemory = z
+      .object({
+        auditStatus: z.literal('chainOnly'),
+        outcomes: z.array(
+          z.object({
+            settled: z.boolean(),
+            id: z.string(),
+            feed: z.string(),
+            payoutUsdc: z.string().optional(),
+          }),
+        ),
+      })
+      .parse(await buyer.call('get_memory'))
+    assert(
+      buyerMemory.outcomes.some(
+        (row) =>
+          row.feed === feedA &&
+          row.settled &&
+          BigInt(row.payoutUsdc ?? '0') > 0n,
+      ),
+    )
+    for (const connection of [buyer, seller]) {
+      z.object({ audit: z.object({ status: z.literal('disabled') }) }).parse(
+        await connection.call('log_decision', {
+          record: {
+            kind: 'review',
+            epoch,
+            rationale:
+              'Confirmed payouts reflected the covered average. Keep the feed-specific capacity checks.',
+          },
+        }),
+      )
+    }
   } finally {
-    await Promise.all(clients.map((client) => client.close()))
+    await Promise.all(clients.map((connection) => connection.close()))
   }
   console.log(
-    'Shared smoke passed: wallet OAuth, two fresh owners, separate delegates, concurrent and pending purchase retries, revocation, and underwriter vault setup and pricing.',
+    'Shared Anvil smoke passed for all three model feeds, including cutoffs, retries, seller refresh and settlement.',
   )
 }
 
-async function retryPending(
+async function assertPrompt(connection: McpConnection, name: string) {
+  const content = await readFile(
+    new URL(`../packages/skills/${name}/SKILL.md`, import.meta.url),
+    'utf8',
+  )
+  assert.equal(await connection.prompt(name), content)
+}
+
+function scenarios(priceUsdc: string) {
+  return ['3000', '4000', '3000'].map((probabilityBps) => ({
+    priceUsdc,
+    probabilityBps,
+    reason: 'The test holds the average price constant.',
+  }))
+}
+
+async function analyze(
   connection: McpConnection,
-  rpcUrl: string,
-  input: Record<string, unknown>,
+  epoch: string,
+  feed: Address,
+  expectedUsageUnits: string,
+  priceUsdc: string,
+  kind: string,
 ) {
-  const test = createTestClient({
-    chain: vaneLocal,
-    mode: 'anvil',
-    transport: http(rpcUrl, { timeout: 2000 }),
-  })
+  const result = z
+    .object({
+      candidates: z.array(
+        z.object({
+          kind: z.string(),
+          candidateId: z.string(),
+          orders: z.array(z.object({ vault: z.string() })),
+          worstScenarioBillUsdc: z.string(),
+        }),
+      ),
+    })
+    .parse(
+      await connection.call('analyze_cover', {
+        epoch,
+        feed,
+        expectedUsageUnits,
+        scenarios: scenarios(priceUsdc),
+      }),
+    )
+  const candidate = result.candidates.find((row) => row.kind === kind)
+  assert(candidate, `Missing ${kind} candidate`)
+  return candidate
+}
+
+async function quoteCandidate(connection: McpConnection, candidateId: string) {
+  return quote.parse(await connection.call('quote_cover', { candidateId }))
+}
+
+async function postModel(
+  connection: McpConnection,
+  epoch: string,
+  feed: Address,
+  priceUsdc: string,
+  strikes: string[],
+  strikeOverridesUsdc?: string[],
+  firstOnly = false,
+) {
+  const { offers } = z.object({ offers: z.array(priceOffer) }).parse(
+    await connection.call('price_offers', {
+      epoch,
+      feed,
+      scenarios: scenarios(priceUsdc),
+      payoutStdDevMultiplierBps: '12500',
+      ...(strikeOverridesUsdc ? { strikeOverridesUsdc } : {}),
+    }),
+  )
+  assert.deepEqual(
+    offers.map(({ strikeUsdc }) => strikeUsdc),
+    strikes,
+  )
+  for (const row of firstOnly ? offers.slice(0, 1) : offers) {
+    z.object({ status: z.literal('confirmed') }).parse(
+      await connection.call('post_prices', {
+        epoch,
+        requestId: randomUUID(),
+        summary: rationale,
+        offers: [row],
+      }),
+    )
+  }
+}
+
+async function refreshAll(connection: McpConnection, epoch: string) {
+  const rows = []
+  let offset: number | undefined = 0
+  while (offset !== undefined) {
+    const page = z
+      .object({
+        status: z.literal('checked'),
+        nextOffset: z.number().optional(),
+        rows: z.array(
+          z.object({
+            feed: z.string(),
+            action: z.string().optional(),
+            repriceRequired: z.boolean(),
+          }),
+        ),
+      })
+      .parse(
+        await connection.call('refresh_quotes', {
+          epoch,
+          requestId: randomUUID(),
+          rationale,
+          offset,
+        }),
+      )
+    rows.push(...page.rows)
+    offset = page.nextOffset
+  }
+  return rows
+}
+
+async function retryAtCutoff(
+  connection: McpConnection,
+  test: ReturnType<typeof createTestClient>,
+  quoteId: string,
+  cutoff: bigint,
+) {
   await test.setAutomine(false)
-  const request = { ...input, requestId: randomUUID() }
+  const request = { quoteId, rationale }
   const original = Promise.allSettled([connection.call('buy_cover', request)])
-  let hash: Hex | undefined
+  let tx: Hex | undefined
   try {
-    for (let attempt = 0; attempt < 50 && !hash; attempt++) {
+    for (let attempt = 0; attempt < 50 && !tx; attempt++) {
       const { pending } = await test.getTxpoolContent()
-      hash = Object.values(pending).flatMap((account) =>
+      tx = Object.values(pending).flatMap((account) =>
         Object.values(account),
       )[0]?.hash
-      if (!hash) await setTimeout(100)
+      if (!tx) await setTimeout(100)
     }
-    assert(hash, 'The delegate transaction did not reach the Anvil mempool.')
+    assert(tx, 'The delegate transaction did not reach the Anvil mempool.')
     assert.deepEqual(await connection.call('buy_cover', request), {
       status: 'pending',
-      tx: hash,
+      tx,
     })
-    await assert.rejects(
-      connection.call('buy_cover', { ...request, requestId: randomUUID() }),
-      /agentBusy/,
+    await moveClock(test, cutoff)
+    const status = z
+      .object({ nowSec: z.string(), buyerOpen: z.literal(false) })
+      .parse(await connection.call('get_status'))
+    assert.equal(
+      status.nowSec,
+      cutoff.toString(),
+      `Cutoff block time was ${status.nowSec}; expected ${cutoff}`,
     )
   } finally {
     await test.setAutomine(true)
-    await test.mine({ blocks: 1 })
     await original
   }
-  assert.deepEqual(await connection.call('buy_cover', request), {
-    status: 'confirmed',
-    tx: hash,
+  assert.deepEqual(
+    confirmed.parse(await connection.call('buy_cover', request)),
+    { status: 'confirmed', tx },
+  )
+}
+
+async function moveClock(
+  test: ReturnType<typeof createTestClient>,
+  timestamp: bigint,
+) {
+  await test.setNextBlockTimestamp({ timestamp })
+  await test.mine({ blocks: 1 })
+}
+
+async function currentTime(sdk: Vane) {
+  return (await sdk.client.publicClient.getBlock()).timestamp
+}
+
+async function reportPrice({
+  config,
+  test,
+  reporter,
+  feed,
+  priceUsdc,
+}: {
+  config: {
+    network: 'local'
+    deployment: LocalFixture['deployment']
+    rpcUrl: string
+    pinReads: false
+  }
+  test: ReturnType<typeof createTestClient>
+  reporter: Address
+  feed: Address
+  priceUsdc: bigint
+}) {
+  await test.setBalance({
+    address: reporter,
+    value: 1_000_000_000_000_000_000n,
   })
+  await test.impersonateAccount({ address: reporter })
+  try {
+    const walletClient = createWalletClient({
+      account: reporter,
+      chain: vaneLocal,
+      transport: http(config.rpcUrl),
+    })
+    const writer = createVane({ ...config, walletClient })
+    await writer.write.reportPrice({ feed, priceUsdc })
+  } finally {
+    await test.stopImpersonatingAccount({ address: reporter })
+  }
 }
 
 async function approve(sdk: Vane, signer: Address, result: unknown) {
-  const { url } = z
-    .object({ status: z.literal('approvalRequired'), url: z.url() })
-    .parse(result)
+  const { url } = approval.parse(result)
   const reviewed = await reviewSmokeApproval(url, signer)
   assert(reviewed.ok, `Approval review returned ${reviewed.status}`)
   const { payload } = z

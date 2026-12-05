@@ -414,11 +414,13 @@ async function main() {
       console.log(`Local RPC: ${rpcUrl}\nLocal manifest: ${deploymentPath}`)
     if (isSmoke) {
       if (fixture && sharedUrl) {
+        assert(localReporter)
         await smokeShared({
           mcpUrl: sharedUrl,
           fixture,
           rpcUrl,
           users: sharedSmokeUsers,
+          reporter: localReporter,
         })
       } else if (fixture) {
         const buyer = endpoints.find(({ name }) => name === 'buyer')

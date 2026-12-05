@@ -25,7 +25,7 @@ import {
 
 import { hederaFork } from './hederaFork.ts'
 
-/** Deploy Vane and its baseline price feed on a fresh Anvil fork. */
+/** Deploy Vane and three baseline model feeds on a fresh Anvil fork. */
 export async function deployLocal(parameters: {
   readonly contracts: string
   readonly rpcUrl: string
@@ -39,7 +39,7 @@ export async function deployLocal(parameters: {
   assert.equal(await relay.getChainId(), vaneLocal.id)
 
   const test = createTestClient({ chain: vaneLocal, transport, mode: 'anvil' })
-  // The historical block time precedes current browser approval deadlines.
+  // Establish a fresh clock before deploying the local market and its feeds.
   const nowSec = BigInt(Math.floor(Date.now() / 1_000))
   await test.setNextBlockTimestamp({ timestamp: nowSec })
   await test.mine({ blocks: 1 })
@@ -72,39 +72,49 @@ export async function deployLocal(parameters: {
 
   await test.setBalance({ address: account.address, value: parseEther('100') })
   try {
+    const firstSaleStart = nowSec + 600n
     const market = await deploy('VaneMarket', [
       usdc,
       {
-        firstSaleStart: nowSec - 1n,
+        firstSaleStart,
         saleDuration: 86_400n,
         coverDuration: 604_800n,
         settlementDuration: 86_400n,
       },
     ])
     const factory = await deploy('VaneWalletFactory', [market])
-    const feed = await deploy('VaneFeed', [
-      account.address,
-      account.address,
-      parseUnits('3', 6),
-      usdc,
-      {
-        provider: 'Vane local',
-        modelId: 'local-compute',
-        pricingUrl: 'https://example.com/local-compute',
-      },
-    ])
-    const { request } = await relay.simulateContract({
-      account,
-      address: market,
-      abi: abis.market,
-      functionName: 'addFeed',
-      args: [feed],
-    })
-    const hash = await deployer.writeContract(request)
-    assert.equal(
-      (await relay.waitForTransactionReceipt({ hash, timeout: 15_000 })).status,
-      'success',
-    )
+    const feeds: Address[] = []
+    for (const [modelId, price] of [
+      ['local-compute', '3'],
+      ['local-reasoning', '6'],
+      ['local-small', '1.5'],
+    ] as const) {
+      const feed = await deploy('VaneFeed', [
+        account.address,
+        account.address,
+        parseUnits(price, 6),
+        usdc,
+        {
+          provider: 'Vane local',
+          modelId,
+          pricingUrl: `https://example.com/${modelId}`,
+        },
+      ])
+      const { request } = await relay.simulateContract({
+        account,
+        address: market,
+        abi: abis.market,
+        functionName: 'addFeed',
+        args: [feed],
+      })
+      const hash = await deployer.writeContract(request)
+      assert.equal(
+        (await relay.waitForTransactionReceipt({ hash, timeout: 15_000 }))
+          .status,
+        'success',
+      )
+      feeds.push(feed)
+    }
 
     const lens = await deploy('VaneLens', [market, factory])
     const deployment = {
@@ -114,12 +124,14 @@ export async function deployLocal(parameters: {
       market,
       factory,
       lens,
-      feeds: [feed],
+      feeds,
     } as const
     await verifyDeployment(
       createVane({ network: 'local', rpcUrl, deployment, pinReads: false })
         .client,
     )
+    await test.setNextBlockTimestamp({ timestamp: firstSaleStart })
+    await test.mine({ blocks: 1 })
     // Anvil can impersonate the reporter using only its address.
     return { deployment, reporter: account.address }
   } finally {

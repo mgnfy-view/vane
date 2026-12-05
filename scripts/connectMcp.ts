@@ -61,6 +61,13 @@ export async function connectMcp(parameters: {
         ({ name }) => name,
       )
     },
+    async prompt(name) {
+      const { messages } = await client.getPrompt({ name }, { timeout: 10_000 })
+      const [message] = messages
+      assert.equal(messages.length, 1)
+      assert(message?.content.type === 'text')
+      return message.content.text
+    },
     close: () => client.close(),
   }
 }
@@ -72,5 +79,6 @@ export type McpConnection = {
     args?: Record<string, unknown>,
   ) => Promise<unknown>
   readonly tools: () => Promise<string[]>
+  readonly prompt: (name: string) => Promise<string>
   readonly close: () => Promise<void>
 }

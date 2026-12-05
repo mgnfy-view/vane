@@ -135,7 +135,7 @@ async function login(
   const consentUrl = new URL(`/mcp/consent?${oauthQuery}`, origin)
   const consentPage = await fetch(consentUrl, {
     headers: { Cookie: cookie },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(30_000),
   })
   assert(consentPage.ok, `Consent page returned ${consentPage.status}`)
   assert(
