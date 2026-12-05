@@ -8,6 +8,7 @@ import {
   type Vane,
 } from '@vane/sdk'
 
+import { AgentIdentityLine } from '../../components/AgentIdentityLine'
 import { DecisionCards } from '../../components/DecisionCards'
 import { PageBand } from '../../components/PageBand'
 import { RefreshButton } from '../../components/RefreshButton'
@@ -73,7 +74,7 @@ async function ActivityData({
   const accounts = [
     ...new Set([
       ...featuredAgents(),
-      ...decisions.entries.map((entry) => entry.agent),
+      ...decisions.agents.map((identity) => identity.agent),
     ]),
   ]
   const filtered = decisions.entries.filter(
@@ -119,14 +120,28 @@ async function ActivityData({
           <h3>Agents on this market</h3>
           <div className="agentSidebar">
             {accounts.map((id) => {
-              const entry = decisions.entries.find((item) => item.agent === id)
+              const identity = decisions.agents.find(
+                (item) => item.agent === id,
+              )
               return (
                 <div className="panel" key={id}>
                   <b className="figure">{id}</b>
-                  {entry && (
-                    <p>
-                      {entry.message.role} · {entry.topicId}
-                    </p>
+                  {identity && (
+                    <>
+                      <AgentIdentityLine identity={identity} links={links} />
+                      {identity.source === 'HCS' && identity.topicId && (
+                        <span
+                          className={
+                            identity.verified
+                              ? 'pill pillSale'
+                              : 'pill pillWarn'
+                          }
+                          title="Topic submit key verification"
+                        >
+                          {identity.verified ? 'Verified' : 'Unverified'}
+                        </span>
+                      )}
+                    </>
                   )}
                   <Link
                     className="textLink"
