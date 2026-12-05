@@ -1,19 +1,17 @@
 import {
-  concatHex,
   createPublicClient,
   createTestClient,
   createWalletClient,
   erc20Abi,
   http,
   parseAbi,
-  toFunctionSelector,
   toHex,
 } from 'viem'
 import { type PrivateKeyAccount } from 'viem/accounts'
 
 import { vaneLocal } from '@vane/sdk'
 
-import { hederaFork } from './hederaFork.ts'
+import { forkTokenSlot, hederaFork } from './hederaFork.ts'
 
 const tokenAbi = [
   ...erc20Abi,
@@ -67,12 +65,10 @@ export async function seedForkUsdc(parameters: {
     throw new Error(
       'The disposable account unexpectedly exists on Hedera Testnet.',
     )
-  const accountSlot = (signature: string) =>
-    concatHex([toFunctionSelector(signature), toHex(id, { size: 28 })])
   // The emulator's public isAssociated() expects an upstream account. Check the bit it wrote for this local alias.
   const association = await relay.getStorageAt({
     address: hederaFork.usdc,
-    slot: accountSlot('isAssociated()'),
+    slot: forkTokenSlot(id, 'isAssociated()'),
   })
   if (association === undefined || BigInt(association) !== 1n)
     throw new Error('The fork did not record the token association.')
@@ -81,7 +77,7 @@ export async function seedForkUsdc(parameters: {
   // The emulator maps balances by native account ID. Seed only the disposable owner's fork slot.
   await test.setStorageAt({
     address: hederaFork.usdc,
-    index: accountSlot('balanceOf(address)'),
+    index: forkTokenSlot(id, 'balanceOf(address)'),
     value: toHex(balanceUsdc, { size: 32 }),
   })
 }

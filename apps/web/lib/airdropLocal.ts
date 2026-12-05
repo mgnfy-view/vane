@@ -17,7 +17,7 @@ import {
 
 import { resolveRpcUrl, VaneError, vaneLocal } from '@vane/sdk'
 
-import { hederaFork } from '../../../scripts/hederaFork'
+import { forkTokenSlot, hederaFork } from '../../../scripts/hederaFork'
 
 // ==================== Constants ====================
 
@@ -146,9 +146,8 @@ async function creditUsdc(
 
   // The fork's HTS emulator keys these token slots by its uint32 account ID.
   // Local-only aliases use their low 32 address bits, as in the fork's seed script.
-  const suffix = toHex(accountId, { size: 28 }).slice(2)
-  const balanceSlot = `0x70a08231${suffix}` as const // balanceOf(address)
-  const associationSlot = `0x4d8fdd6d${suffix}` as const // isAssociated()
+  const balanceSlot = forkTokenSlot(accountId, 'balanceOf(address)')
+  const associationSlot = forkTokenSlot(accountId, 'isAssociated()')
   const next = addBalance(current, amountUsdc)
   const value = toHex(next, { size: 32 })
 
