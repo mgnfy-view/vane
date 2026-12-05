@@ -2,10 +2,9 @@ import Link from 'next/link'
 import { type ReactNode } from 'react'
 import { type Address } from 'viem'
 
-import { type ReadBoardReturnType, type ReadFeedsReturnType } from '@vane/sdk'
+import { type ReadBoardReturnType } from '@vane/sdk'
 
 import { short, usdc } from '../lib/format'
-import { CopyPrompt } from './CopyPrompt'
 import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
@@ -18,13 +17,13 @@ type MarketOffer = ReadBoardReturnType['groups'][number]['offers'][number] & {
 /** Compare actual quote terms and copy a selected offer to Vane MCP. */
 export function OfferBoard({
   offers,
-  feeds,
+  strike,
   selectedFeed,
   failedVaults,
   epoch,
 }: {
   readonly offers: readonly MarketOffer[]
-  readonly feeds: ReadFeedsReturnType
+  readonly strike: bigint | undefined
   readonly selectedFeed: Address | undefined
   readonly failedVaults: number
   readonly epoch: bigint
@@ -37,14 +36,12 @@ export function OfferBoard({
     <section id="offers" className="section">
       <div className="sectionHeading">
         <div>
-          <h2>Offer board</h2>
-          <p>Strike, ceiling and premium in USDC per million output tokens.</p>
+          <h2>Offers for epoch {epoch.toString()}</h2>
+          <p>
+            Select a strike to compare it with past epochs. Prices and capacity
+            in USDC.
+          </p>
         </div>
-        {selectedFeed && (
-          <Link href="/market#offers" className="textLink">
-            Show all models <span aria-hidden>→</span>
-          </Link>
-        )}
       </div>
       {failedVaults > 0 && (
         <StateNotice warning>
@@ -61,33 +58,28 @@ export function OfferBoard({
             </caption>
             <thead>
               <tr>
-                <th>Model</th>
                 <th>Vault</th>
                 <th>Strike</th>
                 <th>Ceiling</th>
                 <th>Premium</th>
                 <th>Capacity</th>
-                <th>Status</th>
-                <th>Vane MCP</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((offer) => {
-                const model = feeds.find(({ feed }) => feed === offer.feed)
-                const prompt = `Use the vane-buyer skill to decide whether to hedge ${model?.modelId ?? offer.feed} for epoch ${epoch}. My expected usage is ___ units.`
                 return (
                   <tr
+                    className={
+                      strike === offer.strike ? 'chosenRow' : undefined
+                    }
                     key={`${offer.vault}-${offer.feed}-${offer.strike}-${offer.ceiling}`}
                   >
-                    <td className="primaryCell">
-                      {model?.modelId ?? short(offer.feed)}
-                    </td>
                     <td className="figure" title={offer.vault}>
                       {short(offer.vault)}
                     </td>
                     <td className="figure">
                       <Link
-                        href={`/market?feed=${offer.feed}&strike=${offer.strike}#epoch-comparisons`}
+                        href={`/market?feed=${offer.feed}&strike=${offer.strike}&ceiling=${offer.ceiling}#epoch-comparisons`}
                         aria-label={`Compare strike ${usdc(offer.strike)} USDC with historical averages`}
                       >
                         {usdc(offer.strike)}
@@ -100,16 +92,6 @@ export function OfferBoard({
                         {usdc(offer.availableExposure)}
                       </span>{' '}
                       USDC
-                    </td>
-                    <td>
-                      <span className={offer.live ? 'pill pillSale' : 'pill'}>
-                        {offer.live ? 'Live' : 'Unavailable'}
-                      </span>
-                    </td>
-                    <td>
-                      {offer.live && (
-                        <CopyPrompt prompt={prompt} label="Copy buyer prompt" />
-                      )}
                     </td>
                   </tr>
                 )

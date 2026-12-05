@@ -4,7 +4,9 @@ import { getAddress, isAddress } from 'viem'
 
 import { type ReadEpochReturnType, readFeedHistory } from '@vane/sdk'
 
-import { MarketIndex } from '../../components/MarketIndex'
+import { CopyPrompt } from '../../components/CopyPrompt'
+import { PageBand } from '../../components/PageBand'
+import { MarketIndex, EpochComparisons } from '../../components/MarketIndex'
 import { OfferBoard } from '../../components/OfferBoard'
 import { RefreshButton } from '../../components/RefreshButton'
 import { StateNotice } from '../../components/StateNotice'
@@ -16,6 +18,7 @@ export const metadata: Metadata = { title: 'Market' }
 
 type Search = {
   readonly feed?: string | string[]
+  readonly ceiling?: string | string[]
   readonly strike?: string | string[]
 }
 
@@ -28,17 +31,13 @@ export default async function Market({
 
   return (
     <>
-      <header className="pageHeading">
-        <div>
-          <h1>Market</h1>
-          <p>Compare compute cover from competing vaults.</p>
-        </div>
-        <RefreshButton />
-      </header>
       {runtime.status === 'ready' ? (
         <MarketData runtime={runtime} search={await searchParams} />
       ) : (
-        <StateNotice>{runtime.message}</StateNotice>
+        <>
+          <MarketBand />
+          <StateNotice>{runtime.message}</StateNotice>
+        </>
       )}
     </>
   )
@@ -86,103 +85,83 @@ async function MarketData({
       offers.map((offer) => ({ ...offer, vault })),
     )
     const live = offers.filter(({ live }) => live)
-    const strike = offers.find(
+    const quotes = live.filter((offer) => offer.feed === active)
+    const selected = quotes.find(
       (offer) =>
-        offer.feed === selectedFeed &&
-        offer.strike.toString() === search.strike,
-    )?.strike
-
+        offer.strike.toString() === search.strike &&
+        (search.ceiling === undefined ||
+          offer.ceiling.toString() === search.ceiling),
+    )
+    const strikes = [...new Set(quotes.map((offer) => offer.strike))].sort(
+      (a, b) => (a > b ? -1 : a < b ? 1 : 0),
+    )
+    const model = feeds.find((feed) => feed.feed === active)
+    const prompt =
+      model &&
+      `Use the vane-buyer skill to decide whether to hedge ${model.modelId} for epoch ${epoch.epoch}. My expected usage is ___ units.`
     return (
       <>
-        <div className="grid12 marketSummary">
-          <EpochPanel epoch={epoch} nowSec={head.timestamp} />
-          <dl className="marketNumbers panel">
-            <div>
-              <dt className="label">Live offers</dt>
-              <dd className="figure numberLarge">{live.length}</dd>
-            </div>
-            <div>
-              <dt className="label">Model feeds</dt>
-              <dd className="figure numberLarge">{feeds.length}</dd>
-            </div>
-            <div>
-              <dt className="label">Vaults read</dt>
-              <dd className="figure numberLarge">{board.groups.length}</dd>
-            </div>
-          </dl>
-        </div>
-        <OfferBoard
-          offers={offers}
-          feeds={feeds}
-          selectedFeed={selectedFeed}
-          failedVaults={board.failedVaults.length}
-          epoch={epoch.epoch}
-        />
+        <MarketBand epoch={epoch} />
         <MarketIndex
           feeds={feeds}
           active={active}
           history={history}
-          averages={averages}
-          strike={strike}
+          strikes={strikes}
+          covered={selected ? [selected.strike, selected.ceiling] : undefined}
         />
+        <OfferBoard
+          offers={quotes}
+          selectedFeed={active}
+          strike={selected?.strike}
+          failedVaults={board.failedVaults.length}
+          epoch={epoch.epoch}
+        />
+        <EpochComparisons averages={averages} strike={selected?.strike} />
+        {prompt && (
+          <section className="panel promptBand">
+            <div>
+              <h2>Let your agent decide</h2>
+              <p>{prompt}</p>
+            </div>
+            <CopyPrompt label="Copy prompt" prompt={prompt} />
+          </section>
+        )}
       </>
     )
   } catch {
     return (
-      <StateNotice warning>
-        Market data is unavailable. Check the deployment and relay, then
-        refresh.
-      </StateNotice>
+      <>
+        <MarketBand />
+        <StateNotice warning>
+          Market data is unavailable. Check the deployment and relay, then
+          refresh.
+        </StateNotice>
+      </>
     )
   }
 }
 
-function EpochPanel({
-  epoch,
-  nowSec,
-}: {
-  epoch: ReadEpochReturnType
-  nowSec: bigint
-}) {
-  const isSale = epoch.phase === 1
-  const isCover = epoch.phase === 2
-  const cutoff = isSale
-    ? epoch.coverStart
-    : isCover
-      ? epoch.coverEnd
-      : epoch.saleStart
-  const remainingSec = cutoff - nowSec
-  const endsSoon = isSale && remainingSec > 0n && remainingSec <= 900n
-
+function MarketBand({ epoch }: { epoch?: ReadEpochReturnType }) {
   return (
-    <section className="panel epochPanel" aria-label="Current epoch">
-      <div>
-        <p className="label">Current epoch</p>
-        <strong className="figure numberLarge">{epoch.epoch.toString()}</strong>
-      </div>
-      <div className="epochTiming">
-        <span
-          className={
-            isSale ? 'pill pillSale' : isCover ? 'pill pillCover' : 'pill'
-          }
-        >
-          {isSale ? 'Sale window' : isCover ? 'Cover period' : 'Funding window'}
-        </span>
-        {endsSoon ? (
-          <p className="warning">
-            Closes in{' '}
-            <span className="figure">
-              {remainingSec / 60n}:
-              {(remainingSec % 60n).toString().padStart(2, '0')}
-            </span>
-          </p>
-        ) : (
-          <p>
-            {isSale ? 'Sale closes' : isCover ? 'Cover ends' : 'Sale opens'}{' '}
-            <span className="figure">{dateTime(cutoff)}</span>
-          </p>
-        )}
-      </div>
-    </section>
+    <PageBand
+      title="Market"
+      subtitle="Underwriter vaults quote insurance on each LLM’s price."
+    >
+      {epoch && (
+        <>
+          <div>
+            Sale closes
+            <strong className="figure">{dateTime(epoch.coverStart)}</strong>
+          </div>
+          <div>
+            Cover period
+            <strong className="figure">
+              {dateTime(epoch.coverStart)} – {dateTime(epoch.coverEnd)}
+            </strong>
+          </div>
+        </>
+      )}
+      <RefreshButton />
+    </PageBand>
   )
 }

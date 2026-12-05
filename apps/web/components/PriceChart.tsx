@@ -8,9 +8,13 @@ type ChartObservation = {
   readonly priceUsdc: bigint
 }
 
+import { usdc } from '../lib/format'
+
 type Point = { readonly x: number; readonly y: number }
 type ChartProps = {
   readonly observations: readonly ChartObservation[]
+  readonly strikes: readonly bigint[]
+  readonly covered: readonly [bigint, bigint] | undefined
   readonly description: string
 }
 
@@ -20,6 +24,8 @@ const insets = { top: 16, right: 16, bottom: 16, left: 8 }
 /** Plot the effective price between feed observations using the brand's chart tokens. */
 export function PriceChart({
   observations,
+  strikes,
+  covered,
   description,
 }: ChartProps): ReactNode {
   const element = useRef<HTMLCanvasElement>(null)
@@ -27,12 +33,12 @@ export function PriceChart({
   useEffect(() => {
     const canvas = element.current
     if (!canvas || !observations.length) return
-    const draw = () => renderChart(canvas, observations)
+    const draw = () => renderChart(canvas, observations, strikes, covered)
     const resize = new ResizeObserver(draw)
     resize.observe(canvas)
     draw()
     return () => resize.disconnect()
-  }, [observations])
+  }, [observations, strikes, covered])
 
   return (
     <canvas
@@ -49,6 +55,8 @@ export function PriceChart({
 function renderChart(
   canvas: HTMLCanvasElement,
   observations: ChartProps['observations'],
+  strikes: readonly bigint[],
+  covered: ChartProps['covered'],
 ) {
   const ctx = canvas.getContext('2d')
   const width = canvas.clientWidth
@@ -63,9 +71,30 @@ function renderChart(
   ctx.lineCap = 'round'
 
   const style = getComputedStyle(canvas)
-  const chart = chartCoordinates(width, observations)
+  const chart = chartCoordinates(width, observations, strikes, covered)
   const { points, top, bottom, left, right } = chart
 
+  if (covered) {
+    ctx.fillStyle = style.getPropertyValue('--foam')
+    ctx.fillRect(
+      left,
+      chart.y(covered[1]),
+      right - left,
+      chart.y(covered[0]) - chart.y(covered[1]),
+    )
+  }
+  ctx.font = '13px "IBM Plex Mono", monospace'
+  let previousLabel = -Infinity
+  for (const strike of strikes) {
+    const y = chart.y(strike)
+    ctx.strokeStyle = style.getPropertyValue('--line')
+    drawHorizontal(ctx, left, right, y)
+    if (y - previousLabel >= 16) {
+      ctx.fillStyle = style.getPropertyValue('--ink-muted')
+      ctx.fillText('strike ' + usdc(strike), left + 4, y - 3)
+      previousLabel = y
+    }
+  }
   ctx.lineWidth = 1
   ctx.strokeStyle = style.getPropertyValue('--line')
   drawHorizontal(ctx, left, right, bottom)
@@ -78,7 +107,7 @@ function renderChart(
   trace(ctx, points)
   ctx.stroke()
 
-  ctx.fillStyle = style.getPropertyValue('--lagoon')
+  ctx.fillStyle = style.getPropertyValue('--lagoon-deep')
   ctx.strokeStyle = style.getPropertyValue('--paper-raised')
   ctx.beginPath()
   ctx.arc(
@@ -95,10 +124,13 @@ function renderChart(
 function chartCoordinates(
   width: number,
   observations: ChartProps['observations'],
+  strikes: readonly bigint[],
+  covered: ChartProps['covered'],
 ) {
   const first = observations[0]?.timestampSec ?? 0n
   const last = observations.at(-1)?.timestampSec ?? first
   const prices = observations.map(({ priceUsdc }) => priceUsdc)
+  prices.push(...strikes, ...(covered ?? []))
   let minimum = prices[0] ?? 0n
   let maximum = minimum
   for (const price of prices) {
@@ -123,7 +155,7 @@ function chartCoordinates(
         : left + ratio(timestampSec - first, last - first) * (right - left),
     y: y(priceUsdc),
   }))
-  return { points, top, bottom, left, right }
+  return { points, top, bottom, left, right, y }
 }
 
 function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {

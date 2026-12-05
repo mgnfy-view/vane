@@ -583,3 +583,15 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .unsettled { border:1px solid var(--tide); color:var(--tide); }
 .salesEnabled::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--lagoon-deep); margin-right:5px; }
 @media(max-width:800px){.limitGrid,.accountFigures {grid-template-columns:1fr;} }
+
+.modelTabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
+.modelTabs .button { background:var(--paper-raised); border:1px solid var(--line); }
+.modelTabs [aria-current] { background:var(--tide); color:var(--on-tide); }
+.marketChart { padding:24px; }
+.marketChart h2,.epochComparisons h3 { font-size:22px; }
+.chosenRow { background:var(--foam); }
+.promptBand { background:var(--gale); color:var(--on-tide); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-top:32px; }
+.promptBand h2 { font-size:20px; }
+.promptBand .button { background:var(--paper-raised); color:var(--tide); border:0; }
+.bandFacts strong { display:block; }
+.comparisonBars > div:nth-child(2) meter::-webkit-meter-optimum-value {background:var(--ink);}

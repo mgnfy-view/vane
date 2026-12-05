@@ -17,14 +17,14 @@ export function MarketIndex({
   feeds,
   active,
   history,
-  strike,
-  averages,
+  strikes,
+  covered,
 }: {
   readonly feeds: ReadFeedsReturnType
   readonly active: Address | undefined
   readonly history: ReadFeedHistoryReturnType | undefined
-  readonly strike: bigint | undefined
-  readonly averages: ReadEpochAveragesReturnType | undefined
+  readonly strikes: readonly bigint[]
+  readonly covered: readonly [bigint, bigint] | undefined
 }): ReactNode {
   const model = feeds.find(({ feed }) => feed === active)
   const observations = history
@@ -42,99 +42,74 @@ export function MarketIndex({
 
   return (
     <section id="price-index" className="section">
-      <div className="sectionHeading">
-        <h2>Model prices</h2>
-        <span>USDC per million output tokens</span>
-      </div>
-      <div className="grid12 indexGrid">
-        <div className="panel modelPanel">
-          <h3>Model feeds</h3>
-          <ul className="modelList">
-            {feeds.map(({ feed, modelId, provider, currentPrice }) => (
-              <li key={feed}>
-                <Link
-                  href={`/market?feed=${feed}#price-index`}
-                  aria-current={feed === active ? 'true' : undefined}
-                >
-                  <span>
-                    <strong>{modelId}</strong>
-                    <small>{provider}</small>
-                  </span>
+      <nav className="modelTabs" aria-label="Model feeds">
+        {feeds.map(({ feed, modelId, currentPrice }) => (
+          <Link
+            key={feed}
+            className="button"
+            href={`/market?feed=${feed}#price-index`}
+            aria-current={feed === active ? 'true' : undefined}
+          >
+            {modelId} <span className="figure">{usdc(currentPrice)}</span>
+          </Link>
+        ))}
+      </nav>
+      <figure className="panel marketChart">
+        <figcaption className="sectionHeading">
+          <h2>Index and quoted strikes</h2>
+          <span>USDC per 1M output tokens</span>
+        </figcaption>
+        {observations?.length ? (
+          <>
+            <PriceChart
+              key={model.feed}
+              observations={observations}
+              strikes={strikes}
+              covered={covered}
+              description={`${model.modelId} price history. Latest price ${usdc(model.currentPrice)} USDC per million output tokens. Quoted strikes: ${strikes.map(usdc).join(', ') || 'none'}. ${covered ? `Selected cover from ${usdc(covered[0])} to ${usdc(covered[1])}.` : ''}`}
+            />
+            <div className="chartLabels small muted">
+              <span className="figure">
+                {dateTime(observations[0]?.timestampSec ?? 0n)}
+              </span>
+              <span>
+                {observations.length === 1 ? 'Latest checkpoint' : 'Latest'}
+                {observations.length > 1 && (
                   <span className="figure">
-                    {usdc(currentPrice)}{' '}
-                    <span className="modelArrow" aria-hidden>
-                      →
-                    </span>
+                    {' '}
+                    {dateTime(observations.at(-1)?.timestampSec ?? 0n)}
                   </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <figure className="panel indexPanel">
-          <figcaption className="indexHeading">
-            <div>
-              <h3>{model.modelId}</h3>
-              <p className="small muted">Reported index price</p>
+                )}
+              </span>
             </div>
-            <p>
-              <strong className="figure indexFigure">
-                {usdc(model.currentPrice)}
-              </strong>{' '}
-              <span className="small">USDC</span>
-            </p>
-          </figcaption>
-          {observations?.length ? (
-            <>
-              <PriceChart
-                key={model.feed}
-                observations={observations}
-                description={`${model.modelId} price history. Latest price ${usdc(model.currentPrice)} USDC per million output tokens.`}
-              />
-              <div className="chartLabels small muted">
-                <span className="figure">
-                  {dateTime(observations[0]?.timestampSec ?? 0n)}
-                </span>
-                <span>
-                  {observations.length === 1 ? 'Latest checkpoint' : 'Latest'}
-                  {observations.length > 1 && (
-                    <span className="figure">
-                      {' '}
-                      {dateTime(observations.at(-1)?.timestampSec ?? 0n)}
-                    </span>
-                  )}
-                </span>
-              </div>
-              <details className="checkpoints">
-                <summary>View price checkpoints</summary>
-                <ul className="historyList">
-                  {[...observations]
-                    .reverse()
-                    .map(({ timestampSec, priceUsdc }, index) => (
-                      <li key={`${timestampSec}-${index}`}>
-                        <time className="figure">{dateTime(timestampSec)}</time>
-                        <span>
-                          <strong className="figure">{usdc(priceUsdc)}</strong>{' '}
-                          USDC
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-              </details>
-            </>
-          ) : (
-            <StateNotice>
-              Price checkpoints are temporarily unavailable.
-            </StateNotice>
-          )}
-        </figure>
-      </div>
-      <EpochComparisons averages={averages} strike={strike} />
+            <details className="checkpoints">
+              <summary>View price checkpoints</summary>
+              <ul className="historyList">
+                {[...observations]
+                  .reverse()
+                  .map(({ timestampSec, priceUsdc }, index) => (
+                    <li key={`${timestampSec}-${index}`}>
+                      <time className="figure">{dateTime(timestampSec)}</time>
+                      <span>
+                        <strong className="figure">{usdc(priceUsdc)}</strong>{' '}
+                        USDC
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          </>
+        ) : (
+          <StateNotice>
+            Price checkpoints are temporarily unavailable.
+          </StateNotice>
+        )}
+      </figure>
     </section>
   )
 }
 
-function EpochComparisons({
+export function EpochComparisons({
   strike,
   averages,
 }: {
