@@ -169,7 +169,8 @@ async function mutate(
       asset,
       amount: value,
     })
-    return `${input.amount} ${asset.toUpperCase()} added on Anvil.`
+    const symbol = asset === 'eth' ? vaneLocal.nativeCurrency.symbol : 'USDC'
+    return `${input.amount} ${symbol} added on Anvil.`
   }
   if (input.action === 'price') {
     await reportLocalPrice(access, {

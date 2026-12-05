@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer'
 import { test } from 'vitest'
 
 import { units } from '../src/constants/units.js'
+import { createVane } from '../src/createVane.js'
 import {
   decodeSignRequest,
   encodeSignRequest,
@@ -11,6 +12,7 @@ import {
 } from '../src/signRequest.js'
 import {
   agent,
+  deployment,
   expiry,
   limits,
   owner,
@@ -59,6 +61,20 @@ test('sign links round-trip bigint quantities and describe only the correct targ
     null,
   )
   assert.equal((await sdk.describe({ ...create, value: 1n })).summary, null)
+})
+
+test('describes Anvil gas as HBAR at full local precision', async () => {
+  const local = createVane({ network: 'local', deployment })
+  const transfer = local.build.transferHbar({
+    recipient: deployment.factory,
+    valueWeibar: 1n,
+  })
+
+  assert.equal(local.client.chain.nativeCurrency.symbol, 'HBAR')
+  assert.equal(
+    (await local.describe(transfer)).summary,
+    `Send 0.000000000000000001 HBAR to ${deployment.factory}.`,
+  )
 })
 
 test('rejects non-testnet sign requests even when the calls carry no chain ID', () => {

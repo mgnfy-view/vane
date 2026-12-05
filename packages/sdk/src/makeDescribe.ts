@@ -2,14 +2,13 @@ import {
   type Abi,
   decodeFunctionData,
   encodeFunctionData,
-  formatEther,
   zeroAddress,
 } from 'viem'
 
 import { abis } from './constants/abis.js'
 import { agentIdentityRegistry } from './constants/agentIdentity.js'
 import { type Action } from './constants/gasLimits.js'
-import { vaneLocal } from './constants/networks.js'
+import { hederaTestnet, vaneLocal } from './constants/networks.js'
 import { units } from './constants/units.js'
 import { describeAgentIdentity } from './describeAgentIdentity.js'
 import {
@@ -96,6 +95,8 @@ export function makeDescribe(
   chainId: number,
 ): (call: Call, request?: TargetContext['request']) => Promise<Description> {
   const isLocal = chainId === vaneLocal.id
+  const { symbol: gasSymbol } = (isLocal ? vaneLocal : hederaTestnet)
+    .nativeCurrency
   return async function describe(
     call: Call,
     request?: TargetContext['request'],
@@ -115,12 +116,9 @@ export function makeDescribe(
         ))
       )
         return unrecognized
-      const amount = isLocal
-        ? `${formatEther(call.value)} ETH`
-        : `${formatHbar(call.value)} HBAR`
       return {
         action: 'transferHbar',
-        summary: `Send ${amount} to ${call.to}.`,
+        summary: `Send ${formatHbar(call.value)} ${gasSymbol} to ${call.to}.`,
       }
     }
     if (call.value !== 0n) return unrecognized

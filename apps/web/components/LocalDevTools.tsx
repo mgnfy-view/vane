@@ -6,6 +6,8 @@ import { getAddress, isAddress, zeroAddress } from 'viem'
 import { useConnection } from 'wagmi'
 import { z } from 'zod'
 
+import { vaneLocal } from '@vane/sdk'
+
 // ==================== Types ====================
 
 type Phase = 'sale' | 'cover' | 'settlement'
@@ -261,7 +263,7 @@ export function LocalDevTools(): ReactNode {
                 </div>
                 <p id="localDevBalance" className="small muted">
                   {balance
-                    ? `Balance ${balance.eth} ETH · ${balance.usdc} USDC`
+                    ? `Balance ${balance.eth} ${vaneLocal.nativeCurrency.symbol} · ${balance.usdc} USDC`
                     : accountAddress
                       ? 'Reading recipient balance…'
                       : trimmedRecipient
@@ -272,7 +274,9 @@ export function LocalDevTools(): ReactNode {
                   <div className="field">
                     <label htmlFor="localDevAsset">Asset</label>
                     <select id="localDevAsset" name="asset">
-                      <option value="eth">ETH (gas)</option>
+                      <option value="eth">
+                        {vaneLocal.nativeCurrency.symbol} (gas)
+                      </option>
                       <option value="usdc">USDC</option>
                     </select>
                   </div>

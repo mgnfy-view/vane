@@ -7,6 +7,11 @@ export { hederaTestnet }
 export const vaneLocal: Chain = defineChain({
   ...foundry,
   name: 'Vane Local Anvil',
+  nativeCurrency: {
+    ...foundry.nativeCurrency,
+    name: 'Hedera',
+    symbol: hederaTestnet.nativeCurrency.symbol,
+  },
   rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
 })
 

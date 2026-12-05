@@ -27,13 +27,13 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install 
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
 2. Start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
-3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with ETH and USDC. Add the shared `/api/mcp` URL to an OAuth-capable MCP client, sign in with your wallet, and choose a role. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
+3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with HBAR and USDC. Add the shared `/api/mcp` URL to an OAuth-capable MCP client, sign in with your wallet, and choose a role. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
 
 `pnpm dev:local` deploys the protocol with one baseline model feed and an empty market. Use **Dev tools** to fund an address, advance the Anvil clock by an interval or to an epoch boundary, and report the model price. Each restart discards the previous Anvil state and deploys fresh contracts. The runner prints the path to `connections.json`, which contains the local RPC, deployment manifest path, and shared MCP URL.
 
 Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Local development and smoke checks require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
 
-`pnpm smoke:local` exercises purchases, short approvals, the ETH faucet, and settlement. `pnpm smoke:shared:local` verifies shared onboarding, delegate isolation, and retries. Both use Postgres for approvals, disposable accounts, and ephemeral service ports.
+`pnpm smoke:local` exercises purchases, short approvals, the HBAR faucet, and settlement. `pnpm smoke:shared:local` verifies shared onboarding, delegate isolation, and retries. Both use Postgres for approvals, disposable accounts, and ephemeral service ports.
 
 ### Hedera Testnet
 
