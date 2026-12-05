@@ -1,7 +1,5 @@
 import { type Address, getAddress, zeroAddress } from 'viem'
 
-import testnet from './addresses/testnet.json' with { type: 'json' }
-
 /** EVM addresses for one Vane deployment. */
 export type Deployment = {
   /** Market address. */
@@ -19,8 +17,7 @@ export type Deployment = {
 }
 
 /** Resolve and normalize a testnet deployment, rejecting unset or zero core addresses. */
-export function deploymentFor(override?: Deployment): Deployment {
-  const config = override ?? testnet
+export function deploymentFor(config: Deployment): Deployment {
   function required(key: 'market' | 'factory' | 'lens' | 'usdc'): Address {
     const address = config[key]
     if (!address || address === zeroAddress)

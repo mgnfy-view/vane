@@ -4,7 +4,7 @@
 
 Monetary quantities and contract counters use `bigint`. USDC and per-million-output-token prices use six decimals. `units.parseHbar` returns relay weibars. HCS encodes bigints as decimal strings.
 
-After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift. The checked-in Testnet config has placeholder addresses. Pass confirmed `market`, `factory`, `lens`, and `usdc` addresses in `deployment` when using your own deployment. Select `network: 'local'` with a loopback `rpcUrl` and the generated local deployment. Local history and watchers use RPC logs and block cursors. Testnet uses the Mirror Node and consensus timestamps. Mirror Node clients, HashScan links, and HCS are available on Testnet.
+After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift. Pass the deployment manifest explicitly when creating a client. Use the [shared Testnet manifest](../contracts/deployments/hedera-testnet.json) for the deployed market. Select `network: 'local'` with a loopback `rpcUrl` and the generated local deployment. Local history and watchers use RPC logs and block cursors. Testnet uses the Mirror Node and consensus timestamps. Mirror Node clients, HashScan links, and HCS are available on Testnet.
 
 Service startup uses `parseDeploymentManifest` and `verifyDeployment(sdk.client)` to check the environment tag, chain ID, and contract wiring before serving requests.
 

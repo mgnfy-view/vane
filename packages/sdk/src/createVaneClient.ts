@@ -33,7 +33,7 @@ export type VaneConfig = {
   /** Hedera network. */
   readonly network: Network
   /** Protocol addresses for a custom deployment. */
-  readonly deployment?: Deployment
+  readonly deployment: Deployment
   /** JSON-RPC relay URL. */
   readonly rpcUrl?: string
   /** Mirror Node REST base URL. */
@@ -89,7 +89,7 @@ export function createVaneClient(config: VaneConfig): VaneClient {
   const { network, account } = config
   if (
     network === 'local' &&
-    (!config.deployment || config.mirrorUrl || config.deployment.registryTopic)
+    (config.mirrorUrl || config.deployment.registryTopic)
   )
     throw new TypeError(
       'Local Vane requires an explicit deployment. Mirror Node and HCS are available on Testnet.',

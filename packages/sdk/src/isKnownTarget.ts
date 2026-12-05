@@ -10,7 +10,7 @@ export async function isKnownTarget(
   network: Network,
   options: Pick<VaneConfig, 'deployment' | 'rpcUrl' | 'transport'> & {
     context?: TargetContext
-  } = {},
+  },
 ): Promise<boolean> {
   const { context, ...config } = options
   const { publicClient, deployment } = createVaneClient({ network, ...config })
