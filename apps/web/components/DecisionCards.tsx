@@ -5,6 +5,7 @@ import { buyerDecisionData, sellerDecisionData, type Vane } from '@vane/sdk'
 
 import { type AgentDecision } from '../lib/agentDecisions'
 import { dateTime, short, usdc } from '../lib/format'
+import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
 const decisionLabels = {
@@ -41,9 +42,11 @@ export function DecisionCards({
   entries,
   links,
   notice,
+  featured = false,
 }: {
   entries: readonly AgentDecision[]
   links: Vane['links'] | undefined
+  featured?: boolean
   notice: string | undefined
 }): ReactNode {
   return (
@@ -54,10 +57,11 @@ export function DecisionCards({
       )}
       {entries.length > 0 && (
         <ol className="decisionCards">
-          {entries.map((entry) => (
+          {entries.map((entry, index) => (
             <DecisionCard
               key={`${entry.topicId}:${entry.sequence}`}
               entry={entry}
+              detailed={featured && index === 0}
               links={links}
             />
           ))}
@@ -69,9 +73,11 @@ export function DecisionCards({
 
 function DecisionCard({
   entry,
+  detailed,
   links,
 }: {
   entry: AgentDecision
+  detailed: boolean
   links: Vane['links'] | undefined
 }) {
   const { agent, source, message, timestamp, topicId } = entry
@@ -99,9 +105,14 @@ function DecisionCard({
         · Epoch {message.epoch.toString()} · <time>{dateTime(timestamp)}</time>
       </p>
       {buyer?.success && (
-        <div className="decisionDetails">
+        <details open={detailed} className="decisionDetails">
+          <summary>Decision figures</summary>
           <Forecast rows={buyer.data.f} />
           <dl className="decisionFigures">
+            <div>
+              <dt>Premium</dt>
+              <dd>{usdc(BigInt(buyer.data.c.p))} USDC</dd>
+            </div>
             <div>
               <dt>{candidateLabels[buyer.data.c.k]} expected net</dt>
               <dd>{signedUsdc(buyer.data.c.e)} USDC</dd>
@@ -117,22 +128,39 @@ function DecisionCard({
               <dd>{usdc(BigInt(buyer.data.c.s))} USDC</dd>
             </div>
           </dl>
-          {buyer.data.r && buyer.data.r.length > 0 && (
-            <p className="small">
-              <strong>Rejected</strong>
-              {' · '}
-              {buyer.data.r
-                .map(
-                  ([kind, net, limit]) =>
-                    `${candidateLabels[kind]}: ${limit && limitLabels[limit] ? limitLabels[limit] : `EV ${signedUsdc(net)} USDC`}`,
-                )
-                .join(' · ')}
-            </p>
-          )}
-        </div>
+          <ScrollableTable label="Buyer options">
+            <table>
+              <thead>
+                <tr>
+                  <th>Option</th>
+                  <th>Expected net</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="chosenRow">
+                  <td>{candidateLabels[buyer.data.c.k]}</td>
+                  <td>{signedUsdc(buyer.data.c.e)} USDC</td>
+                  <td>Chosen</td>
+                </tr>
+                {buyer.data.r?.map(([kind, net, reason]) => (
+                  <tr key={kind}>
+                    <td>{candidateLabels[kind]}</td>
+                    <td>{signedUsdc(net)} USDC</td>
+                    <td>
+                      Rejected
+                      {reason ? ' · ' + (limitLabels[reason] ?? reason) : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollableTable>
+        </details>
       )}
       {seller?.success && (
-        <div className="decisionDetails">
+        <details open={detailed} className="decisionDetails">
+          <summary>Decision figures</summary>
           <Forecast rows={seller.data.f} />
           <p className="small">
             <strong>λ</strong>{' '}
@@ -150,7 +178,7 @@ function DecisionCard({
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
       <p className="decisionSummary">{message.summary}</p>
       {onHedera && (

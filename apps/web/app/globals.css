@@ -602,3 +602,13 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .stepNumber { color:var(--tide); font-family:var(--mono); }
 .signColumn .approvalSteps li { font-family:var(--mono); }
 .signColumn .backLink { margin-bottom:12px; }
+
+.activityLayout {display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,1fr);gap:24px;}
+.activityLayout .sectionHeading {align-items:center;flex-wrap:wrap;}
+.activityLayout .modelTabs {margin-bottom:0;}
+.agentSidebar {display:grid;gap:8px;margin-block:12px;}
+.agentSidebar,.decisionCard {overflow-wrap:anywhere;}
+.decisionDetails > summary {min-height:44px;cursor:pointer;align-content:center;}
+.decisionDetails .tablePanel {margin-top:16px;}
+.landing .decisionCards {grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:20px;}
+@media(max-width:800px){.activityLayout,.landing .decisionCards{grid-template-columns:1fr;}}

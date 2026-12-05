@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { type Metadata } from 'next'
 import { type ReactNode } from 'react'
 
@@ -8,10 +9,11 @@ import {
 } from '@vane/sdk'
 
 import { DecisionCards } from '../../components/DecisionCards'
+import { PageBand } from '../../components/PageBand'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
-import { readAgentDecisions } from '../../lib/agentDecisions'
+import { featuredAgents, readAgentDecisions } from '../../lib/agentDecisions'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
@@ -21,24 +23,30 @@ export const metadata: Metadata = { title: 'Agent activity' }
 export default async function Activity({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ readonly agent?: string | string[] }>
+  readonly searchParams: Promise<{
+    readonly role?: string | string[]
+    readonly agent?: string | string[]
+  }>
 }): Promise<ReactNode> {
-  const raw = (await searchParams).agent
+  const { agent: raw, role } = await searchParams
   const agent = typeof raw === 'string' ? raw : undefined
   const runtime = await webRuntime()
   return (
     <>
-      <div className="pageHeading">
-        <div>
-          <h1>Agent activity</h1>
-          <p>Market transactions and public agent decisions.</p>
-        </div>
+      <PageBand
+        title="Agent activity"
+        subtitle="Every decision goes on the trail before the outcome is known."
+      >
         <RefreshButton />
-      </div>
+      </PageBand>
       {runtime.status !== 'ready' ? (
         <StateNotice>{runtime.message}</StateNotice>
       ) : (
-        <ActivityData sdk={runtime.sdk} agent={agent} />
+        <ActivityData
+          sdk={runtime.sdk}
+          agent={agent}
+          role={role === 'buyer' || role === 'underwriter' ? role : undefined}
+        />
       )}
     </>
   )
@@ -47,9 +55,11 @@ export default async function Activity({
 async function ActivityData({
   sdk,
   agent,
+  role,
 }: {
   sdk: Vane
   agent: string | undefined
+  role: string | undefined
 }) {
   const isLocal = sdk.client.network === 'local'
   const links = sdk.links
@@ -60,33 +70,91 @@ async function ActivityData({
     readAgentDecisions(sdk, agent, 20),
   ])
 
+  const accounts = [
+    ...new Set([
+      ...featuredAgents(),
+      ...decisions.entries.map((entry) => entry.agent),
+    ]),
+  ]
+  const filtered = decisions.entries.filter(
+    (entry) => !role || entry.message.role === role,
+  )
   return (
     <>
-      <section>
-        <div className="sectionHeading">
-          <h2>Decision trail</h2>
-        </div>
-        <form action="/activity" className="lookup">
-          <div className="field">
-            <label htmlFor="agent">Agent account</label>
-            <input
-              id="agent"
-              name="agent"
-              defaultValue={agent}
-              placeholder="0.0.1234 or 0x…"
-              spellCheck={false}
-              required
-            />
+      <section className="activityLayout">
+        <div>
+          <div className="sectionHeading">
+            <h2>Latest decisions</h2>
+            <nav className="modelTabs" aria-label="Filter by role">
+              {[
+                ['All', ''],
+                ['Buyers', 'buyer'],
+                ['Underwriters', 'underwriter'],
+              ].map(([label, value]) => (
+                <Link
+                  className="button"
+                  aria-current={(role ?? '') === value ? 'page' : undefined}
+                  key={label}
+                  href={{
+                    pathname: '/activity',
+                    query: {
+                      ...(agent ? { agent } : {}),
+                      ...(value ? { role: value } : {}),
+                    },
+                  }}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
           </div>
-          <button className="button buttonPrimary" type="submit">
-            Load decisions
-          </button>
-        </form>
-        <DecisionCards
-          entries={decisions.entries}
-          links={links}
-          notice={decisions.notice}
-        />
+          <DecisionCards
+            entries={filtered}
+            links={links}
+            notice={decisions.notice}
+            featured
+          />
+        </div>
+        <aside>
+          <h3>Agents on this market</h3>
+          <div className="agentSidebar">
+            {accounts.map((id) => {
+              const entry = decisions.entries.find((item) => item.agent === id)
+              return (
+                <div className="panel" key={id}>
+                  <b className="figure">{id}</b>
+                  {entry && (
+                    <p>
+                      {entry.message.role} · {entry.topicId}
+                    </p>
+                  )}
+                  <Link
+                    className="textLink"
+                    href={{ pathname: '/activity', query: { agent: id } }}
+                  >
+                    Decision trail →
+                  </Link>
+                </div>
+              )
+            })}
+          </div>
+          <form action="/activity" className="panel connectPanel">
+            <div className="field">
+              <label htmlFor="agent">Look up any agent</label>
+              <input
+                id="agent"
+                name="agent"
+                defaultValue={agent}
+                placeholder="0.0.1234 or 0x…"
+                spellCheck={false}
+                required
+              />
+            </div>
+            <button className="button buttonPrimary" type="submit">
+              Load decisions
+            </button>
+          </form>
+        </aside>
       </section>
       <section className="section">
         <div className="sectionHeading">

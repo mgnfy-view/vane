@@ -21,6 +21,17 @@ export type AgentDecision = Omit<DecisionTrailEntry, 'message'> & {
   readonly source: 'HCS' | 'Local trail'
 }
 
+export function featuredAgents(): string[] {
+  return [
+    ...new Set(
+      (process.env.VANE_FEATURED_AGENTS ?? '')
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ]
+}
+
 /** Read the latest public decisions from a lookup or the configured featured agents. */
 export async function readAgentDecisions(
   sdk: Vane,
@@ -30,14 +41,7 @@ export async function readAgentDecisions(
   if (agent && !isAddress(agent) && !/^0\.0\.[1-9]\d*$/.test(agent))
     return { entries: [], notice: 'Enter a Hedera account ID or EVM address.' }
 
-  const featured = [
-    ...new Set(
-      (process.env.VANE_FEATURED_AGENTS ?? '')
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean),
-    ),
-  ]
+  const featured = featuredAgents()
   const signal = AbortSignal.timeout(8_000)
   const options = { order: 'desc', signal } as const
   try {
