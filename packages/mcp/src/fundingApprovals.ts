@@ -3,7 +3,11 @@ import { type Address, isAddressEqual } from 'viem'
 import { abis, type Order, units } from '@vane/sdk'
 
 import { type Runtime } from './createRuntime.js'
-import { readManagedVault, readManagedWallet } from './managedContracts.js'
+import {
+  authorizeDelegate,
+  readManagedVault,
+  readManagedWallet,
+} from './managedContracts.js'
 import { buildApproval } from './ownerApprovals.js'
 
 /** Propose only the native gas shortfall reported by the shared transaction journal. */
@@ -24,9 +28,27 @@ export async function buildGasApproval(
 
   const step = sdk.client.network === 'testnet' ? units.weibarsPerTinybar : 1n
   const valueWeibar = ((details.gasShortfallWei + step - 1n) / step) * step
-  const call = sdk.build.transferHbar({ recipient: signer, valueWeibar })
-  return buildApproval(runtime, 'Fund delegate gas', [call], deadlineSec).catch(
+  return buildDelegateGasApproval(runtime, valueWeibar, deadlineSec).catch(
     () => undefined,
+  )
+}
+
+/** Propose one owner-signed native transfer to the authorized connection delegate. */
+export async function buildDelegateGasApproval(
+  runtime: Runtime,
+  valueWeibar: bigint,
+  deadlineSec?: bigint,
+) {
+  const { delegate, expiry } = await authorizeDelegate(runtime)
+  const call = runtime.sdk.build.transferHbar({
+    recipient: delegate,
+    valueWeibar,
+  })
+  return buildApproval(
+    runtime,
+    'Fund delegate gas',
+    [call],
+    deadlineSec !== undefined && deadlineSec < expiry ? deadlineSec : expiry,
   )
 }
 

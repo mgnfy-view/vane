@@ -216,6 +216,7 @@ function availableActions(
     'log_decision',
     'list_positions',
   ]
+  if (runtime.approval && active) actions.push('fund_delegate_gas')
   if (runtime.agentIdentity && active && funded)
     actions.push('setup_agent_identity')
   if (runtime.role === 'buyer') {

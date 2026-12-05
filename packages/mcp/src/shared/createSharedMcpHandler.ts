@@ -1,12 +1,15 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { type Pool } from 'pg'
-import { type Address, isAddressEqual } from 'viem'
+import { type Address } from 'viem'
 
-import { createVane, type VaneConfig, VaneError } from '@vane/sdk'
+import { createVane, type VaneConfig } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { registerServerTools, serverInstructions } from '../createServer.js'
-import { readManagedVault, readManagedWallet } from '../managedContracts.js'
+import {
+  authorizeDelegate,
+  readAuthorizedDelegate,
+} from '../managedContracts.js'
 import { buildApproval } from '../ownerApprovals.js'
 import { agentIdentityStore } from './agentIdentityStore.js'
 import { createAgentIdentity } from './createAgentIdentity.js'
@@ -51,7 +54,9 @@ export async function createSharedMcpHandler(parameters: {
     signer,
     client: publicClient,
     sign: delegate.sign,
-    authorize: async () => authorizeDelegate(runtime),
+    authorize: async () => {
+      await authorizeDelegate(runtime)
+    },
   })
   const localTrail =
     chain.network === 'local'
@@ -124,27 +129,4 @@ export async function createSharedMcpHandler(parameters: {
     { legacy: 'stateless' },
   )
   return (request) => handler.fetch(request)
-}
-
-async function authorizeDelegate(runtime: Runtime) {
-  const { signer, sdk } = runtime
-  const now = (await sdk.client.publicClient.getBlock({ blockTag: 'latest' }))
-    .timestamp
-  const grant = await readAuthorizedDelegate(runtime)
-  if (!signer || !isAddressEqual(grant.delegate, signer) || grant.expiry <= now)
-    throw new VaneError(
-      'Authorize the current delegate from the owner wallet before writing.',
-      {
-        code: 'delegateInactive',
-      },
-    )
-}
-
-async function readAuthorizedDelegate(runtime: Runtime) {
-  if (runtime.role === 'buyer') {
-    const { wallet, agent, agentExpiry } = await readManagedWallet(runtime)
-    return { address: wallet, delegate: agent, expiry: agentExpiry }
-  }
-  const { vault, pricer, pricerExpiry } = await readManagedVault(runtime)
-  return { address: vault, delegate: pricer, expiry: pricerExpiry }
 }

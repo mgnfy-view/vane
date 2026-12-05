@@ -1,4 +1,4 @@
-import { type Address, zeroAddress } from 'viem'
+import { type Address, isAddressEqual, zeroAddress } from 'viem'
 
 import {
   type ReadVaultReturnType,
@@ -40,4 +40,30 @@ function requireOwner(owner: Address | undefined): Address {
       code: 'missingOwner',
     })
   return owner
+}
+
+/** Verify the current connection still holds its role-specific on-chain grant. */
+export async function authorizeDelegate(runtime: Runtime) {
+  const { signer, sdk } = runtime
+  const now = (await sdk.client.publicClient.getBlock({ blockTag: 'latest' }))
+    .timestamp
+  const grant = await readAuthorizedDelegate(runtime)
+  if (!signer || !isAddressEqual(grant.delegate, signer) || grant.expiry <= now)
+    throw new VaneError(
+      'Authorize the current delegate from the owner wallet before writing.',
+      {
+        code: 'delegateInactive',
+      },
+    )
+  return grant
+}
+
+/** Read the owner’s delegate for the configured wallet or vault. */
+export async function readAuthorizedDelegate(runtime: Runtime) {
+  if (runtime.role === 'buyer') {
+    const { wallet, agent, agentExpiry } = await readManagedWallet(runtime)
+    return { address: wallet, delegate: agent, expiry: agentExpiry }
+  }
+  const { vault, pricer, pricerExpiry } = await readManagedVault(runtime)
+  return { address: vault, delegate: pricer, expiry: pricerExpiry }
 }

@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto'
 
 import { z } from 'zod'
 
-import { abis, readOfferState, readVaultOffers, VaneError } from '@vane/sdk'
+import { abis, readOfferState, readVaultOffers } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
+import { buildGasApproval } from '../fundingApprovals.js'
 import { readManagedVault } from '../managedContracts.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
@@ -197,11 +198,13 @@ async function refreshQuotes(
         result,
       })
     } catch (error) {
-      const { code } = sdk.explain(error)
-      if (code === 'delegateUnfunded')
-        throw new VaneError('Fund the delegate before refreshing quotes.', {
-          code,
-        })
+      const { code, data } = sdk.explain(error)
+      if (code === 'delegateUnfunded') {
+        const approval = await buildGasApproval(runtime, data, sale.coverStart)
+        if (approval)
+          return { ...approval, retryRequestId: requestId, offset, rows }
+        throw error
+      }
       rows.push({
         offerId,
         ...terms,

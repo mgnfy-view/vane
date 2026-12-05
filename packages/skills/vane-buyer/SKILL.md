@@ -20,7 +20,7 @@ Each cover epoch is one month. Decide whether cover improves the owner's expecte
 
 1. Call `get_status`, then `get_playbook` if this prompt is not loaded, and `get_memory`. Check the buyer role, `sale.epoch`, `buyerOpen`, `nowSec`, `cutoffSec`, `delegate.ready`, remaining limits and `actions`. Read recent decisions, the last three review lessons, chain-confirmed outcomes, usage profiles and unexpired guidance.
 2. Use current-run usage and guidance ahead of saved values. Match models to registered feed addresses with `get_feeds` when needed. Clarify ambiguous owner directives.
-3. Reconcile any in-flight purchase before making another. If cover has ended for an epoch due for review, use step 6. For a new purchase, require `buyerOpen` and a ready delegate. When the window is closed, record a skip for the requested purchase. If setup, authorization or gas is missing, identify what the owner needs to do and stop that purchase.
+3. Reconcile any in-flight purchase before making another. If cover has ended for an epoch due for review, use step 6. For a new purchase, require `buyerOpen` and a ready delegate. When the window is closed, record a skip for the requested purchase. If setup, authorization or gas is missing, identify what the owner needs to do and stop that purchase. If the delegate is authorized and needs gas, use `fund_delegate_gas` with the owner’s requested `valueWeibar`, share the signing link, and check `get_status` after confirmation.
 
 ### 2. Gather evidence and forecast
 

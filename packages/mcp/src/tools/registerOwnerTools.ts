@@ -3,7 +3,10 @@ import { z } from 'zod'
 import { type Call, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
-import { buildUsdcFundingApproval } from '../fundingApprovals.js'
+import {
+  buildDelegateGasApproval,
+  buildUsdcFundingApproval,
+} from '../fundingApprovals.js'
 import { readManagedVault, readManagedWallet } from '../managedContracts.js'
 import { buildApproval } from '../ownerApprovals.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
@@ -25,7 +28,22 @@ const valueWeibar = uint
 
 /** Register the owner proposals relevant to the configured agent role. */
 export function registerOwnerTools(server: ToolServer, runtime: Runtime): void {
-  if (!runtime.approval) return
+  const { signer } = runtime
+  if (
+    !runtime.approval ||
+    !runtime.owner ||
+    !signer ||
+    runtime.role === 'readonly'
+  )
+    return
+  registerTool(server, runtime, {
+    name: 'fund_delegate_gas',
+    description:
+      'Request an owner approval to top up this connection’s active buyer agent or vault pricer with native gas. Use a positive decimal string in wei on Anvil or whole tinybars expressed in weibars on Testnet.',
+    schema: z.strictObject({ valueWeibar: uint.refine((value) => value > 0n) }),
+    access: 'approval',
+    run: ({ valueWeibar }) => buildDelegateGasApproval(runtime, valueWeibar),
+  })
   if (runtime.role === 'buyer') registerWalletApprovals(server, runtime)
   if (runtime.role === 'underwriter') registerVaultApprovals(server, runtime)
 }

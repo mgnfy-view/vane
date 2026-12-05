@@ -19,7 +19,7 @@ Start with `get_status`, then `get_playbook` if this prompt is not loaded, `get_
 | Owner asks for an offer check | Run step 5 while sales are open and reprice only feeds flagged `repriceRequired` |
 | Cover ends or an older epoch still has unsettled positions | Run step 6 for the completed epoch, even if a new sale has opened |
 
-Reconcile any in-flight write first. Without a ready pricer, report the missing authorization or gas and stop writes. Outside the sale window, stop pricing and refreshing, then check whether any completed epoch needs settlement. When vault sales are paused, leave them paused until the owner signs a supported resume action.
+Reconcile any in-flight write first. Without a ready pricer, report the missing authorization or gas and stop writes. Outside the sale window, stop pricing and refreshing, then check whether any completed epoch needs settlement. When vault sales are paused, leave them paused until the owner signs a supported resume action. If the delegate is authorized and needs gas, use `fund_delegate_gas` with the owner’s requested `valueWeibar`, share the signing link, and check `get_status` after confirmation.
 
 ### 2. Form a view
 

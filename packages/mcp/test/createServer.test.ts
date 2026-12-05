@@ -43,6 +43,7 @@ test('lists role-specific tools and exposes owner approvals without the opposite
       'buy_cover',
       'get_wallet',
       'setup_wallet',
+      'fund_delegate_gas',
       'set_limits',
     ]),
   )
@@ -53,6 +54,7 @@ test('lists role-specific tools and exposes owner approvals without the opposite
       'post_prices',
       'get_exposure',
       'settle_batch',
+      'fund_delegate_gas',
       'withdraw_unlocked',
     ]),
   )
@@ -60,7 +62,134 @@ test('lists role-specific tools and exposes owner approvals without the opposite
   expect(observerTools).toContain('quote_cover')
   expect(observerTools).not.toContain('set_limits')
   expect(observerTools).not.toContain('pause_sales')
+  expect(observerTools).not.toContain('fund_delegate_gas')
 })
+
+test.each(['buyer', 'underwriter'] as const)(
+  'issues a gas-only owner approval for the active %s delegate',
+  async (role) => {
+    const runtime = makeRuntime(role)
+    const signer = runtime.signer
+    if (!signer) throw new Error('Missing test delegate')
+    const now = 1000n
+    let expiry = now + 60n
+    const put = vi.fn(
+      async (_signed: { payload: string; signature: string }) => approvalId,
+    )
+    const client = await connect({
+      ...runtime,
+      approval: { secret, url: 'http://127.0.0.1:3000', put },
+    })
+    const relay = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (_url, options) => {
+        const { id, method, params } = JSON.parse(String(options?.body))
+        if (method === 'eth_getBlockByNumber')
+          return Response.json({
+            id,
+            jsonrpc: '2.0',
+            result: { number: '0x1', timestamp: toHex(now) },
+          })
+        if (method !== 'eth_call')
+          throw new Error(`Unexpected RPC method ${method}`)
+        const { functionName } = decodeFunctionData({
+          abi: [...abis.wallet, ...abis.lens, ...abis.market, ...abis.factory],
+          data: params[0].data,
+        })
+        let result: Hex = toHex(0n, { size: 32 })
+        if (role === 'buyer' && functionName === 'getWallet')
+          result = encodeFunctionResult({
+            abi: abis.lens,
+            functionName,
+            result: {
+              wallet: deployment.factory,
+              agent: signer,
+              agentExpiry: expiry,
+              epoch: 0n,
+              balance: 0n,
+              premium: 0n,
+              agentPremium: 0n,
+              feeds: [],
+              limits: {
+                epochPremiumBudget: 0n,
+                agentAllowance: 0n,
+                maxPremiumRateBps: 0,
+                defaultCoverUnits: 0n,
+              },
+            },
+          })
+        if (role === 'underwriter' && functionName === 'getVault')
+          result = encodeFunctionResult({
+            abi: abis.lens,
+            functionName,
+            result: {
+              vault: deployment.market,
+              pricer: signer,
+              pricerExpiry: expiry,
+              salesPaused: false,
+              balance: 0n,
+              availableCapital: 0n,
+              totalLocked: 0n,
+              feeds: [],
+            },
+          })
+        return Response.json({ id, jsonrpc: '2.0', result })
+      })
+    const args = { valueWeibar: '10000000000000000' }
+    try {
+      const result = await client.callTool({
+        name: 'fund_delegate_gas',
+        arguments: args,
+      })
+      expect(result.structuredContent).toMatchObject({
+        ok: true,
+        result: {
+          status: 'approvalRequired',
+          url: `http://127.0.0.1:3000/sign/${approvalId}`,
+        },
+      })
+      const signed = put.mock.calls[0]?.[0]
+      if (!signed) throw new Error('Missing approval')
+      const request = verifyApprovalPayload({
+        ...signed,
+        secret,
+        signer: owner,
+        chainId: 296,
+        nowSec: now,
+      })
+      expect(request.deadline).toBe(expiry)
+      expect(request.calls).toEqual([
+        expect.objectContaining({
+          to: signer,
+          data: '0x',
+          value: BigInt(args.valueWeibar),
+        }),
+      ])
+      for (const invalid of [
+        { ...args, recipient: owner },
+        { valueWeibar: '0' },
+        { valueWeibar: '1' },
+      ])
+        expect(
+          (
+            await client.callTool({
+              name: 'fund_delegate_gas',
+              arguments: invalid,
+            })
+          ).isError,
+        ).toBe(true)
+      expiry = now
+      expect(
+        (await client.callTool({ name: 'fund_delegate_gas', arguments: args }))
+          .structuredContent,
+      ).toMatchObject({ ok: false, error: { code: 'delegateInactive' } })
+      expect(put).toHaveBeenCalledTimes(1)
+    } finally {
+      relay.mockRestore()
+      await client.close()
+    }
+  },
+)
 
 test('only exposes identity bootstrap on shared connections', async () => {
   const runtime = makeRuntime('buyer')
