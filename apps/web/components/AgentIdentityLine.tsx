@@ -2,6 +2,8 @@ import { agentIdentityRegistry, type Vane } from '@vane/sdk'
 
 import { type DecisionIdentity } from '../lib/decisionIdentity'
 
+import { Icon } from './Icon'
+
 /** Show the published identity and its topic using the explorer for this network. */
 export function AgentIdentityLine({
   identity,
@@ -16,6 +18,7 @@ export function AgentIdentityLine({
     <p className="small muted">
       {agentId !== undefined && (
         <>
+          <Icon name="identity" />{' '}
           {explorer ? (
             <a
               className="figure"

@@ -12,6 +12,8 @@ import { dateTime, short } from '../lib/format'
 import { submitApproval } from '../lib/submitApproval'
 import { StateNotice } from './StateNotice'
 
+import { Icon } from './Icon'
+
 type Submission = {
   readonly hash: Hash
   readonly status: 'confirmed' | 'submitted'
@@ -103,7 +105,10 @@ export function ApprovalPanel({
     <section className="panel approvalPanel">
       <div className="panelHeading">
         <h2>{approval.label}</h2>
-        <span className="pill unsettled">Verified link</span>
+        <span className="pill unsettled">
+          <Icon name="verified" />
+          Verified link
+        </span>
       </div>
       <div className="approvalMeta">
         <div>

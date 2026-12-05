@@ -2,6 +2,8 @@
 
 import { type ReactNode, useState } from 'react'
 
+import { Icon } from './Icon'
+
 /** Copy connection details or a prompt. */
 export function CopyPrompt({
   prompt,
@@ -25,6 +27,15 @@ export function CopyPrompt({
         }
       }}
     >
+      <Icon
+        name={
+          status === 'copied'
+            ? 'verified'
+            : status === 'failed'
+              ? 'warning'
+              : 'copy'
+        }
+      />
       {status === 'copied'
         ? 'Copied'
         : status === 'failed'

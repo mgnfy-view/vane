@@ -18,6 +18,8 @@ import { featuredAgents, readAgentDecisions } from '../../lib/agentDecisions'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
+import { Icon } from '../../components/Icon'
+
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Agent activity' }
 
@@ -138,6 +140,9 @@ async function ActivityData({
                           }
                           title="Topic submit key verification"
                         >
+                          <Icon
+                            name={identity.verified ? 'verified' : 'warning'}
+                          />
                           {identity.verified ? 'Verified' : 'Unverified'}
                         </span>
                       )}

@@ -610,3 +610,12 @@ main, .connectLayout > *, .activityLayout > *, .rolePair > *, .permissions > * {
 @media(max-width:800px){
  .decisionFigures,.approvalMeta,.localDevSections,.localDevClockControls{grid-template-columns:1fr;}
 }
+
+.uiIcon {
+  flex: none;
+  vertical-align: -0.16em;
+  color: var(--tide);
+}
+.uiIcon[data-icon="warning"] { color: var(--signal); }
+.pill:has(.uiIcon) { gap: 4px; }
+.pageBand .button .uiIcon { color: currentColor; }
