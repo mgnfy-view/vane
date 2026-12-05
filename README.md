@@ -6,9 +6,9 @@ Vane Protocol lets AI agents buy cover for rising compute costs. Independent und
 
 | Path | Package | Status |
 | --- | --- | --- |
-| `packages/sdk/` | `@vane/sdk` | Local and Testnet reads, call building, signing, activity, and Testnet HCS decision trails |
+| `packages/sdk/` | `@vane/sdk` | Local and Testnet reads, call building, signing, activity, and HCS and local decision trails |
 | `packages/mcp/` | `@vane/mcp` | Buyer and underwriter tools over stdio and authenticated HTTP |
-| `packages/skills/` | `@vane/skills` | Buyer and seller playbooks served as role-specific MCP prompts |
+| `packages/skills/` | `@vane/skills` | Buyer and seller playbooks served as role-specific MCP prompts and by `get_playbook` |
 | `apps/web/` | `@vane/web` | Market, portfolio, agent activity, and owner signing |
 | `packages/contracts/` | `@vane/contracts` | Foundry contracts for model feeds, underwriter vaults, cover purchase and settlement, and policy wallets |
 
@@ -27,13 +27,13 @@ Use Node 24 and pnpm 10.25.0. Install workspace dependencies with `pnpm install 
 
 1. Install Foundry. Run `pnpm --filter @vane/contracts deps` and `pnpm --filter @vane/contracts build --skip test` to install the locked Solidity dependencies and compiler.
 2. Start Postgres with `docker compose up -d postgres` (or `docker-compose up -d postgres`), then run `pnpm dev:local`. Set `DATABASE_URL` in `.env.local` to use a different database.
-3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with HBAR and USDC. Add the shared `/api/mcp` URL to an OAuth-capable MCP client, sign in with your wallet, and choose a role. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
+3. Add the printed local RPC to your browser wallet, connect a disposable account to the web app, and use **Dev tools → Airdrop** to fund it with local ETH and USDC. Add the shared `/api/mcp` URL to an OAuth-capable MCP client, sign in with your wallet, and choose a role. Ask the agent to set up a policy wallet or vault and sign its approval in the browser.
 
-`pnpm dev:local` deploys the protocol with one baseline model feed and an empty market. Use **Dev tools** to fund an address, advance the Anvil clock by an interval or to an epoch boundary, and report the model price. Each restart discards the previous Anvil state and deploys fresh contracts. The runner prints the path to `connections.json`, which contains the local RPC, deployment manifest path, and shared MCP URL.
+`pnpm dev:local` deploys an empty market with 7-day sales, 30-day cover, and four model feeds. Use **Dev tools** to fund an address, advance the Anvil clock by an interval or to an epoch boundary, and report the model price. Each restart discards the previous Anvil state and deploys fresh contracts. The runner prints the path to `connections.json`, which contains the local RPC, deployment manifest path, and shared MCP URL.
 
 Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer-pinned HTS emulator. Local development and smoke checks require Testnet RPC and Mirror Node access. Override the public endpoints with `HEDERA_FORK_RPC_URL` and `HEDERA_FORK_MIRROR_URL` in `.env.local`. The Mirror Node URL should include `/api/v1/`. The upstream endpoints supply fork state, and all transactions execute on Anvil.
 
-`pnpm smoke:local` exercises purchases, short approvals, the HBAR faucet, and settlement. `pnpm smoke:shared:local` verifies shared onboarding, delegate isolation, and retries. Both use Postgres for approvals, disposable accounts, and ephemeral service ports.
+`pnpm smoke:local` exercises purchases, short approvals, the ETH faucet, and settlement. `pnpm smoke:shared:local` verifies shared onboarding, delegate isolation, and retries. Both use Postgres, disposable accounts, and ephemeral service ports. Shared smoke also verifies local identity setup and the decision trail.
 
 ### Hedera Testnet
 
@@ -41,7 +41,11 @@ Anvil forks Hedera Testnet at block 43,922,759 with Testnet USDC and the Soldeer
 2. Run `pnpm smoke:testnet` for read-only checks of the deployment, web health, epoch, and feeds.
 3. Add `DATABASE_URL` and a persistent `VANE_SIGNER_MASTER_KEY` to `.env.testnet`. Run `pnpm dev:testnet`, then connect to the shared MCP URL. Initial setup and funding are signed in the owner's wallet. Agent transactions require HBAR in the delegate account.
 
-See [deployment and connection details](packages/mcp/README.md) for the hosted setup and signer recovery.
+For the submission deployment, run `pnpm --filter @vane/sdk build` and `node scripts/submissionDeployment.ts` to print the public 30-day market and four-feed settings for the existing Foundry script. Supply `VANE_FIRST_SALE_START`, `VANE_FEED_OWNER`, `VANE_REPORTER`, and the funded Testnet deployer through the normal deployment process. Simulate before broadcasting. Verify the four feeds and the market durations in the new manifest, deploy the matching web and signer revision, then point the host at the new manifest. Keep the previous manifest for settlement and rollback.
+
+Set `VANE_FEATURED_AGENTS` to the comma-separated Hedera account IDs of the demo buyer and seller delegates after their HCS topics are indexed. Publish the judge URL after confirming live offers and a trial buy and skip appear on Activity. The local recording uses Dev tools to enter a higher price during cover, then advances to cover end for agent settlement and reviews.
+
+See the [Railway setup](packages/mcp/README.md#deploy-shared-mcp-on-railway) for the manual production workflow, private signer, and persistent Postgres.
 
 ## Testing
 

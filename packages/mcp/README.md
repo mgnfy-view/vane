@@ -32,24 +32,32 @@ codex mcp login vane-buyer
 codex mcp login vane-underwriter
 ```
 
-## Optional Testnet agent identity
+## Agent identity
 
 After authorizing and funding the delegate, ask the agent to call `setup_agent_identity`. The delegate pays for the HCS decision topic. Open the approval link and sign the ERC-8004 mint from the owner wallet. Call setup again to confirm the mint, publish the first HCS profile, and set the delegate’s account memo. If needed, pass the owner approval’s `transactionHash` from the wallet or explorer. `get_connection` shows the registered ID and topic.
 
-When the owner has already authorized a replacement delegate that the private signer controls, run the same setup tool. It publishes a replacement topic linked to the previous topic and returns an owner approval to update the existing identity. The NFT ID stays the same. Identity setup is optional and available only on Hedera Testnet. Local Anvil has no identity tool.
+When the owner has already authorized a replacement delegate that the private signer controls, run the same setup tool. It publishes a replacement topic linked to the previous topic and returns an owner approval to update the existing identity. The NFT ID stays the same. On Anvil the same tool registers with the forked ERC-8004 registry and writes the decision profile to the local Postgres trail.
 
-## Deploy shared MCP
+## Deploy shared MCP on Railway
 
-Build with `pnpm --filter @vane/web... run build`. On Railway, run Next.js as the public web and MCP service. Run the signer on the private network. Better Auth creates its Postgres tables on first use. Configure clients with `https://<public-origin>/api/mcp` and sign in again when replacing the retired Express endpoint.
+Create one Railway project and production environment with empty `web` and `signer` services and a private PostgreSQL service with persistent storage. Keep GitHub autodeploys disabled for both app services. Generate a public HTTPS domain for `web` only.
 
-| Service | Start command | Environment |
+Use the repository root for both services. Set `RAILPACK_INSTALL_CMD=pnpm install --frozen-lockfile` and set `RAILPACK_NODE_VERSION` to the version pinned in `.node-version`.
+
+| Service | Build command | Start command |
 | --- | --- | --- |
-| Public web and MCP | `pnpm --filter @vane/web start` | `DATABASE_URL`, `VANE_ENV`, `VANE_DEPLOYMENT_FILE`, `VANE_PUBLIC_ORIGIN`, `BETTER_AUTH_SECRET`, `VANE_SIGNER_URL`, `VANE_SIGNER_TOKEN`, `VANE_SIGN_SECRET`, and platform `PORT`. |
-| Private signer | `pnpm --filter @vane/mcp start:signer` | `VANE_SIGNER_DATABASE_URL`, `VANE_SIGNER_MASTER_KEY`, `VANE_SIGNER_TOKEN`, `VANE_SIGNER_CHAIN_ID=296`, `VANE_SIGNER_HOST=::`, and platform `PORT`. |
+| `web` | `pnpm --filter @vane/web... run build` | `pnpm --filter @vane/web start` |
+| `signer` | `pnpm --filter @vane/mcp... run build` | `pnpm --filter @vane/mcp start:signer` |
 
-Generate a stable `BETTER_AUTH_SECRET` with `openssl rand -hex 32`. Use an HTTPS public origin for hosted MCP. The development runner uses a loopback origin and creates a private, gitignored `.env.vane-auth` file when the profile omits the secret. Keep the secret stable for each database so Better Auth can decrypt its signing keys after a restart.
+Configure the Railway service variables once. Use separate database credentials for web and signer within the same Postgres instance.
 
-Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKEN` only between MCP and signer. Use separate DB credentials and databases for those services in hosted environments. The signer stores delegate keys encrypted in its database. Generate its 32-byte master key with `openssl rand -hex 32` and keep it stable with the signer backups. If the master key is lost, the affected owners can revoke the delegates onchain and authorize replacements from a fresh signer database. Only the owner can authorize, revoke, or rotate a delegate onchain.
+- **Web** uses `DATABASE_URL`, `VANE_ENV=testnet`, `VANE_DEPLOYMENT_FILE=../../packages/contracts/deployments/hedera-testnet.json`, `VANE_PUBLIC_ORIGIN`, `BETTER_AUTH_SECRET`, `VANE_SIGN_SECRET`, `VANE_SIGNER_TOKEN`, and `VANE_SIGNER_URL=http://${{signer.RAILWAY_PRIVATE_DOMAIN}}:8794`. The manifest path is relative to the web package's working directory. Set the Railway HTTP health check to `/api/health`.
+- **Signer** uses `VANE_SIGNER_DATABASE_URL`, `VANE_SIGNER_MASTER_KEY`, `VANE_SIGNER_TOKEN`, `VANE_SIGNER_CHAIN_ID=296`, `VANE_SIGNER_HOST=::`, and `PORT=8794`. Reference the signer's token from the web service. Keep the signer master key stable with its database backups. If the key is lost, owners can revoke and replace their on-chain delegates.
+- **Secrets** need stable random values. Generate the signer master key with `openssl rand -hex 32`. Generate independent random values of at least 32 characters for Better Auth, approvals, and the signer token.
+
+Set the GitHub `production` environment secret `RAILWAY_TOKEN` to an environment-scoped Railway project token. Set `RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID`, and `VANE_PUBLIC_ORIGIN` as configuration variables on the same GitHub environment. Use the same HTTPS origin as Railway web, with the scheme and no trailing slash.
+
+Run [Deploy Vane to Railway](../../.github/workflows/deploy-railway.yml) from GitHub Actions. The workflow verifies the committed Testnet manifest has the 30-day schedule and all four feeds, deploys signer followed by web from the selected revision, and checks web health and MCP OAuth discovery. Keep `dev:testnet` pointed at the same committed manifest. The workflow reuses the existing Postgres service on every release.
 
 ## Standalone fixture and stdio
 
@@ -57,10 +65,10 @@ Use absolute manifest paths inside the deployed runtime. Share `VANE_SIGNER_TOKE
 
 ## Shared playbooks
 
-Run the MCP prompt for the selected role, or load the matching Markdown exported by `@vane/skills`. Interactive agents and external schedules start runs.
+Run the MCP prompt for the selected role, or load the matching Markdown exported by `@vane/skills`. Start each run from an MCP client. Call `get_playbook` to load the skill as a tool result.
 
-- The [buyer playbook](../skills/vane-buyer/SKILL.md) uses `get_offers`, `analyze_cover` and `quote_cover` to choose an exact purchase. Pass the opaque quote ID to `buy_cover`, or use `propose_cover` when only the delegate allowance fails. New buyer execution ends 120 seconds before cover starts on the chain clock. Existing receipts can still be reconciled.
-- The [seller playbook](../skills/vane-seller/SKILL.md) uses the underwriter connection. It calculates `price_offers`, posts one offer per `post_prices` call, and follows `refresh_quotes` pages from an external schedule. From cover end onward, `get_settlement` reports how many positions remain for bounded settlement. Owners can sign a `withdraw_unlocked` approval in any phase, up to the vault's available capital.
+- The [buyer playbook](../skills/vane-buyer/SKILL.md) uses `get_offers`, `analyze_cover` and `quote_cover` to choose an exact purchase. Pass the opaque quote ID to `buy_cover`, or use `propose_cover` when only the delegate allowance fails. New buyer execution ends when cover starts on the chain clock. Existing receipts can still be reconciled.
+- The [seller playbook](../skills/vane-seller/SKILL.md) uses the underwriter connection. It calculates `price_offers`, posts one offer per `post_prices` call, and follows `refresh_quotes` pages during an owner-requested run. From cover end onward, `get_settlement` reports how many positions remain for bounded settlement. Owners can sign a `withdraw_unlocked` approval in any phase, up to the vault's available capital.
 
 Tool results include `environment` and `chainId`. Onchain amounts and Unix timestamps use decimal strings. Prices use USDC base units per million output tokens. HBAR transaction values use relay weibars. The model chooses what to buy or post, and the contracts enforce guardrails during execution.
 
@@ -70,11 +78,11 @@ Owner proposals return short `/sign/<approval-id>` links. The web app stores the
 
 ## Decision audit trail
 
-Shared Testnet connections use the delegate’s verified HCS topic after identity setup. Use `log_decision` for skips, reviews, and owner-supplied profiles, guidance, or seller desk settings. `get_memory` returns those records separately from chain-confirmed positions. On Anvil, supply settings in the prompt and read positions from chain.
+Shared Testnet connections use the delegate’s verified HCS topic after identity setup. Use `log_decision` for skips, reviews, and owner-supplied profiles, guidance, or seller desk settings. `get_memory` returns those records separately from chain-confirmed positions. On Anvil, the same tools read and write a Postgres trail with Anvil block timestamps.
 
 With the standalone Testnet process, enable HCS with `VANE_HCS_ACCOUNT_ID` and `VANE_AGENT_UAID`. Use the native account controlled by the same key as `VANE_AGENT_KEY`. Call `setup_decision_topic` during onboarding and retry it if the profile is still indexing. Setup reuses the agent's account memo and one canonical topic.
 
-Purchases, repricing, pauses, settlement and buy approvals include an HCS audit status in the tool response. Messages are public, so include only reasoning suitable for publication. If an action is confirmed while its audit is pending, check the topic before logging again. If relay confirmation is pending, check the returned transaction hash before retrying the action.
+Purchases, repricing, pauses, settlement and buy approvals include an audit status in the tool response. Messages are public, so include only reasoning suitable for publication. If an action is confirmed while its audit is pending, check the topic before logging again. If relay confirmation is pending, check the returned transaction hash before retrying the action.
 
 ## Verify
 
@@ -84,4 +92,4 @@ pnpm --filter @vane/mcp typecheck
 pnpm --filter @vane/mcp test
 ```
 
-Run `pnpm smoke:shared:local` from the root for both playbooks on three model feeds, including owner authorization, stale and duplicate quotes, expiry at the exact cutoff, refresh, and settlement against Postgres and Anvil.
+Run `pnpm smoke:shared:local` from the root for both playbooks on four model feeds, including owner authorization, stale and duplicate quotes, expiry at the sale boundary, refresh, and settlement against Postgres and Anvil.

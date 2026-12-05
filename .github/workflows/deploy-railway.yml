@@ -1,0 +1,75 @@
+name: Deploy Vane to Railway
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vane-railway-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+      VANE_PUBLIC_ORIGIN: ${{ vars.VANE_PUBLIC_ORIGIN }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Install workspace dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Verify the shared Testnet deployment
+        run: |
+          pnpm --filter @vane/sdk build
+          node scripts/submissionDeployment.ts --verify
+
+      - name: Install Railway CLI
+        run: npm install --global @railway/cli@5.77.0
+
+      - name: Deploy signer and web
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          : "${RAILWAY_TOKEN:?Set the production Railway project token in GitHub}"
+          : "${RAILWAY_PROJECT_ID:?Set the Railway project ID in GitHub}"
+          : "${RAILWAY_ENVIRONMENT_ID:?Set the Railway environment ID in GitHub}"
+          : "${VANE_PUBLIC_ORIGIN:?Set the public Vane origin in GitHub}"
+
+          railway_target=(--project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID")
+          railway domain list "${railway_target[@]}" --service web --json |
+            jq -e --arg origin "$VANE_PUBLIC_ORIGIN" 'any(.domains[]; "https://" + .domain == $origin)'
+
+          for service in signer web; do
+            railway up "${railway_target[@]}" --service "$service" --json |
+              tee "$RUNNER_TEMP/vane-$service.ndjson"
+            jq -e -s 'last.status == "success"' "$RUNNER_TEMP/vane-$service.ndjson"
+          done
+
+      - name: Verify public web and MCP
+        run: |
+          curl --fail --silent --show-error --max-time 20 --retry 5 --retry-all-errors \
+            "$VANE_PUBLIC_ORIGIN/api/health" |
+            jq -e '.status == "ready" and .environment == "testnet" and .chainId == 296'
+
+          curl --fail --silent --show-error --max-time 20 --retry 5 --retry-all-errors \
+            "$VANE_PUBLIC_ORIGIN/.well-known/oauth-protected-resource/api/mcp" |
+            jq -e --arg resource "$VANE_PUBLIC_ORIGIN/api/mcp" '.resource == $resource'
