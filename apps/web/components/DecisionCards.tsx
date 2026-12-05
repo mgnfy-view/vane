@@ -5,6 +5,7 @@ import { buyerDecisionData, sellerDecisionData, type Vane } from '@vane/sdk'
 
 import { type AgentDecision } from '../lib/agentDecisions'
 import { dateTime, short, usdc } from '../lib/format'
+import { AgentIdentityLine } from './AgentIdentityLine'
 import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
@@ -80,7 +81,7 @@ function DecisionCard({
   detailed: boolean
   links: Vane['links'] | undefined
 }) {
-  const { agent, source, message, timestamp, topicId } = entry
+  const { agent, source, message, timestamp } = entry
   const buyer =
     message.role === 'buyer'
       ? buyerDecisionData.safeParse(message.data)
@@ -98,12 +99,12 @@ function DecisionCard({
         <span className="pill">{source}</span>
       </div>
       <p className="small muted">
-        {message.role === 'underwriter' ? 'Seller' : 'Buyer'} ·{' '}
         <span title={`${agent} · ${message.uaid}`}>
           {agent.startsWith('0x') ? short(agent) : agent}
         </span>{' '}
         · Epoch {message.epoch.toString()} · <time>{dateTime(timestamp)}</time>
       </p>
+      <AgentIdentityLine identity={entry} links={links} />
       {buyer?.success && (
         <details open={detailed} className="decisionDetails">
           <summary>Decision figures</summary>
@@ -181,26 +182,16 @@ function DecisionCard({
         </details>
       )}
       <p className="decisionSummary">{message.summary}</p>
-      {onHedera && (
+      {onHedera && message.tx && isHash(message.tx) && (
         <div className="decisionLinks">
           <a
             className="textLink"
-            href={onHedera.topic(topicId)}
+            href={onHedera.tx(message.tx)}
             target="_blank"
             rel="noreferrer"
           >
-            View topic ↗
+            View transaction ↗
           </a>
-          {message.tx && isHash(message.tx) && (
-            <a
-              className="textLink"
-              href={onHedera.tx(message.tx)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View transaction ↗
-            </a>
-          )}
         </div>
       )}
     </li>
