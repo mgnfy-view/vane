@@ -23,7 +23,7 @@ export const approvalSubmissionSchema = z.strictObject({
 })
 
 /** Public approval data returned after the server has verified the link. */
-export const approvalReviewSchema = z.object({
+const approvalReviewSchema = z.object({
   chainId: z.number().int().positive(),
   signer: z.custom<Address>(
     (value) => typeof value === 'string' && isAddress(value),

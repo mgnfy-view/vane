@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 
 /** One reported index observation in Unix seconds and USDC base units per million tokens. */
-export type ChartObservation = {
+type ChartObservation = {
   readonly timestampSec: bigint
   readonly priceUsdc: bigint
 }

@@ -29,7 +29,7 @@ const envSchema = z.object({
 })
 
 /** Server-only workspace state and deployment clients. */
-export type WebRuntime =
+type WebRuntime =
   | { readonly status: 'unconfigured'; readonly message: string }
   | {
       readonly status: 'ready'

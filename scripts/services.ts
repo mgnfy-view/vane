@@ -80,7 +80,7 @@ export type Service = {
 }
 
 /** Child lifecycle control for one runner invocation. */
-export type Supervisor = {
+type Supervisor = {
   readonly signal: AbortSignal
   readonly launch: (
     name: string,

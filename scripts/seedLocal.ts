@@ -123,7 +123,7 @@ export async function seedLocal(parameters: {
 }
 
 /** Disposable owner and agent credentials generated for this run. */
-export type LocalRole = ReturnType<typeof makeRole>
+type LocalRole = ReturnType<typeof makeRole>
 
 /** Addresses, epoch, and accounts needed by the local smoke checks. */
 export type LocalFixture = {

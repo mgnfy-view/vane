@@ -10,11 +10,10 @@ import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
 /** A vault quote with its publishing vault address. */
-export type MarketOffer =
-  ReadBoardReturnType['groups'][number]['offers'][number] & {
-    /** Vault publishing the offer. */
-    readonly vault: Address
-  }
+type MarketOffer = ReadBoardReturnType['groups'][number]['offers'][number] & {
+  /** Vault publishing the offer. */
+  readonly vault: Address
+}
 
 /** Compare actual quote terms and copy a selected offer to Vane MCP. */
 export function OfferBoard({

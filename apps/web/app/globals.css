@@ -201,7 +201,6 @@ p { max-inline-size: 70ch; }
 .windArc:nth-of-type(7) { --r: calc(8 * var(--space-4)); }
 .windPivot { width: var(--space-4); height: var(--space-4); background: var(--lagoon); }
 .marketNumbers dd { margin-block-start: var(--space-1); }
-.marketFootnote { font-size: 13px; line-height: 18px; }
 
 .panel, .tablePanel {
   min-width: 0;

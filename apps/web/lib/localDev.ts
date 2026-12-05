@@ -86,7 +86,7 @@ function isLoopbackHttp(url: URL) {
 }
 
 /** Current local epoch and upcoming phase boundaries in Unix seconds. */
-export type LocalDevEpoch = {
+type LocalDevEpoch = {
   readonly timestamp: bigint
   readonly epoch: bigint
   readonly phase: string
