@@ -103,7 +103,7 @@ export function ApprovalPanel({
     <section className="panel approvalPanel">
       <div className="panelHeading">
         <h2>{approval.label}</h2>
-        <span className="pill pillSale">Verified link</span>
+        <span className="pill unsettled">Verified link</span>
       </div>
       <div className="approvalMeta">
         <div>
@@ -119,7 +119,12 @@ export function ApprovalPanel({
       </div>
       <ol className="approvalSteps">
         {approval.summaries.map((summary, index) => (
-          <li key={`${index}-${summary}`}>{summary}</li>
+          <li key={`${index}-${summary}`}>
+            <b className="stepNumber" aria-hidden>
+              {String(index + 1).padStart(2, '0')}
+            </b>
+            <span>{summary}</span>
+          </li>
         ))}
       </ol>
       {localRpcUrl && (

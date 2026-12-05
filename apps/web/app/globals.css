@@ -595,3 +595,10 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .promptBand .button { background:var(--paper-raised); color:var(--tide); border:0; }
 .bandFacts strong { display:block; }
 .comparisonBars > div:nth-child(2) meter::-webkit-meter-optimum-value {background:var(--ink);}
+
+.signColumn,.authColumn { max-width:720px; margin-inline:auto; }
+.approvalSteps { list-style:none; padding-inline-start:0; }
+.approvalSteps li { display:flex; gap:16px; padding-block:8px; }
+.stepNumber { color:var(--tide); font-family:var(--mono); }
+.signColumn .approvalSteps li { font-family:var(--mono); }
+.signColumn .backLink { margin-bottom:12px; }

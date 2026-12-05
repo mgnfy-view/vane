@@ -5,6 +5,7 @@ import { type ReactNode } from 'react'
 import { createApprovalStore } from '@vane/mcp/shared'
 import { networks } from '@vane/sdk'
 
+import { PageBand } from '../../../components/PageBand'
 import { ApprovalPanel } from '../../../components/ApprovalPanel'
 import { StateNotice } from '../../../components/StateNotice'
 import { approvalIdSchema } from '../../../lib/approvalSchema'
@@ -25,19 +26,16 @@ export default async function Sign({
   const { approvalId } = await params
   return (
     <>
-      <Link href="/approvals" className="textLink backLink">
-        Approvals <span aria-hidden>→</span>
-      </Link>
-      <div className="pageHeading">
-        <div>
-          <h1>Sign</h1>
-          <p>
-            Review the calls your agent proposed and sign them with the owner
-            wallet.
-          </p>
-        </div>
+      <PageBand
+        title="Approve your agent’s request"
+        subtitle="This is outside your agent’s limits, so it needs your signature."
+      />
+      <div className="signColumn">
+        <Link href="/approvals" className="textLink backLink">
+          ← All approvals
+        </Link>
+        <Review approvalId={approvalId} />
       </div>
-      <Review approvalId={approvalId} />
     </>
   )
 }
