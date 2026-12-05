@@ -1,9 +1,6 @@
 import { decodeFunctionData, encodeFunctionData } from 'viem'
 
-import {
-  agentIdentityAbi,
-  agentIdentityRoles,
-} from './constants/agentIdentity.js'
+import { agentIdentityAbi } from './constants/agentIdentity.js'
 import { hederaTestnet, vaneLocal } from './constants/networks.js'
 import { decodeAgentIdentityUri } from './decodeAgentIdentityUri.js'
 import { type SignRequest } from './signRequest.js'
@@ -45,16 +42,15 @@ export function describeAgentIdentity(
       return undefined
 
     const isBuyer = identity.role === 'buyer'
-    const { name } = agentIdentityRoles[identity.role]
     const details = `Role ${identity.role}. ${isBuyer ? 'Policy wallet' : 'Underwriter vault'} ${identity.account}. Decision topic ${identity.topicId}. Delegate ${identity.delegate}. MCP endpoint ${identity.mcpUrl}.`
     return functionName === 'register'
       ? {
           action: 'registerAgentIdentity',
-          summary: `Register an ERC-8004 identity for ${name}. ${details}`,
+          summary: `Register your agent's identity (ERC-8004). ${details}`,
         }
       : {
           action: 'updateAgentIdentity',
-          summary: `Update ERC-8004 identity #${args[0]} for ${name}. ${details}`,
+          summary: `Update your agent's identity (ERC-8004). Agent #${args[0]}. ${details}`,
         }
   } catch {
     return undefined

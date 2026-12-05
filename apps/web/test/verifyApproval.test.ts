@@ -97,10 +97,14 @@ test('renders canonical identity registration and refresh approvals for the conn
     owner,
   )
 
-  expect(registered.summaries[0]).toContain('Vane Buyer Agent')
+  expect(registered.summaries[0]).toContain(
+    "Register your agent's identity (ERC-8004)",
+  )
   expect(registered.summaries[0]).toContain('Decision topic 0.0.4321')
   expect(registered.summaries[0]).toContain(`Delegate ${agent}`)
-  expect(refreshed.summaries[0]).toContain('Update ERC-8004 identity #17')
+  expect(refreshed.summaries[0]).toContain(
+    "Update your agent's identity (ERC-8004). Agent #17",
+  )
   expect(refreshed.checkpoint).toEqual({ number: '5', hash })
 })
 

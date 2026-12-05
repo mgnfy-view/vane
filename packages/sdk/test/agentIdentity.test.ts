@@ -137,11 +137,11 @@ test('builds and describes owner approvals for identity registration and refresh
   })
   expect(await sdk.describe(register)).toEqual({
     action: 'registerAgentIdentity',
-    summary: `Register an ERC-8004 identity for Vane Buyer Agent. Role buyer. Policy wallet ${wallet}. Decision topic 0.0.4321. Delegate ${agent}. MCP endpoint ${buyer.mcpUrl}.`,
+    summary: `Register your agent's identity (ERC-8004). Role buyer. Policy wallet ${wallet}. Decision topic 0.0.4321. Delegate ${agent}. MCP endpoint ${buyer.mcpUrl}.`,
   })
   expect(await sdk.describe(update)).toEqual({
     action: 'updateAgentIdentity',
-    summary: `Update ERC-8004 identity #17 for Vane Underwriter Agent. Role underwriter. Underwriter vault ${vault}. Decision topic 0.0.4321. Delegate ${agent}. MCP endpoint ${buyer.mcpUrl}.`,
+    summary: `Update your agent's identity (ERC-8004). Agent #17. Role underwriter. Underwriter vault ${vault}. Decision topic 0.0.4321. Delegate ${agent}. MCP endpoint ${buyer.mcpUrl}.`,
   })
 })
 
