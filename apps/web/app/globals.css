@@ -524,3 +524,44 @@ tbody tr:hover { background: var(--foam); }
  .pageBand { padding-block:32px; }
  .panelGrid > .panel { grid-column: 1 / -1; }
 }
+
+/* Landing */
+.landing { overflow-wrap:anywhere; }
+.landingHero,.homePair { display:grid; grid-template-columns: 5fr 6fr; gap: min(7vw,96px); align-items:center; padding-block:80px; }
+.landingHero h1 { font-size:clamp(48px,6.2vw,88px); line-height:.96; letter-spacing:-.055em; max-width:10ch; margin-block:12px 24px; }
+.landingHero p { font-size:20px; line-height:1.4; max-width:39ch; margin-bottom:24px; }
+.heroArt { display:block; width:100%; border-radius:var(--radius-2); background:var(--gale); }
+.hook, .rateTile strong,.yieldFigure { color:var(--tide); }
+.proofStrip,.rateGrid,.stepGrid,.techGrid { display:grid; gap:16px; }
+.proofStrip { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); border-block:1px solid var(--line); padding:16px 0; }
+.proofStrip dt,.landing small:not(.small) { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
+.proofStrip dd { font-weight:600; }
+.landing h2 { font-size:clamp(32px,3.7vw,54px); line-height:1.02; letter-spacing:-.045em; max-width:19ch; margin:10px 0 20px; }
+.landing p + p,.landing p + .button { margin-top:16px; }
+.rateGrid { grid-template-columns:1fr 1fr; }
+.rateTile { display:grid; gap:6px; text-decoration:none; }
+.rateTile:hover b { text-decoration:underline; }
+.rateTile strong,.yieldFigure { font:500 44px/1.1 var(--mono); }
+.marketingBand,.technology { padding-block:80px; }
+.marketingBand .homePair { padding-block:0; }
+.cobalt { background:var(--gale); color:var(--on-tide); }
+.cobalt .button { background:var(--paper-raised); color:var(--tide); border-color:transparent; }
+.wind { background-image:url('/vane/wind.svg'); background-position:right -64px top -64px; background-size:320px; background-repeat:no-repeat; }
+.foam { background:var(--foam); }
+.stepGrid,.techGrid { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:32px; }
+.stepGrid article,.example { border-radius:var(--radius-2); padding:24px; }
+.stepGrid article { background:var(--tide); display:grid; gap:12px; }
+.stepGrid img { height:100px; max-width:100%; }
+.example { display:grid; gap:12px; }
+.billBar { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 12px; }
+.billBar b { grid-column:1/-1; }
+.billBar progress { width:100%; height:16px; accent-color:var(--tide); }
+.billBar:nth-of-type(2) progress { accent-color:var(--signal); }
+.billBar strong,.yieldFigures dd { font-family:var(--mono); }
+.yieldFigures div { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding:8px; }
+.techGrid { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:24px; }
+.techGrid h3 { margin-block:12px; }
+.cobalt .decisionCard { color:var(--ink); }
+.mainContent:has(.landing) { padding-bottom:0; }
+body:has(.landing) .siteFooter { margin-top:0; }
+@media(max-width:800px){.landingHero,.homePair,.stepGrid,.techGrid,.rateGrid {grid-template-columns:1fr;} .landingHero,.homePair,.technology,.marketingBand {padding-block:40px;} .landingHero,.homePair{gap:32px;} }
