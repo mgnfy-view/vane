@@ -179,7 +179,12 @@ export default async function Home(): Promise<ReactNode> {
             ))}
           </div>
           <p className="small">
-            Output prices per million tokens. Each tile links to its source.
+            Output prices per million tokens. See sources:{' '}
+            {hikes.map(([, name, , , url]) => (
+              <a className="sourceRef" key={name} href={url}>
+                {name} ↗
+              </a>
+            ))}
           </p>
         </div>
       </section>
@@ -256,15 +261,39 @@ export default async function Home(): Promise<ReactNode> {
           <dl className="yieldFigures">
             <div>
               <dt>Premium income</dt>
-              <dd>+36%</dd>
+              <dd>
+                <meter
+                  aria-label="Premium income percent"
+                  min={0}
+                  max={36}
+                  value={36}
+                />
+                +36%
+              </dd>
             </div>
             <div>
               <dt>Expected payouts</dt>
-              <dd>−23%</dd>
+              <dd>
+                <meter
+                  aria-label="Expected payouts percent"
+                  min={0}
+                  max={36}
+                  value={23}
+                />
+                −23%
+              </dd>
             </div>
             <div>
               <dt>Net</dt>
-              <dd>+13%</dd>
+              <dd>
+                <meter
+                  aria-label="Net yield percent"
+                  min={0}
+                  max={36}
+                  value={13}
+                />
+                +13%
+              </dd>
             </div>
           </dl>
           <p>

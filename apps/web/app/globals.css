@@ -635,3 +635,10 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .mcpWalletAuth label small {display:block;}
 .permissions {display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-block:24px;}
 @media(max-width:800px){.permissions{grid-template-columns:1fr;} .mcpWalletAuth fieldset{flex-direction:column;}}
+
+.sourceRef { display:inline-flex; align-items:center; min-height:44px; margin-inline-end:8px; color:var(--tide); }
+.yieldFigures dd {display:flex;align-items:center;gap:12px;}
+.yieldFigures meter {width:clamp(80px,12vw,180px);}
+.landingHero .buttonRow {display:flex;gap:12px;flex-wrap:wrap;}
+.proofStrip a,.connectNeeds a {display:inline-flex;min-height:44px;align-items:center;}
+@media(max-width:800px){.homePair .example,.landingHero > *{min-width:0;}}
