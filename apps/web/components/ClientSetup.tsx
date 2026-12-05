@@ -1,6 +1,8 @@
 'use client'
 import { type ReactNode, useState } from 'react'
 
+import { CopyPrompt } from './CopyPrompt'
+
 const clients = ['Claude Code', 'Claude Desktop', 'Codex'] as const
 export function ClientSetup({ endpoint }: { endpoint: string }): ReactNode {
   const [active, setActive] = useState<(typeof clients)[number]>('Claude Code')
@@ -22,7 +24,10 @@ export function ClientSetup({ endpoint }: { endpoint: string }): ReactNode {
       </fieldset>
       {active === 'Claude Code' && (
         <div className="panel connectPanel">
-          <pre>{`claude mcp add --transport http vane "${endpoint}"`}</pre>
+          <SetupSnippet
+            label="Copy command"
+            text={`claude mcp add --transport http vane "${endpoint}"`}
+          />
           <p>
             Open <code>/mcp</code> and authenticate Vane.
           </p>
@@ -34,7 +39,7 @@ export function ClientSetup({ endpoint }: { endpoint: string }): ReactNode {
             Open <strong>Customize → Connectors → Add custom connector</strong>{' '}
             and enter the MCP URL for the hosted app. Select OAuth and connect.
           </p>
-          <pre>{endpoint}</pre>
+          <SetupSnippet label="Copy URL" text={endpoint} />
         </div>
       )}
       {active === 'Codex' && (
@@ -44,15 +49,27 @@ export function ClientSetup({ endpoint }: { endpoint: string }): ReactNode {
             <code>codex mcp login vane-buyer</code> or{' '}
             <code>codex mcp login vane-seller</code>.
           </p>
-          <pre>{`[mcp_servers.vane-buyer]
+          <SetupSnippet
+            label="Copy config"
+            text={`[mcp_servers.vane-buyer]
 url = "${endpoint}"
 scopes = ["vane", "vane:buyer", "offline_access"]
 
 [mcp_servers.vane-seller]
 url = "${endpoint}"
-scopes = ["vane", "vane:underwriter", "offline_access"]`}</pre>
+scopes = ["vane", "vane:underwriter", "offline_access"]`}
+          />
         </div>
       )}
     </div>
+  )
+}
+
+function SetupSnippet({ label, text }: { label: string; text: string }) {
+  return (
+    <>
+      <pre>{text}</pre>
+      <CopyPrompt label={label} prompt={text} />
+    </>
   )
 }
