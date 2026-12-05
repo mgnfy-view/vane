@@ -5,9 +5,7 @@ import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 import { IHRC719 } from "hedera-forking/contracts/IHRC719.sol";
 
 import { Test } from "forge-std/Test.sol";
-import { Hsc } from "hedera-forking/contracts/Hsc.sol";
 import { HTS_ADDRESS, HtsSystemContract } from "hedera-forking/contracts/HtsSystemContract.sol";
-import { HtsSystemContractJson } from "hedera-forking/contracts/HtsSystemContractJson.sol";
 
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 import { IVaneLens } from "src/interfaces/IVaneLens.sol";
@@ -15,16 +13,11 @@ import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 import { IVaneWallet } from "src/interfaces/IVaneWallet.sol";
 
+import { HtsFork } from "script/HtsFork.sol";
 import { VaneFeed } from "src/VaneFeed.sol";
 import { VaneLens } from "src/VaneLens.sol";
 import { VaneMarket } from "src/VaneMarket.sol";
 import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
-
-contract ForkHts is HtsSystemContractJson {
-    function installHip719Proxy(address _token) external {
-        deployHIP719Proxy(_token);
-    }
-}
 
 contract ProtocolTest is Test {
     uint256 private constant FORK_BLOCK = 43_922_759;
@@ -62,12 +55,7 @@ contract ProtocolTest is Test {
     function setUp() public {
         vm.createSelectFork(vm.envOr("HEDERA_FORK_RPC_URL", vm.rpcUrl("hedera_testnet")), FORK_BLOCK);
         assertEq(block.chainid, 296);
-        Hsc.htsSetup();
-        // Hashio exposes the HTS facade as an EIP-7702 designation. The emulator expects HIP-719 proxy calldata.
-        if (keccak256(address(USDC).code) == keccak256(abi.encodePacked(hex"ef0100", HTS_ADDRESS))) {
-            vm.etch(HTS_ADDRESS, type(ForkHts).runtimeCode);
-            ForkHts(HTS_ADDRESS).installHip719Proxy(address(USDC));
-        }
+        HtsFork.setUp(vm, address(USDC));
 
         market = new VaneMarket(
             USDC, IVaneMarket.EpochConfig(SALE_START, COVER_START - SALE_START, COVER_END - COVER_START)

@@ -9,6 +9,7 @@ import { Script } from "forge-std/Script.sol";
 import { IVaneFeed } from "src/interfaces/IVaneFeed.sol";
 import { IVaneMarket } from "src/interfaces/IVaneMarket.sol";
 
+import { HtsFork } from "script/HtsFork.sol";
 import { VaneFeed } from "src/VaneFeed.sol";
 import { VaneLens } from "src/VaneLens.sol";
 import { VaneMarket } from "src/VaneMarket.sol";
@@ -19,6 +20,9 @@ import { VaneWalletFactory } from "src/VaneWalletFactory.sol";
 /// @notice Deploy the cover market, wallet factory, configured model feeds, and read-only lens.
 /// @dev Reads public configuration. Foundry only broadcasts when the operator supplies broadcast options.
 contract DeployVane is Script {
+    /// @notice Chain ID whose native HTS facade needs emulation for the deployment dry run.
+    uint256 private constant HEDERA_TESTNET_CHAIN_ID = 296;
+
     // ==================== Types ====================
 
     /// @notice Metadata and initial price for one model feed.
@@ -61,6 +65,9 @@ contract DeployVane is Script {
         // Leave time to configure and fund the vaults before the first sale.
         // forge-lint: disable-next-line(block-timestamp)
         if (config.epoch.firstSaleStart <= block.timestamp) revert DeployVane__FundingWindowRequired();
+
+        // Native USDC is read by the market constructor during Foundry's local script execution.
+        if (block.chainid == HEDERA_TESTNET_CHAIN_ID) HtsFork.setUp(vm, address(config.usdc));
 
         vm.startBroadcast();
         VaneMarket market = new VaneMarket(config.usdc, config.epoch);

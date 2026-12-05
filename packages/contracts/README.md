@@ -46,4 +46,6 @@ Simulate the [deployment script](script/DeployVane.s.sol) from `packages/contrac
 pnpm run deploy
 ```
 
+The script installs HTS emulation in Foundry's local EVM before collecting transactions. The deploy command enables Mirror Node reads with `--ffi` and skips Foundry's second simulation, which would replay the transactions without the emulator. It submits each broadcast transaction after the previous one confirms.
+
 The deployer owns the market. Use `--broadcast` with Foundry's wallet options when deploying. Record the market, factory, lens, USDC, and feed addresses in the [Testnet manifest](../../README.md#hedera-testnet).
