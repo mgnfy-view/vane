@@ -3,7 +3,8 @@ import { units } from '@vane/sdk'
 /** Format USDC without losing precision in large balances. */
 export const usdc = (value: bigint): string => {
   const [whole = '0', fraction = ''] = units.formatUsdc(value).split('.')
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction.padEnd(2, '0')}`
+  const integer = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return fraction ? `${integer}.${fraction.padEnd(2, '0')}` : integer
 }
 
 /** Compact address for tables. */

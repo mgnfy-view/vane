@@ -11,6 +11,7 @@ import {
   type Vane,
 } from '@vane/sdk'
 
+import { PageBand } from '../../components/PageBand'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
@@ -43,13 +44,20 @@ export default async function Portfolio({
 
   return (
     <>
-      <div className="pageHeading">
-        <div>
-          <h1>Portfolio</h1>
-          <p>Wallet balances, cover positions and underwriting exposure.</p>
-        </div>
+      <PageBand
+        title="Portfolio"
+        subtitle="Your policy wallet, cover positions and vault in one place."
+      >
+        {owner && (
+          <span>
+            Owner{' '}
+            <b className="figure" title={owner}>
+              {short(owner)}
+            </b>
+          </span>
+        )}
         <RefreshButton />
-      </div>
+      </PageBand>
       <form action="/portfolio" className="lookup">
         <div className="field">
           <label htmlFor="owner">Owner address</label>
@@ -84,12 +92,18 @@ export default async function Portfolio({
 }
 
 async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
-  const [wallet, vault] = await Promise.allSettled([
+  const [wallet, vault, feeds] = await Promise.allSettled([
     sdk.read.wallet({ owner }),
     sdk.read.vault({ owner }),
+    sdk.read.feeds(),
   ])
   const walletValue = wallet.status === 'fulfilled' ? wallet.value : undefined
   const vaultValue = vault.status === 'fulfilled' ? vault.value : undefined
+  const models = new Map(
+    feeds.status === 'fulfilled'
+      ? feeds.value.map(({ feed, modelId }) => [feed.toLowerCase(), modelId])
+      : [],
+  )
   const addresses = [walletValue?.wallet, vaultValue?.vault].filter(
     (address): address is Address =>
       Boolean(address && address !== zeroAddress),
@@ -103,8 +117,8 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
   return (
     <>
       <div className="panelGrid">
-        <WalletCard wallet={walletValue} />
-        <VaultCard vault={vaultValue} />
+        <WalletCard wallet={walletValue} models={models} links={sdk.links} />
+        <VaultCard vault={vaultValue} models={models} links={sdk.links} />
       </div>
       <section className="section">
         <div className="sectionHeading">
@@ -163,7 +177,9 @@ async function PortfolioData({ sdk, owner }: { sdk: Vane; owner: Address }) {
                     </td>
                     <td>
                       <span
-                        className={position.settled ? 'pill' : 'pill pillCover'}
+                        className={
+                          position.settled ? 'pill settled' : 'pill unsettled'
+                        }
                       >
                         {position.settled ? 'Settled' : 'Unsettled'}
                       </span>
@@ -202,15 +218,61 @@ async function positionsFor(
     .slice(0, 10)
 }
 
-function WalletCard({ wallet }: { wallet: ReadWalletReturnType | undefined }) {
+type CardContext = { models: Map<string, string>; links: Vane['links'] }
+
+function ContractAddress({
+  address,
+  links,
+}: {
+  address: Address
+  links: Vane['links']
+}) {
+  return links ? (
+    <a className="textLink mono" href={links.contract(address)} title={address}>
+      {short(address)} ↗
+    </a>
+  ) : (
+    <span className="mono" title={address}>
+      {short(address)}
+    </span>
+  )
+}
+
+function LimitMeter({
+  label,
+  used,
+  limit,
+}: {
+  label: string
+  used: bigint
+  limit: bigint
+}) {
   return (
-    <section className="panel">
+    <div className="limitMeter">
+      <span>{label}</span>
+      <meter
+        aria-label={label}
+        min={0}
+        max={Number(limit) || 1}
+        value={Number(used)}
+      />
+      <b className="figure">
+        {usdc(used)} of {usdc(limit)} USDC
+      </b>
+    </div>
+  )
+}
+function WalletCard({
+  wallet,
+  models,
+  links,
+}: CardContext & { wallet: ReadWalletReturnType | undefined }) {
+  return (
+    <section className="panel portfolioCard">
       <div className="panelHeading">
         <h2>Policy wallet</h2>
-        {wallet?.wallet && wallet.wallet !== zeroAddress && (
-          <span className="mono" title={wallet.wallet}>
-            {short(wallet.wallet)}
-          </span>
+        {wallet && wallet.wallet !== zeroAddress && (
+          <ContractAddress address={wallet.wallet} links={links} />
         )}
       </div>
       {!wallet ? (
@@ -219,58 +281,82 @@ function WalletCard({ wallet }: { wallet: ReadWalletReturnType | undefined }) {
         <p>This owner has no policy wallet.</p>
       ) : (
         <>
-          <dl className="metrics">
-            <Metric label="Balance" value={`${usdc(wallet.balance)} USDC`} />
-            <Metric
-              label="Premium used / budget"
-              value={`${usdc(wallet.premium)} / ${usdc(wallet.limits.epochPremiumBudget)} USDC`}
-            />
-            <Metric
-              label="Agent used / allowance"
-              value={`${usdc(wallet.agentPremium)} / ${usdc(wallet.limits.agentAllowance)} USDC`}
-            />
-            <Metric
-              label="Max premium rate"
-              value={`${units.bpsToPercent(wallet.limits.maxPremiumRateBps)}%`}
-            />
-            <Metric
-              label="Default cap per model"
-              value={`${wallet.limits.defaultCoverUnits} units per epoch`}
-            />
+          <dl className="accountFigures">
+            <Metric label="Balance" value={usdc(wallet.balance) + ' USDC'} />
             <Metric label="Agent expiry" value={dateTime(wallet.agentExpiry)} />
           </dl>
-          {wallet.feeds.length > 0 && (
-            <details className="section">
-              <summary>Model caps and usage</summary>
-              <ul className="historyList">
-                {wallet.feeds.map((feed) => (
-                  <li key={feed.feed}>
-                    <span title={feed.feed} className="mono">
-                      {short(feed.feed)}
-                    </span>
-                    <strong className="figure">
-                      {feed.usedThisEpoch.toString()} / {feed.cap.toString()}{' '}
-                      units{feed.explicit ? ' · override' : ''}
-                    </strong>
-                  </li>
+          <h3>Limits</h3>
+          <p>You set these. The agent can’t change them.</p>
+          <div className="limitGrid">
+            <LimitMeter
+              label="Premium budget"
+              used={wallet.premium}
+              limit={wallet.limits.epochPremiumBudget}
+            />
+            <LimitMeter
+              label="Agent allowance"
+              used={wallet.agentPremium}
+              limit={wallet.limits.agentAllowance}
+            />
+            <div>
+              Max premium rate
+              <strong>
+                {units.bpsToPercent(wallet.limits.maxPremiumRateBps)}% of payout
+              </strong>
+            </div>
+            <div>
+              Default model cap
+              <strong>
+                {wallet.limits.defaultCoverUnits.toString()} units
+              </strong>
+            </div>
+          </div>
+          <h3>Model caps</h3>
+          <ScrollableTable label="Model caps">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Bought</th>
+                  <th>Cap</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wallet.feeds.map((row) => (
+                  <tr key={row.feed}>
+                    <td>
+                      {models.get(row.feed.toLowerCase()) ??
+                        'Model unavailable'}{' '}
+                      {row.explicit && (
+                        <span className="pill unsettled">Custom</span>
+                      )}
+                    </td>
+                    <td>{row.usedThisEpoch.toString()}</td>
+                    <td>{row.cap.toString()}</td>
+                  </tr>
                 ))}
-              </ul>
-            </details>
-          )}
+              </tbody>
+            </table>
+          </ScrollableTable>
         </>
       )}
     </section>
   )
 }
-
-function VaultCard({ vault }: { vault: ReadVaultReturnType | undefined }) {
+function VaultCard({
+  vault,
+  models,
+  links,
+}: CardContext & { vault: ReadVaultReturnType | undefined }) {
   return (
-    <section className="panel">
+    <section className="panel portfolioCard">
       <div className="panelHeading">
         <h2>Underwriting vault</h2>
-        {vault?.vault && vault.vault !== zeroAddress && (
+        {vault && vault.vault !== zeroAddress && (
           <span
-            className={vault.salesPaused ? 'pill pillWarn' : 'pill pillSale'}
+            className={
+              vault.salesPaused ? 'pill pillWarn' : 'pill salesEnabled'
+            }
           >
             {vault.salesPaused ? 'Sales paused' : 'Sales enabled'}
           </span>
@@ -282,40 +368,48 @@ function VaultCard({ vault }: { vault: ReadVaultReturnType | undefined }) {
         <p>This owner has no underwriting vault.</p>
       ) : (
         <>
-          <dl className="metrics">
-            <Metric label="Vault" value={short(vault.vault)} />
+          <ContractAddress address={vault.vault} links={links} />
+          <dl className="accountFigures">
             <Metric
               label="Available capital"
-              value={`${usdc(vault.availableCapital)} USDC`}
-            />
-            <Metric
-              label="Total locked"
-              value={`${usdc(vault.totalLocked)} USDC`}
+              value={usdc(vault.availableCapital) + ' USDC'}
             />
             <Metric
               label="Pricer expiry"
               value={dateTime(vault.pricerExpiry)}
             />
           </dl>
-          {vault.feeds.length > 0 && (
-            <details className="section">
-              <summary>Risk limits by model</summary>
-              <ul className="historyList">
-                {vault.feeds.map((feed) => (
-                  <li key={feed.feed}>
-                    <span title={feed.feed} className="mono">
-                      {short(feed.feed)}
-                    </span>
-                    <strong className="figure">
-                      {usdc(feed.locked)} / {usdc(feed.limits.maxExposure)} USDC
-                      · {units.bpsToPercent(feed.limits.minPremiumRateBps)}%
-                      floor
-                    </strong>
-                  </li>
+          <LimitMeter
+            label="Locked for payouts"
+            used={vault.totalLocked}
+            limit={vault.balance}
+          />
+          <h3>Risk limits by model</h3>
+          <ScrollableTable label="Risk limits by model">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Locked / max exposure</th>
+                  <th>Min premium</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vault.feeds.map((row) => (
+                  <tr key={row.feed}>
+                    <td>
+                      {models.get(row.feed.toLowerCase()) ??
+                        'Model unavailable'}
+                    </td>
+                    <td>
+                      {usdc(row.locked)} / {usdc(row.limits.maxExposure)}
+                    </td>
+                    <td>{units.bpsToPercent(row.limits.minPremiumRateBps)}%</td>
+                  </tr>
                 ))}
-              </ul>
-            </details>
-          )}
+              </tbody>
+            </table>
+          </ScrollableTable>
         </>
       )}
     </section>
