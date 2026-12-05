@@ -4,6 +4,7 @@ import { isAddress } from 'viem'
 
 import { pgTrail, readLocalTopics } from '@vane/mcp/shared'
 import {
+  type AgentProfile,
   type Decision,
   type DecisionTrailEntry,
   readDecisionProfile,
@@ -12,14 +13,15 @@ import {
   type Vane,
 } from '@vane/sdk'
 
+import { type DecisionIdentity, identityFromProfile } from './decisionIdentity'
 import { webDatabase } from './webDatabase'
 
-export type AgentDecision = Omit<DecisionTrailEntry, 'message'> & {
-  readonly message: Decision
-  readonly topicId: string
-  readonly agent: string
-  readonly source: 'HCS' | 'Local trail'
-}
+export type AgentDecision = Omit<DecisionTrailEntry, 'message'> &
+  DecisionIdentity & {
+    readonly message: Decision
+    readonly topicId: string
+    readonly role: Decision['role']
+  }
 
 export function featuredAgents(): string[] {
   return [
@@ -32,87 +34,135 @@ export function featuredAgents(): string[] {
   ]
 }
 
-/** Read the latest public decisions from a lookup or the configured featured agents. */
+/** Resolve identity independently of how many recent decisions a topic has. */
+export async function readAgentIdentity(
+  sdk: Vane,
+  agent: string,
+  localTopicId?: string,
+): Promise<{
+  identity: DecisionIdentity
+  profile?: AgentProfile | undefined
+  entries?: AsyncIterable<DecisionTrailEntry>
+}> {
+  const signal = AbortSignal.timeout(8_000)
+  let profile: AgentProfile | undefined
+  if (sdk.client.network === 'local') {
+    const pool = await webDatabase()
+    if (!pool) throw new Error('Local trails need Postgres.')
+    const topicId =
+      localTopicId ??
+      (
+        await readLocalTopics(pool, {
+          market: sdk.client.deployment.market,
+          agent,
+        })
+      )[0]?.topicId
+    const topic = { agent, source: 'Local trail', verified: false } as const
+    if (!topicId) return { identity: topic }
+    const trail = pgTrail(
+      pool,
+      async () => (await sdk.client.publicClient.getBlock()).timestamp,
+    )
+    for await (const entry of trail.read(topicId, { order: 'asc', signal })) {
+      if (entry.sequence === 1n && entry.message.kind === 'profile')
+        profile = entry.message
+      break
+    }
+    return {
+      identity: identityFromProfile({ ...topic, topicId }, profile),
+      profile,
+      entries: trail.read(topicId, { order: 'desc', signal }),
+    }
+  }
+  if (!sdk.mirror) throw new Error('The Mirror Node is unavailable.')
+  const topic = await readVerifiedDecisionTopic(sdk.mirror, { agent, signal })
+  const base = {
+    agent,
+    source: 'HCS',
+    verified: topic.status === 'verified',
+  } as const
+  if (topic.status === 'unpublished') return { identity: base }
+  const { topicId } = topic
+  const identity = { ...base, topicId }
+  if (!identity.verified) return { identity }
+  const result = await readDecisionProfile(sdk.mirror, { topicId })
+  if (result.status !== 'ready') return { identity }
+  profile = result.profile
+  return {
+    identity: identityFromProfile(identity, profile),
+    profile,
+    entries: readDecisionTrail(sdk.mirror, { topicId, order: 'desc', signal }),
+  }
+}
+
+/** Read public decisions and sidebar identities even for agents without recent entries. */
 export async function readAgentDecisions(
   sdk: Vane,
   agent: string | undefined,
   limit: number,
-): Promise<{ entries: AgentDecision[]; notice?: string }> {
+): Promise<{
+  entries: AgentDecision[]
+  agents: DecisionIdentity[]
+  notice?: string
+}> {
+  const empty = { entries: [], agents: [] }
   if (agent && !isAddress(agent) && !/^0\.0\.[1-9]\d*$/.test(agent))
-    return { entries: [], notice: 'Enter a Hedera account ID or EVM address.' }
-
-  const featured = featuredAgents()
-  const signal = AbortSignal.timeout(8_000)
-  const options = { order: 'desc', signal } as const
+    return { ...empty, notice: 'Enter a Hedera account ID or EVM address.' }
   try {
-    if (sdk.client.network === 'local') {
-      const pool = await webDatabase()
-      if (!pool) return { entries: [], notice: 'Local trails need Postgres.' }
-      const trail = pgTrail(
-        pool,
-        async () => (await sdk.client.publicClient.getBlock()).timestamp,
-      )
-      const topics = await readLocalTopics(pool, {
-        market: sdk.client.deployment.market,
-        ...(agent ? { agent } : {}),
-      })
-      const selected =
-        agent || !featured.length
-          ? topics
-          : topics.filter((topic) =>
-              featured.some((id) => id.toLowerCase() === topic.agent),
-            )
-      const entries = await Promise.all(
-        selected.map(({ topicId, agent }) =>
-          collect(
-            trail.read(topicId, options),
-            { topicId, agent, source: 'Local trail' },
-            limit,
-          ),
-        ),
-      )
-      return { entries: merge(entries, limit) }
-    }
-
-    const { mirror } = sdk
-    if (!mirror)
-      return { entries: [], notice: 'The Mirror Node is unavailable.' }
-    const accounts = agent ? [agent] : featured
+    const local = sdk.client.network === 'local'
+    const configured = featuredAgents()
+    const pool = local ? await webDatabase() : undefined
+    if (local && !pool)
+      return { ...empty, notice: 'Local trails need Postgres.' }
+    if (!local && !sdk.mirror)
+      return { ...empty, notice: 'The Mirror Node is unavailable.' }
+    const topics = pool
+      ? await readLocalTopics(pool, { market: sdk.client.deployment.market })
+      : []
+    const accounts = [
+      ...new Set([
+        ...configured,
+        ...(agent
+          ? [agent]
+          : configured.length
+            ? []
+            : topics.map((t) => t.agent)),
+      ]),
+    ]
     const results = await Promise.allSettled(
       accounts.map(async (account) => {
-        const topic = await readVerifiedDecisionTopic(mirror, {
-          agent: account,
-          signal,
-        })
-        if (topic.status !== 'verified') return []
-        const { topicId } = topic
-        const profile = await readDecisionProfile(mirror, { topicId })
-        if (profile.status !== 'ready') return []
-        return collect(
-          readDecisionTrail(mirror, { topicId, ...options }),
-          {
-            topicId,
-            agent: account,
-            source: 'HCS',
-          },
-          limit,
-          profile.profile,
+        const topic = topics.find(
+          (t) => t.agent.toLowerCase() === account.toLowerCase(),
         )
+        const { identity, entries, profile } = await readAgentIdentity(
+          sdk,
+          account,
+          topic?.topicId,
+        )
+        const topicId = identity.topicId
+        const decisions =
+          entries && topicId && (!agent || account === agent)
+            ? await collect(entries, { ...identity, topicId }, limit, profile)
+            : []
+        return { identity, decisions }
       }),
     )
-    const entries = merge(
-      results.flatMap((result) =>
-        result.status === 'fulfilled' ? [result.value] : [],
-      ),
-      limit,
+    const groups = results.flatMap((result) =>
+      result.status === 'fulfilled' ? [result.value] : [],
     )
-    const notice = results.some((result) => result.status === 'rejected')
-      ? 'Some decision trails are temporarily unavailable.'
-      : undefined
-    return { entries, ...(notice ? { notice } : {}) }
+    return {
+      entries: merge(
+        groups.map((group) => group.decisions),
+        limit,
+      ),
+      agents: groups.map((group) => group.identity),
+      ...(results.some((result) => result.status === 'rejected') && {
+        notice: 'Some decision trails are temporarily unavailable.',
+      }),
+    }
   } catch {
     return {
-      entries: [],
+      ...empty,
       notice: 'The decision trail is temporarily unavailable.',
     }
   }
@@ -120,7 +170,7 @@ export async function readAgentDecisions(
 
 async function collect(
   entries: AsyncIterable<DecisionTrailEntry>,
-  topic: Pick<AgentDecision, 'source' | 'agent' | 'topicId'>,
+  topic: DecisionIdentity & { topicId: string },
   limit: number,
   profile?: Pick<Decision, 'uaid' | 'role'>,
 ) {
@@ -133,7 +183,12 @@ async function collect(
         (message.uaid !== profile.uaid || message.role !== profile.role))
     )
       continue
-    decisions.push({ ...entry, ...topic, message })
+    decisions.push({
+      ...entry,
+      ...topic,
+      role: profile?.role ?? message.role,
+      message,
+    })
     if (decisions.length === limit) break
   }
   return decisions
