@@ -86,7 +86,14 @@ export function OfferBoard({
                     <td className="figure" title={offer.vault}>
                       {short(offer.vault)}
                     </td>
-                    <td className="figure">{usdc(offer.strike)}</td>
+                    <td className="figure">
+                      <Link
+                        href={`/market?feed=${offer.feed}&strike=${offer.strike}#epoch-comparisons`}
+                        aria-label={`Compare strike ${usdc(offer.strike)} USDC with historical averages`}
+                      >
+                        {usdc(offer.strike)}
+                      </Link>
+                    </td>
                     <td className="figure">{usdc(offer.ceiling)}</td>
                     <td className="figure">{usdc(offer.premiumPerUnit)}</td>
                     <td>

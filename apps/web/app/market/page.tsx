@@ -15,7 +15,10 @@ import { webRuntime } from '../../lib/webRuntime'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Market' }
 
-type Search = { readonly feed?: string | string[] }
+type Search = {
+  readonly feed?: string | string[]
+  readonly strike?: string | string[]
+}
 
 export default async function Market({
   searchParams,
@@ -64,23 +67,32 @@ async function MarketData({
     ])
     const selectedFeed = feeds.find(({ feed }) => feed === query)?.feed
     const active = selectedFeed ?? feeds[0]?.feed
-    const [board, averages] = await Promise.all([
+    const duration = epoch.coverEnd - epoch.coverStart
+    const priorPeriods = epoch.epoch < 2n ? epoch.epoch : 2n
+    const fromSec =
+      head.timestamp < epoch.saleStart
+        ? 0n
+        : epoch.saleStart - priorPeriods * duration
+    const [board, averages, history] = await Promise.all([
       sdk.read.board({ epoch: epoch.epoch }),
       active
         ? sdk.read.epochAverages({ feed: active }).catch(() => undefined)
+        : undefined,
+      active
+        ? readFeedHistory(sdk.client, { feed: active, fromSec }).catch(
+            () => undefined,
+          )
         : undefined,
     ])
     const offers = board.groups.flatMap(({ vault, offers }) =>
       offers.map((offer) => ({ ...offer, vault })),
     )
     const live = offers.filter(({ live }) => live)
-    const history =
-      active && averages
-        ? await readFeedHistory(sdk.client, {
-            feed: active,
-            fromSec: averages.historyStartSec,
-          }).catch(() => undefined)
-        : undefined
+    const strike = offers.find(
+      (offer) =>
+        offer.feed === selectedFeed &&
+        offer.strike.toString() === search.strike,
+    )?.strike
 
     return (
       <>
@@ -113,6 +125,7 @@ async function MarketData({
           active={active}
           history={history}
           averages={averages}
+          strike={strike}
         />
       </>
     )

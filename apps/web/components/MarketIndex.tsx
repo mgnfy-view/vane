@@ -17,11 +17,13 @@ export function MarketIndex({
   feeds,
   active,
   history,
+  strike,
   averages,
 }: {
   readonly feeds: ReadFeedsReturnType
   readonly active: Address | undefined
   readonly history: ReadFeedHistoryReturnType | undefined
+  readonly strike: bigint | undefined
   readonly averages: ReadEpochAveragesReturnType | undefined
 }): ReactNode {
   const model = feeds.find(({ feed }) => feed === active)
@@ -127,22 +129,25 @@ export function MarketIndex({
           )}
         </figure>
       </div>
-      <EpochComparisons averages={averages} />
+      <EpochComparisons averages={averages} strike={strike} />
     </section>
   )
 }
 
 function EpochComparisons({
+  strike,
   averages,
 }: {
+  strike: bigint | undefined
   averages: ReadEpochAveragesReturnType | undefined
 }) {
   return (
-    <div className="panel epochComparisons">
+    <div id="epoch-comparisons" className="panel epochComparisons">
       <h3>Completed epochs</h3>
       <p className="small muted">
-        Cover averages are time-weighted. Strikes are set as offsets from the
-        sale-open index.
+        {strike === undefined
+          ? 'Select a strike on the offer board to compare it with historical cover averages.'
+          : 'Historical time-weighted cover averages against the selected offer strike.'}
       </p>
       {!averages && (
         <p className="small">Epoch averages are temporarily unavailable.</p>
@@ -154,73 +159,48 @@ function EpochComparisons({
       )}
       {averages && averages.rows.length > 0 && (
         <ol>
-          {averages.rows.map(
-            ({ epoch, saleOpenPriceUsdc, averagePriceUsdc, payout }) => {
-              const max = Math.max(
-                Number(saleOpenPriceUsdc),
-                Number(averagePriceUsdc),
-              )
-              const width = (value: bigint) =>
-                Math.round((1000 * Number(value)) / (max || 1))
-              const moveBps =
-                saleOpenPriceUsdc > 0n
-                  ? ((averagePriceUsdc - saleOpenPriceUsdc) * 10_000n) /
-                    saleOpenPriceUsdc
-                  : undefined
-              return (
-                <li key={epoch.toString()}>
-                  <div className="decisionHeading">
-                    <strong>Epoch {epoch.toString()}</strong>
-                    {moveBps !== undefined && (
-                      <span className="figure">
-                        {moveBps > 0n ? '+' : ''}
-                        {Number(moveBps) / 100}%
-                      </span>
-                    )}
+          {averages.rows.map(({ epoch, averagePriceUsdc }) => {
+            const maximum =
+              Number(
+                strike !== undefined && strike > averagePriceUsdc
+                  ? strike
+                  : averagePriceUsdc,
+              ) || 1
+            return (
+              <li key={epoch.toString()}>
+                <strong>Epoch {epoch.toString()}</strong>
+                <dl className="comparisonBars">
+                  <div>
+                    <dt>Cover average</dt>
+                    <dd>
+                      <meter
+                        min={0}
+                        max={maximum}
+                        value={Number(averagePriceUsdc)}
+                        aria-hidden
+                      />
+                      <span>{usdc(averagePriceUsdc)} USDC</span>
+                    </dd>
                   </div>
-                  <dl className="comparisonBars">
+                  {strike !== undefined && (
                     <div>
-                      <dt>Sale-open index</dt>
+                      <dt>Selected offer strike</dt>
                       <dd>
                         <meter
                           min={0}
-                          max={1000}
-                          value={width(saleOpenPriceUsdc)}
+                          max={maximum}
+                          value={Number(strike)}
                           aria-hidden
                         />
-                        <span>{usdc(saleOpenPriceUsdc)} USDC</span>
+                        <span>{usdc(strike)} USDC</span>
                       </dd>
                     </div>
-                    <div>
-                      <dt>Cover average</dt>
-                      <dd>
-                        <meter
-                          min={0}
-                          max={1000}
-                          value={width(averagePriceUsdc)}
-                          aria-hidden
-                        />
-                        <span>{usdc(averagePriceUsdc)} USDC</span>
-                      </dd>
-                    </div>
-                  </dl>
-                  {payout && (
-                    <p className="small">
-                      Payouts: {payout.positions}{' '}
-                      {payout.positions === 1 ? 'position' : 'positions'} ·{' '}
-                      {usdc(payout.amountUsdc)} USDC
-                    </p>
                   )}
-                </li>
-              )
-            },
-          )}
+                </dl>
+              </li>
+            )
+          })}
         </ol>
-      )}
-      {averages?.payoutUnavailable && (
-        <p className="small muted">
-          Settlement totals are temporarily unavailable.
-        </p>
       )}
     </div>
   )

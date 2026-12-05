@@ -497,8 +497,8 @@ export async function smokeShared(parameters: {
       'Skip decision is missing its analysis',
     )
     const averages = await firstSdk.read.epochAverages({ feed: feedA })
-    assert.equal(averages.rows[0]?.saleOpenPriceUsdc, BigInt(priceA))
-    assert(averages.rows[0]?.payout && averages.rows[0].payout.amountUsdc > 0n)
+    assert.equal(averages.rows[0]?.epoch, BigInt(epoch))
+    assert((averages.rows[0]?.averagePriceUsdc ?? 0n) > BigInt(priceA))
     assert(
       buyerMemory.outcomes.some(
         (row) =>
@@ -538,8 +538,8 @@ export async function smokeShared(parameters: {
     })
     assert(market.ok, `Market returned ${market.status}`)
     assert(
-      (await market.text()).includes('Payouts:'),
-      'Market is missing the epoch payout total',
+      (await market.text()).includes('Cover average'),
+      'Market is missing the completed cover average',
     )
   } finally {
     await Promise.all(clients.map((connection) => connection.close()))
