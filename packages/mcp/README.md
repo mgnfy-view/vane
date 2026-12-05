@@ -11,6 +11,27 @@ One shared Streamable HTTP endpoint serves buyers and underwriters. Every reques
 
 For `pnpm dev:local`, connect a disposable browser account to the printed Anvil RPC and fund the owner under **Dev tools → Airdrop** in the web app before setup. The local market starts empty. The smoke commands create their own owners and offers.
 
+### Codex
+
+Use one Codex entry per role. Both entries point at the same MCP URL, and Codex uses each entry's name in tool calls. Add the following to your Codex `config.toml`. For Testnet, replace the URL in both entries with the Testnet MCP URL.
+
+```toml
+[mcp_servers.vane-buyer]
+url = "http://127.0.0.1:3000/api/mcp"
+scopes = ["vane", "vane:buyer", "offline_access"]
+
+[mcp_servers.vane-underwriter]
+url = "http://127.0.0.1:3000/api/mcp"
+scopes = ["vane", "vane:underwriter", "offline_access"]
+```
+
+With Vane running, sign in to each entry you want to use. You can use the same owner wallet for both roles. Codex saves the OAuth grant per entry, so sign in again after changing an entry's name.
+
+```sh
+codex mcp login vane-buyer
+codex mcp login vane-underwriter
+```
+
 ## Optional Testnet agent identity
 
 After authorizing and funding the delegate, ask the agent to call `setup_agent_identity`. The delegate pays for the HCS decision topic. Open the approval link and sign the ERC-8004 mint from the owner wallet. Call setup again to confirm the mint, publish the first HCS profile, and set the delegate’s account memo. If needed, pass the owner approval’s `transactionHash` from the wallet or explorer. `get_connection` shows the registered ID and topic.
