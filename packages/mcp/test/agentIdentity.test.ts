@@ -153,14 +153,23 @@ test('rejects a foreign approval receipt and writes no HCS profile', async () =>
   expect(session.state().pending?.confirmation).toBeUndefined()
 })
 
-test('refuses bootstrap without an authorized signer and on local Anvil', async () => {
+test('refuses registry bootstrap without an authorized signer', async () => {
   const session = fixture('buyer')
   session.expire()
   await expect(session.connection().setup()).rejects.toMatchObject({
     code: 'identityDelegateInactive',
   })
   expect(session.identityTopic).not.toHaveBeenCalled()
-  expect(() => session.connection('local')).toThrow('Hedera Testnet')
+})
+
+test('refuses local identity setup when the fork is missing the registry', async () => {
+  const session = fixture('buyer')
+  await expect(session.connection('local').setup()).rejects.toMatchObject({
+    code: 'identityRegistryMissing',
+  })
+  expect(session.approve).not.toHaveBeenCalled()
+  expect(session.identityTopic).not.toHaveBeenCalled()
+  expect(session.state()).toEqual({})
 })
 
 function fixture(role: 'buyer' | 'underwriter') {
@@ -216,7 +225,7 @@ function fixture(role: 'buyer' | 'underwriter') {
   }
 
   const publicClient = {
-    getChainId: async () => 296,
+    getCode: async () => '0x',
     getBlock: async () => ({ number: 100n, timestamp: 1000n }),
     readContract: async ({ functionName }: { functionName: string }) =>
       functionName === 'ownerOf' ? owner : uri,
@@ -292,7 +301,13 @@ function fixture(role: 'buyer' | 'underwriter') {
         mcpUrl: 'http://127.0.0.1:8791/mcp',
         sdk: {
           ...sdk,
-          client: { ...sdk.client, publicClient },
+          client: {
+            ...sdk.client,
+            publicClient: {
+              ...publicClient,
+              getChainId: async () => sdk.client.chain.id,
+            },
+          },
         } as unknown as Vane,
         delegate: { address: delegate, identityTopic, sign: vi.fn() },
         readManagedAccount: async () => ({

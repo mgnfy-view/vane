@@ -2,8 +2,8 @@ import { PrivateKey } from '@hiero-ledger/sdk'
 import { type Address, type Hash } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
-import { createVane, type Vane, VaneError } from '@vane/sdk'
-import { createHcs, type Decision, type Hcs } from '@vane/sdk/hcs'
+import { createVane, type DecisionTrail, type Vane, VaneError } from '@vane/sdk'
+import { createHcs, type Hcs } from '@vane/sdk/hcs'
 
 import { publishApproval } from './ownerApprovals.js'
 import { type Config } from './readConfig.js'
@@ -39,13 +39,10 @@ export type Runtime = {
     | undefined
   /** Optional HCS identity using the same agent key. */
   readonly audit: Audit | undefined
-  /** Publish a shared Testnet decision via the private signer. */
-  readonly sharedAudit?: (
-    topicId: string,
-    message: Decision,
-  ) => Promise<{ transactionId: string; sequence?: bigint }>
-  /** Optional Testnet ERC-8004 bootstrap for this shared connection. */
+  /** Optional identity bootstrap for this shared connection. */
   readonly agentIdentity?: ReturnType<typeof createAgentIdentity>
+  /** Decision publication and history for this environment. */
+  readonly decisionTrail?: DecisionTrail
   /** Persistence scoped to this authenticated playbook connection. */
   readonly playbook?: ReturnType<typeof playbookStore>
   /** Bind a shared write to an idempotent request before executing a tool. */

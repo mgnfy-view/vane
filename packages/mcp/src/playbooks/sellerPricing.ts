@@ -7,6 +7,7 @@ import { type Runtime } from '../createRuntime.js'
 import { readManagedVault } from '../managedContracts.js'
 import { address, uint, uint128 } from '../schemas.js'
 import { readPlaybookClock } from './clock.js'
+import { trailForecast } from './decisionData.js'
 import { basis, ceilDiv, forecast, min, pricePremium } from './scenarios.js'
 
 const oneUsdc = 1_000_000n
@@ -30,7 +31,12 @@ export const deskSettings = z.strictObject({
 export const priceOffersInput = deskSettings.extend({
   epoch: uint,
   scenarios: forecast,
-  validitySec: z.number().int().min(1).max(3600).default(300),
+  validitySec: z.number().int().min(1).max(2_592_000).optional(),
+  strikeOffsetsBps: z
+    .array(uint128.refine((value) => value > 0n && value <= basis))
+    .min(1)
+    .max(3)
+    .optional(),
 })
 
 /** Resolve settings and compute seller terms without sending a transaction. */
@@ -46,6 +52,7 @@ export async function priceOffers(
     payoutStdDevMultiplierBps,
     capitalCostUsdc = 0n,
     strikeOverridesUsdc,
+    strikeOffsetsBps,
     pause,
     validitySec,
   } = input
@@ -98,7 +105,7 @@ export async function priceOffers(
             feed,
             timestampSec: sale.saleStart,
           })
-          return defaultStrikes(saleStartPriceUsdc)
+          return defaultStrikes(saleStartPriceUsdc, strikeOffsetsBps)
         })())
       terms = [...new Set(strikes)].map((strikeUsdc) => ({
         strikeUsdc,
@@ -115,7 +122,10 @@ export async function priceOffers(
     if (published.length + unused.length > maxOffers) throw offerCapReached()
     terms = await playbook.prepareGrid(epoch, feed, terms, existing.length > 0)
   }
-  const expirySec = min(sale.coverStart, nowSec + BigInt(validitySec))
+  const expirySec =
+    validitySec === undefined
+      ? sale.coverStart
+      : min(sale.coverStart, nowSec + BigInt(validitySec))
   const availableExposure = min(
     vault.availableCapital,
     model.limits.maxExposure - min(model.locked, model.limits.maxExposure),
@@ -141,8 +151,22 @@ export async function priceOffers(
         availableExposure >= term.ceilingUsdc - term.strikeUsdc,
     }
   })
+  const pricingId = await playbook.putPricing({
+    epoch,
+    feed,
+    data: {
+      f: trailForecast(scenarios),
+      l: payoutStdDevMultiplierBps.toString(),
+      q: offers.map(({ strikeUsdc, ceilingUsdc, premiumUsdc }) => [
+        strikeUsdc.toString(),
+        ceilingUsdc.toString(),
+        premiumUsdc.toString(),
+      ]),
+    },
+  })
   return {
     status: 'priced',
+    pricingId,
     epoch,
     saleStartPriceUsdc,
     payoutStdDevMultiplierBps,
@@ -191,9 +215,32 @@ export async function requirePublishedGrid(
     )
 }
 
-function defaultStrikes(reference: bigint) {
-  return [12_000n, 14_000n, 16_000n].map(
-    (factor) => ceilDiv(reference * factor, basis * oneUsdc) * oneUsdc,
+/** Key the published forecast to its exact epoch and per-unit terms. */
+export function offerViewKey(
+  epoch: bigint,
+  offer: {
+    feed: Address
+    strikeUsdc: bigint
+    ceilingUsdc: bigint
+    premiumUsdc: bigint
+  },
+) {
+  return [
+    epoch,
+    offer.feed.toLowerCase(),
+    offer.strikeUsdc,
+    offer.ceilingUsdc,
+    offer.premiumUsdc,
+  ].join(':')
+}
+
+function defaultStrikes(
+  reference: bigint,
+  offsets: readonly bigint[] = [2000n, 4000n, 6000n],
+) {
+  const tick = reference < 10n * oneUsdc ? 10_000n : oneUsdc
+  return offsets.map(
+    (offset) => ceilDiv(reference * (basis + offset), basis * tick) * tick,
   )
 }
 

@@ -22,12 +22,18 @@ import { readIdentityConfirmation } from './readIdentityConfirmation.js'
 
 type Pending = NonNullable<IdentityState['pending']>
 
-/** Optional ERC-8004 bootstrap for one authenticated Testnet owner and role. */
+/** ERC-8004 bootstrap for one authenticated owner and role. */
 export function createAgentIdentity(parameters: {
   readonly sdk: Vane
   readonly owner: Address
   readonly role: 'buyer' | 'underwriter'
-  readonly delegate: Awaited<ReturnType<typeof delegateClient>>
+  readonly delegate: Pick<
+    Awaited<ReturnType<typeof delegateClient>>,
+    'address' | 'identityTopic'
+  > &
+    Partial<
+      Pick<Awaited<ReturnType<typeof delegateClient>>, 'sign' | 'decision'>
+    >
   readonly mcpUrl: string
   readonly store: ReturnType<typeof agentIdentityStore>
   readonly readManagedAccount: () => Promise<{
@@ -52,10 +58,6 @@ export function createAgentIdentity(parameters: {
     approve,
   } = parameters
   const { publicClient: client, network, chain } = sdk.client
-  if (network !== 'testnet' || chain.id !== 296)
-    throw new VaneError('Agent identities are available on Hedera Testnet.', {
-      code: 'identityNetwork',
-    })
 
   async function readIdentity(agentId: string): Promise<string> {
     const args = [BigInt(agentId)] as const
@@ -88,7 +90,7 @@ export function createAgentIdentity(parameters: {
       profile: {
         v: 1,
         kind: 'profile',
-        uaid: `eip155:296:${agentIdentityRegistry}:${agentId}`,
+        uaid: `eip155:${chain.id}:${agentIdentityRegistry}:${agentId}`,
         agentId,
         role,
         ...(previousTopic && previousTopicClosedAt
@@ -127,9 +129,17 @@ export function createAgentIdentity(parameters: {
       return store.run(async (state, save) => {
         if ((await client.getChainId()) !== chain.id)
           throw new VaneError(
-            'Select the Hedera Testnet relay for identity setup.',
+            'Select the configured chain for identity setup.',
             { code: 'identityNetwork' },
           )
+        if (network === 'local') {
+          const code = await client.getCode({ address: agentIdentityRegistry })
+          if (!code || code === '0x')
+            throw new VaneError(
+              'The Anvil fork is missing the ERC-8004 registry.',
+              { code: 'identityRegistryMissing' },
+            )
+        }
         const { current } = state
         const [managed, block] = await Promise.all([
           readManagedAccount(),
@@ -231,7 +241,10 @@ export function createAgentIdentity(parameters: {
                 approval: { ...approval, scanFromBlock: result.scanFromBlock },
               })
             const deadline = BigInt(approval.deadlineSec)
-            const now = BigInt(Math.floor(Date.now() / 1000))
+            const now =
+              network === 'local'
+                ? block.timestamp
+                : BigInt(Math.floor(Date.now() / 1000))
             // Give recently expired links time to appear in the relay's indexed logs.
             if (
               result.searchPending ||
@@ -308,12 +321,16 @@ export function createAgentIdentity(parameters: {
           pending.approval?.agentUri ??
           encodeAgentIdentityUri({
             role,
+            ...(network === 'local' ? { chainId: 31337 } : {}),
             mcpUrl,
             topicId,
             account: pending.account,
             delegate: pending.delegate,
           })
-        const now = BigInt(Math.floor(Date.now() / 1000))
+        const now =
+          network === 'local'
+            ? block.timestamp
+            : BigInt(Math.floor(Date.now() / 1000))
         // Keep the same signed link during its validity window and its original event search boundary thereafter.
         const deadline = BigInt(pending.approval?.deadlineSec ?? '0')
         const deadlineSec = deadline > now ? deadline : now + 600n

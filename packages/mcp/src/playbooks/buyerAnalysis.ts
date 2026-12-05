@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { type Address } from 'viem'
 
 import { type Order, type Vane, VaneError } from '@vane/sdk'
@@ -5,6 +7,7 @@ import { type Order, type Vane, VaneError } from '@vane/sdk'
 import { type Runtime } from '../createRuntime.js'
 import { readManagedWallet } from '../managedContracts.js'
 import { requireBuyerWindow } from './clock.js'
+import { buyerTrailData } from './decisionData.js'
 import { basis, type Forecast, max, min, payout } from './scenarios.js'
 
 type Wallet = Awaited<ReturnType<Vane['read']['wallet']>>
@@ -54,19 +57,58 @@ export async function analyzeCover(
   const estimate = (legs: Leg[]) =>
     evaluate(legs, { epoch, wallet, model, scenarios, expectedUsageUnits })
   const best = selectCandidates(offers, uncoveredUnits, estimate, wallet, model)
-  const candidates = []
-  for (const [kind, candidate] of best) {
-    const expirySec = candidate.legs.reduce(
+  const candidates = [...best].map(([kind, { legs, ...metrics }]) => ({
+    kind,
+    candidateId: randomUUID(),
+    ...metrics,
+    expirySec: legs.reduce(
       (end, { offer }) => min(end, offer.validUntil),
       min(clock.cutoffSec, clock.nowSec + 300n),
-    )
-    const { legs: _legs, ...metrics } = candidate
-    const { epochPremiumBudget, agentAllowance, maxPremiumRateBps } =
-      wallet.limits
-    const candidateId = await playbook.putCandidate(
-      {
-        orders: metrics.orders,
-        expirySec,
+    ),
+  }))
+  const { legs: _legs, ...skipMetrics } = estimate([])
+  const skip = {
+    kind: 'skip' as const,
+    candidateId: randomUUID(),
+    ...skipMetrics,
+  }
+  const results = [...candidates, skip]
+  const analysisId = randomUUID()
+  const { epochPremiumBudget, agentAllowance, maxPremiumRateBps } =
+    wallet.limits
+  await playbook.putAnalysis({
+    id: analysisId,
+    payload: {
+      epoch,
+      feed,
+      expectedUsageUnits,
+      scenarios,
+      candidates: results.map(
+        ({
+          kind,
+          candidateId,
+          premiumUsdc,
+          expectedPayoutUsdc,
+          expectedNetValueUsdc,
+          worstScenarioBillUsdc,
+          limitFit,
+        }) => ({
+          kind,
+          candidateId,
+          premiumUsdc,
+          expectedPayoutUsdc,
+          expectedNetValueUsdc,
+          worstScenarioBillUsdc,
+          limitFit,
+        }),
+      ),
+    },
+    candidates: candidates.map((candidate) => ({
+      id: candidate.candidateId,
+      selection: {
+        analysisId,
+        orders: candidate.orders,
+        expirySec: candidate.expirySec,
         expectedUsageUnits,
         wallet: wallet.wallet,
         premiumLimits: {
@@ -74,12 +116,16 @@ export async function analyzeCover(
           agentAllowance,
           maxPremiumRateBps,
         },
+        auditData: buyerTrailData(scenarios, candidate, results, skip),
       },
-      clock.nowSec,
-    )
-    candidates.push({ kind, candidateId, ...metrics })
-  }
-  const { legs: _legs, ...skip } = estimate([])
+    })),
+    skip: {
+      id: skip.candidateId,
+      epoch,
+      auditData: buyerTrailData(scenarios, skip, results, skip),
+    },
+    expirySec: clock.cutoffSec,
+  })
   return {
     epoch,
     feed,
@@ -87,7 +133,8 @@ export async function analyzeCover(
     alreadyCoveredUnits: model.usedThisEpoch,
     uncoveredUnits,
     failedVaults: board.failedVaults,
-    candidates: [...candidates, { kind: 'skip', candidateId: 'skip', ...skip }],
+    analysisId,
+    candidates: results,
   }
 }
 

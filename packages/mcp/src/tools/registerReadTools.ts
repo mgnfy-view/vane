@@ -1,7 +1,7 @@
 import { encodeAbiParameters, keccak256, zeroAddress } from 'viem'
 import { z } from 'zod'
 
-import { readIndex, readPositions, VaneError } from '@vane/sdk'
+import { readIndex, readPositions, submissionFeeds, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { buildVaultFundingApproval } from '../fundingApprovals.js'
@@ -191,6 +191,23 @@ function publicFeed({
   feed,
   currentPrice,
   observationCount,
+  provider,
+  modelId,
 }: Awaited<ReturnType<Runtime['sdk']['read']['feeds']>>[number]) {
-  return { feed, currentPrice, observationCount }
+  // Publish only recognized labels and provider URLs in agent-facing results.
+  const model = submissionFeeds.find(
+    (entry) => entry.provider === provider && entry.modelId === modelId,
+  )
+  return {
+    feed,
+    currentPrice,
+    observationCount,
+    ...(model
+      ? {
+          provider: model.provider,
+          modelId: model.modelId,
+          pricingUrl: model.pricingUrl,
+        }
+      : {}),
+  }
 }

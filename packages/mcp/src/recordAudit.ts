@@ -1,5 +1,4 @@
-import { readDecisionTopic } from '@vane/sdk'
-import { type Decision } from '@vane/sdk/hcs'
+import { type Decision, encodeAuditMessage, readDecisionTopic } from '@vane/sdk'
 
 import { type Runtime } from './createRuntime.js'
 import { verifiedTopic } from './playbooks/verifiedTopic.js'
@@ -13,22 +12,26 @@ export async function recordAudit(
   | {
       status: 'recorded'
       topicId: string
-      transactionId: string
+      transactionId?: string
       sequence?: bigint
     }
 > {
   const { audit, sdk } = runtime
-  if (runtime.sharedAudit) {
+  const append = runtime.decisionTrail?.append
+  if (append) {
     try {
       const topic = await verifiedTopic(runtime)
       if (!topic) return { status: 'setupRequired' }
       const { topicId, uaid, role } = topic
-      const result = await runtime.sharedAudit(topicId, {
-        v: 1,
-        uaid,
-        role,
-        ...decision,
-      })
+      const result = await append(
+        topicId,
+        fitMessage({
+          v: 1,
+          uaid,
+          role,
+          ...decision,
+        }),
+      )
       return { status: 'recorded', topicId, ...result }
     } catch {
       return { status: 'unconfirmed' }
@@ -48,10 +51,25 @@ export async function recordAudit(
       role: audit.role,
       ...decision,
     }
-    const result = await audit.client.logDecision({ topicId, message })
+    const result = await audit.client.logDecision({
+      topicId,
+      message: fitMessage(message),
+    })
     return { status: 'recorded', topicId, ...result }
   } catch {
     // An audit timeout must not turn a confirmed purchase into a retryable failure.
     return { status: 'unconfirmed' }
+  }
+}
+
+function fitMessage(message: Decision): Decision {
+  try {
+    encodeAuditMessage(message)
+    return message
+  } catch (error) {
+    if (!(error instanceof RangeError) || !message.data) throw error
+    const { data: _data, ...compact } = message
+    encodeAuditMessage(compact)
+    return compact
   }
 }

@@ -1,11 +1,14 @@
 import { z } from 'zod'
 
-import { VaneError } from '@vane/sdk'
+import { type Decision, sellerDecisionData, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
 import { registerSellerPlaybook } from '../playbooks/registerSellerPlaybook.js'
-import { requirePublishedGrid } from '../playbooks/sellerPricing.js'
+import {
+  offerViewKey,
+  requirePublishedGrid,
+} from '../playbooks/sellerPricing.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, timestamp, uint, uint128 } from '../schemas.js'
 
@@ -36,6 +39,7 @@ export function registerUnderwriterTools(
     schema: z.strictObject({
       epoch: uint,
       summary,
+      pricingId: z.uuid().optional(),
       offers: z
         .array(
           z.strictObject({
@@ -50,25 +54,60 @@ export function registerUnderwriterTools(
         .max(runtime.sharedWrite ? 1 : 8),
     }),
     access: 'write',
-    reconcileDecision: ({ epoch, summary }) => ({
-      kind: 'reprice',
-      epoch,
-      summary,
-    }),
-    run: ({ epoch, summary, offers }) =>
+    reconcileDecision: async (
+      { epoch, summary, offers, pricingId },
+      success,
+    ) => {
+      const offer = offers[0]
+      const data =
+        success && offer && pricingId
+          ? await readPriceView(runtime, pricingId, epoch, offer)
+          : undefined
+      if (data && offer)
+        await runtime.playbook?.setPublishedView(
+          offerViewKey(epoch, offer),
+          data,
+        )
+      return { kind: 'reprice', epoch, summary, ...(data ? { data } : {}) }
+    },
+    run: ({ epoch, summary, offers, pricingId }) =>
       write(async () => {
         const confirmed = []
+        if (runtime.playbook && !pricingId)
+          throw new VaneError(
+            'Price the feed first and pass the returned pricing ID.',
+            { code: 'pricingRequired' },
+          )
         for (const offer of offers) {
           try {
+            const data = pricingId
+              ? await readPriceView(runtime, pricingId, epoch, offer)
+              : undefined
+            const decision: Pick<
+              Decision,
+              'kind' | 'epoch' | 'summary' | 'data'
+            > = {
+              kind: 'reprice',
+              epoch,
+              summary,
+              ...(data ? { data } : {}),
+            }
             confirmed.push(
               await executeVaultAction(
                 runtime,
-                { kind: 'reprice', epoch, summary },
+                decision,
                 async ({ vault }) => {
                   if (runtime.playbook)
                     await requirePublishedGrid(runtime, epoch, vault, offer)
                   return sdk.build.postPrice({ ...offer, epoch, vault })
                 },
+                data
+                  ? async () =>
+                      runtime.playbook?.setPublishedView(
+                        offerViewKey(epoch, offer),
+                        data,
+                      )
+                  : undefined,
               ),
             )
           } catch (error) {
@@ -122,6 +161,32 @@ export function registerUnderwriterTools(
 }
 
 // ==================== Internal helpers ====================
+
+async function readPriceView(
+  runtime: Runtime,
+  pricingId: string,
+  epoch: bigint,
+  offer: Parameters<typeof offerViewKey>[1],
+) {
+  const pricing = await runtime.playbook?.getPricing(pricingId)
+  const terms = pricing?.data.q.find(
+    ([strike, ceiling, premium]) =>
+      strike === offer.strikeUsdc.toString() &&
+      ceiling === offer.ceilingUsdc.toString() &&
+      premium === offer.premiumUsdc.toString(),
+  )
+  if (
+    !pricing ||
+    pricing.epoch !== epoch ||
+    pricing.feed !== offer.feed ||
+    !terms
+  )
+    throw new VaneError(
+      'The offer does not match this epoch’s computed pricing.',
+      { code: 'pricingMismatch' },
+    )
+  return sellerDecisionData.parse({ ...pricing.data, q: [terms] })
+}
 
 function registerSettlementTools(server: ToolServer, runtime: Runtime) {
   const { sdk, write } = runtime

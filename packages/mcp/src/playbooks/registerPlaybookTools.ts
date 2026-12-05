@@ -65,7 +65,7 @@ export function registerPlaybookTools(
   registerTool(server, runtime, {
     name: 'get_memory',
     description:
-      'Read authenticated HCS settings, recent decisions and the last three review lessons. Position outcomes are read separately from chain.',
+      'Read authenticated trail settings, recent decisions and the last three review lessons. Position outcomes are read separately from chain.',
     schema: z.strictObject({}),
     access: 'read',
     run: () => readPlaybookMemory(runtime, true),
@@ -79,6 +79,7 @@ export function registerPlaybookTools(
         z.strictObject({
           kind: z.literal('skip'),
           epoch: uint,
+          candidateId: z.uuid().optional(),
           rationale: summary,
         }),
         z.strictObject({
@@ -101,7 +102,13 @@ export function registerPlaybookTools(
 }
 
 type LogRecord =
-  | { kind: 'skip' | 'review'; epoch: bigint; rationale: string }
+  | {
+      kind: 'skip'
+      epoch: bigint
+      rationale: string
+      candidateId?: string | undefined
+    }
+  | { kind: 'review'; epoch: bigint; rationale: string }
   | { kind: 'usage'; profile: z.output<typeof usageProfile> }
   | { kind: 'guidance'; ownerGuidance: string; expirySec?: bigint | undefined }
   | { kind: 'desk'; settings: z.output<typeof deskSettings> }
@@ -114,14 +121,25 @@ async function logDecision(runtime: Runtime, record: LogRecord) {
     throw new VaneError('Review the epoch after cover ends.', {
       code: 'coverStillActive',
     })
-  if (record.kind === 'skip' || record.kind === 'review')
+  if (record.kind === 'skip' || record.kind === 'review') {
+    const candidateId = record.kind === 'skip' ? record.candidateId : undefined
+    const data = candidateId
+      ? await runtime.playbook?.getSkip(candidateId, epoch)
+      : undefined
+    if (candidateId && (!data || role !== 'buyer'))
+      throw new VaneError(
+        'Select a skip candidate from this epoch and connection.',
+        { code: 'staleQuote' },
+      )
     return {
       audit: await recordAudit(runtime, {
         kind: record.kind,
         epoch,
         summary: record.rationale,
+        ...(data ? { data } : {}),
       }),
     }
+  }
   if (record.kind === 'guidance') {
     const expirySec = record.expirySec ?? (await coverEnd(runtime, epoch + 1n))
     if (expirySec <= nowSec)

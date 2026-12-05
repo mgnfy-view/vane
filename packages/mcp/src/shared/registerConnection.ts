@@ -7,11 +7,7 @@ import { registerTool, type ToolServer } from '../registerTool.js'
 /** Expose the active shared connection and its gas-funding address. */
 export function registerConnection(server: ToolServer, runtime: Runtime): void {
   if (!runtime.sharedWrite) return
-  const { network, chain } = runtime.sdk.client
-  const agentIdentity =
-    network === 'testnet' && chain.id === 296
-      ? runtime.agentIdentity
-      : undefined
+  const { agentIdentity } = runtime
   registerTool(server, runtime, {
     name: 'get_connection',
     description:
@@ -30,7 +26,7 @@ export function registerConnection(server: ToolServer, runtime: Runtime): void {
   registerTool(server, runtime, {
     name: 'setup_agent_identity',
     description:
-      'Optionally register this agent on Hedera Testnet. After authorizing and funding the delegate, run setup to prepare its decision topic and request the owner’s approval. Run setup again to verify the approval and finish bootstrap or update metadata after a delegate change.',
+      'Set up this agent’s identity and decision trail. Authorize and fund the delegate first. If setup returns an owner approval, sign it and run setup again to confirm.',
     schema: z.strictObject({
       transactionHash: z
         .string()

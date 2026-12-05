@@ -1,7 +1,7 @@
 import { type Address, zeroAddress } from 'viem'
 import { z } from 'zod'
 
-import { abis, readDecisionTrail, readPositions } from '@vane/sdk'
+import { abis, readPositions } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { address, timestamp, uint128 } from '../schemas.js'
@@ -28,7 +28,7 @@ export async function readPlaybookMemory(
 }
 
 async function readContext(runtime: Runtime) {
-  const { sdk, sharedAudit } = runtime
+  const { sdk, decisionTrail } = runtime
   const decisions = []
   const reviewLessons = []
   const usageProfiles = new Map<Address, z.output<typeof usageProfile>>()
@@ -42,7 +42,7 @@ async function readContext(runtime: Runtime) {
     'chainOnly'
   const reviewEpochs = new Set<bigint>()
   try {
-    if (sharedAudit && sdk.mirror) {
+    if (decisionTrail) {
       auditStatus = 'setupRequired'
       const [topic, { nowSec }, feeds] = await Promise.all([
         verifiedTopic(runtime),
@@ -52,15 +52,16 @@ async function readContext(runtime: Runtime) {
       if (topic) {
         auditStatus = 'ready'
         const registered = new Set(feeds.map(({ feed }) => feed))
+        const options = {
+          order: 'desc',
+          signal: AbortSignal.timeout(8_000),
+        } as const
+        const trail = decisionTrail.read(topic.topicId, options)
         for await (const {
           message,
           sequence,
           timestamp: consensusTimestamp,
-        } of readDecisionTrail(sdk.mirror, {
-          topicId: topic.topicId,
-          order: 'desc',
-          signal: AbortSignal.timeout(8_000),
-        })) {
+        } of trail) {
           if (
             message.kind === 'profile' ||
             message.uaid !== topic.uaid ||
@@ -74,6 +75,7 @@ async function readContext(runtime: Runtime) {
             reasoning: summary,
             sequence,
             consensusTimestamp,
+            ...(data ? { data } : {}),
             ...(tx && /^0x[\da-f]{64}$/i.test(tx) ? { tx } : {}),
           }
           if (kind === 'usage') {

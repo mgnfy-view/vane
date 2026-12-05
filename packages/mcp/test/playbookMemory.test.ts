@@ -12,6 +12,7 @@ import {
 import { type Runtime } from '../src/createRuntime.js'
 import { readPlaybookMemory } from '../src/playbooks/memory.js'
 import { recordAudit } from '../src/recordAudit.js'
+import { hcsTrail } from '../src/shared/hcsTrail.js'
 
 const market = '0x1000000000000000000000000000000000000001'
 const factory = '0x1000000000000000000000000000000000000002'
@@ -176,7 +177,7 @@ function fixture(verified: boolean) {
     role: 'buyer',
     approval: undefined,
     audit: undefined,
-    sharedAudit: publish,
+    decisionTrail: hcsTrail(sdk.mirror, publish),
     write: (action) => action(),
     agentIdentity: {
       status: async () => ({

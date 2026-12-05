@@ -6,7 +6,6 @@ import { setTimeout } from 'node:timers/promises'
 import {
   type Address,
   createTestClient,
-  createWalletClient,
   getAddress,
   type Hex,
   http,
@@ -15,7 +14,14 @@ import {
 import { privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 
-import { createVane, decodeSignRequest, type Vane, vaneLocal } from '@vane/sdk'
+import {
+  buyerDecisionData,
+  createVane,
+  decodeSignRequest,
+  submissionFeeds,
+  type Vane,
+  vaneLocal,
+} from '@vane/sdk'
 
 import { connectMcp, type McpConnection } from './connectMcp.ts'
 import { connectSmokeOAuth } from './connectSmokeOAuth.ts'
@@ -33,7 +39,7 @@ const limits = {
   defaultCoverUnits: '100',
 }
 const vaultLimits = {
-  maxExposure: '40000000',
+  maxExposure: '150000000',
   minPremiumRateBps: '500',
   maxIndexMoveBps: '1500',
 }
@@ -59,22 +65,25 @@ const priceOffer = z.object({
   expirySec: z.string(),
 })
 
-/** Exercise the shared buyer and seller playbooks against three models on the Anvil stack. */
+/** Exercise the shared buyer and seller playbooks against four models on the Anvil stack. */
 export async function smokeShared(parameters: {
   readonly mcpUrl: string
   readonly fixture: LocalFixture
   readonly rpcUrl: string
   readonly users: readonly Credentials[]
-  readonly reporter: Address
 }): Promise<void> {
-  const { mcpUrl, fixture, rpcUrl, users, reporter } = parameters
+  const { mcpUrl, fixture, rpcUrl, users } = parameters
   const [first, second] = users.map(({ privateKey }) =>
     privateKeyToAccount(privateKey),
   )
-  const [feedA, feedB, feedC] =
+  const [feedA, feedB, feedC, feedD] =
     fixture.deployment.feeds?.map((feed) => getAddress(feed)) ?? []
-  assert(first && second && feedA && feedB && feedC)
-  const feeds = [feedA, feedB, feedC]
+  assert(first && second && feedA && feedB && feedC && feedD)
+  const feeds = [feedA, feedB, feedC, feedD]
+  const priceA = submissionFeeds[0].initialPriceUsdc.toString()
+  const priceB = submissionFeeds[1].initialPriceUsdc.toString()
+  const priceC = submissionFeeds[2].initialPriceUsdc.toString()
+  const priceD = submissionFeeds[3].initialPriceUsdc.toString()
   const signIn = await connectSmokeOAuth(mcpUrl)
   const client = (token: string) =>
     connectMcp({ url: mcpUrl, token, network: 'local' })
@@ -109,6 +118,13 @@ export async function smokeShared(parameters: {
       [buyer, firstSdk, first.address],
       [otherBuyer, secondSdk, second.address],
     ] as const) {
+      const { delegate } = z
+        .object({
+          delegate: z.string().transform((value) => getAddress(value)),
+        })
+        .parse(await connection.call('get_connection'))
+      // Read the fresh delegate's fork state before testing status and owner funding.
+      await test.setBalance({ address: delegate, value: 0n })
       const status = z
         .object({
           role: z.literal('buyer'),
@@ -136,6 +152,10 @@ export async function smokeShared(parameters: {
       )
     }
 
+    const { delegate: pricer } = z
+      .object({ delegate: z.string().transform((value) => getAddress(value)) })
+      .parse(await seller.call('get_connection'))
+    await test.setBalance({ address: pricer, value: 0n })
     z.object({
       role: z.literal('underwriter'),
       managed: z.literal(zeroAddress),
@@ -151,7 +171,7 @@ export async function smokeShared(parameters: {
     await approve(
       firstSdk,
       first.address,
-      await seller.call('deposit_capital', { amountUsdc: '50000000' }),
+      await seller.call('deposit_capital', { amountUsdc: '300000000' }),
     )
     const saleStatus = z
       .object({
@@ -167,7 +187,7 @@ export async function smokeShared(parameters: {
     )
     assert.equal(
       (await firstSdk.read.vault({ owner: first.address })).availableCapital,
-      49_000_000n,
+      299_000_000n,
     )
     await approve(
       firstSdk,
@@ -178,28 +198,55 @@ export async function smokeShared(parameters: {
     )
     const { vault } = await firstSdk.read.vault({ owner: first.address })
 
-    await postModel(seller, epoch, feedA, '3000000', ['4000000', '5000000'])
-    await postModel(seller, epoch, feedB, '6000000', [
-      '8000000',
-      '9000000',
-      '10000000',
+    await setupIdentity(buyer, firstSdk, first.address)
+    await setupIdentity(otherBuyer, secondSdk, second.address)
+    await setupIdentity(seller, firstSdk, first.address)
+    console.log('Local buyer and seller identities confirmed.')
+    await postModel(seller, epoch, feedA, priceA, [
+      '25000000',
+      '29000000',
+      '33000000',
     ])
-    await postModel(seller, epoch, feedC, '1500000', ['2000000', '3000000'])
-    for (const feed of feeds) {
-      const index = await buyer.call('get_index', { feed })
-      assert.deepEqual(
-        Object.keys(z.record(z.string(), z.unknown()).parse(index)).sort(),
-        ['currentPrice', 'feed', 'observationCount', 'observations'],
+    await postModel(seller, epoch, feedB, priceB, [
+      '49000000',
+      '57000000',
+      '65000000',
+    ])
+    await postModel(
+      seller,
+      epoch,
+      feedC,
+      priceC,
+      ['13000000', '15000000', '17000000'],
+      { validitySec: 300 },
+    )
+    await postModel(seller, epoch, feedD, priceD, [
+      '49000000',
+      '57000000',
+      '65000000',
+    ])
+    for (const [index, feed] of feeds.entries()) {
+      const model = z
+        .object({
+          modelId: z.string(),
+          currentPrice: z.string(),
+          pricingUrl: z.url(),
+        })
+        .parse(await buyer.call('get_index', { feed }))
+      assert.equal(model.modelId, submissionFeeds[index]?.modelId)
+      assert.equal(
+        model.currentPrice,
+        submissionFeeds[index]?.initialPriceUsdc.toString(),
       )
+      assert.equal(model.pricingUrl, submissionFeeds[index]?.pricingUrl)
     }
     const listed = await buyer.call('get_feeds')
-    assert(
-      !/Vane local|local-compute|provider|modelId/.test(JSON.stringify(listed)),
-    )
-    assert.equal(z.array(z.unknown()).parse(listed).length, 3)
+    assert.equal(z.array(z.unknown()).parse(listed).length, 4)
 
-    console.log('Shared prompts and three sanitized model feeds verified.')
-    const split = await analyze(buyer, epoch, feedA, '4', '3000000', 'split')
+    console.log(
+      'Shared playbooks, local identities, and four model feeds verified.',
+    )
+    const split = await analyze(buyer, epoch, feedA, '4', priceA, 'split')
     assert.equal(new Set(split.orders.map(({ vault }) => vault)).size, 2)
     const firstQuote = await quoteCandidate(buyer, split.candidateId)
     assert.deepEqual(await quoteCandidate(buyer, split.candidateId), firstQuote)
@@ -230,7 +277,7 @@ export async function smokeShared(parameters: {
       /requestConflict/,
     )
 
-    const single = await analyze(buyer, epoch, feedB, '2', '6000000', 'single')
+    const single = await analyze(buyer, epoch, feedB, '2', priceB, 'single')
     const singleQuote = await quoteCandidate(buyer, single.candidateId)
     confirmed.parse(
       await buyer.call('buy_cover', {
@@ -239,13 +286,14 @@ export async function smokeShared(parameters: {
       }),
     )
 
-    const skip = await analyze(buyer, epoch, feedC, '2', '1500000', 'skip')
-    assert.equal(skip.worstScenarioBillUsdc, '3000000')
-    z.object({ audit: z.object({ status: z.literal('disabled') }) }).parse(
+    const skip = await analyze(buyer, epoch, feedC, '2', priceC, 'skip')
+    assert.equal(skip.worstScenarioBillUsdc, (BigInt(priceC) * 2n).toString())
+    z.object({ audit: z.object({ status: z.literal('recorded') }) }).parse(
       await buyer.call('log_decision', {
         record: {
           kind: 'skip',
           epoch,
+          candidateId: skip.candidateId,
           rationale: 'The forecast does not justify the premium.',
         },
       }),
@@ -256,8 +304,7 @@ export async function smokeShared(parameters: {
     )
     const stale = await quoteCandidate(
       buyer,
-      (await analyze(buyer, epoch, feedC, '2', '1500000', 'single'))
-        .candidateId,
+      (await analyze(buyer, epoch, feedC, '2', priceC, 'single')).candidateId,
     )
     const beforeRefresh = await currentTime(firstSdk)
     await moveClock(test, beforeRefresh + 185n)
@@ -269,17 +316,11 @@ export async function smokeShared(parameters: {
       ?.offers.find((row) => row.feed === feedC)
     assert.equal(
       renewable?.premiumPerUnit,
-      100_000n,
+      650_000n,
       `Refreshed premium was ${renewable?.premiumPerUnit}`,
     )
     assert(renewable.validUntil > beforeRefresh + 300n)
-    await reportPrice({
-      config,
-      test,
-      reporter,
-      feed: feedC,
-      priceUsdc: 2_500_000n,
-    })
+    await devAction(mcpUrl, { action: 'price', feed: feedC, price: '13' })
     await assert.rejects(
       buyer.call('buy_cover', { quoteId: stale.quoteId, rationale }),
       /staleQuote/,
@@ -290,9 +331,9 @@ export async function smokeShared(parameters: {
       seller,
       epoch,
       feedC,
-      '2500000',
-      ['2000000', '3000000'],
-      ['6000000'],
+      '13000000',
+      ['13000000', '15000000', '17000000'],
+      { strikeOverridesUsdc: ['6000000'] },
     )
 
     const vaultState = await firstSdk.read.vault({ owner: first.address })
@@ -327,21 +368,19 @@ export async function smokeShared(parameters: {
     console.log(
       'Seller renewal, stale price detection, repricing, and capacity pauses verified.',
     )
-    const cutoff = coverStart - 120n
+    const cutoff = coverStart
     await moveClock(test, cutoff - 30n)
     await postModel(
       seller,
       epoch,
       feedB,
-      '6000000',
-      ['8000000', '9000000', '10000000'],
-      undefined,
-      true,
+      priceB,
+      ['49000000', '57000000', '65000000'],
+      { firstOnly: true },
     )
     const overAllowance = await quoteCandidate(
       buyer,
-      (await analyze(buyer, epoch, feedA, '5', '3000000', 'single'))
-        .candidateId,
+      (await analyze(buyer, epoch, feedA, '5', priceA, 'single')).candidateId,
     )
     assert.equal(
       overAllowance.expirySec,
@@ -368,12 +407,12 @@ export async function smokeShared(parameters: {
 
     const pendingQuote = await quoteCandidate(
       otherBuyer,
-      (await analyze(otherBuyer, epoch, feedB, '1', '6000000', 'single'))
+      (await analyze(otherBuyer, epoch, feedB, '1', priceB, 'single'))
         .candidateId,
     )
     const cutoffQuote = await quoteCandidate(
       otherBuyer,
-      (await analyze(otherBuyer, epoch, feedA, '1', '3000000', 'single'))
+      (await analyze(otherBuyer, epoch, feedA, '1', priceA, 'single'))
         .candidateId,
     )
     await retryAtCutoff(otherBuyer, test, pendingQuote.quoteId, cutoff)
@@ -393,15 +432,10 @@ export async function smokeShared(parameters: {
       /buyerWindowClosed/,
     )
 
-    console.log('Over-allowance approval and exact two-minute cutoff verified.')
-    await reportPrice({
-      config,
-      test,
-      reporter,
-      feed: feedA,
-      priceUsdc: 6_000_000n,
-    })
-    await moveClock(test, coverEnd)
+    console.log('Over-allowance approval and exact sale boundary verified.')
+    await devAction(mcpUrl, { action: 'price', feed: feedA, price: '35' })
+    await devAction(mcpUrl, { action: 'advance', phase: 'coverEnd' })
+    assert.equal(await currentTime(firstSdk), coverEnd)
     confirmed.parse(
       await seller.call('settle_batch', {
         epoch,
@@ -413,9 +447,30 @@ export async function smokeShared(parameters: {
     z.object({ remaining: z.literal('0') }).parse(
       await seller.call('get_settlement', { epoch }),
     )
+    const positions = z
+      .object({
+        outcomes: z.array(z.object({ id: z.string(), settled: z.boolean() })),
+      })
+      .parse(await buyer.call('get_memory')).outcomes
+    for (const { id, settled } of positions) {
+      if (settled) continue
+      confirmed.parse(
+        await buyer.call('settle_cover', {
+          id,
+          requestId: randomUUID(),
+          summary: rationale,
+        }),
+      )
+    }
     const buyerMemory = z
       .object({
-        auditStatus: z.literal('chainOnly'),
+        auditStatus: z.literal('ready'),
+        decisions: z.array(
+          z.object({
+            kind: z.string(),
+            data: z.unknown().optional(),
+          }),
+        ),
         outcomes: z.array(
           z.object({
             settled: z.boolean(),
@@ -426,6 +481,24 @@ export async function smokeShared(parameters: {
         ),
       })
       .parse(await buyer.call('get_memory'))
+    const buy = buyerDecisionData.safeParse(
+      buyerMemory.decisions.find(({ kind, data }) => kind === 'buy' && data)
+        ?.data,
+    )
+    assert(
+      buy.success && buy.data.f.length === 3,
+      'Buy decision is missing its forecast',
+    )
+    const skipRecord = buyerDecisionData.safeParse(
+      buyerMemory.decisions.find(({ kind }) => kind === 'skip')?.data,
+    )
+    assert(
+      skipRecord.success && skipRecord.data.c.k === 'skip',
+      'Skip decision is missing its analysis',
+    )
+    const averages = await firstSdk.read.epochAverages({ feed: feedA })
+    assert.equal(averages.rows[0]?.saleOpenPriceUsdc, BigInt(priceA))
+    assert(averages.rows[0]?.payout && averages.rows[0].payout.amountUsdc > 0n)
     assert(
       buyerMemory.outcomes.some(
         (row) =>
@@ -435,7 +508,7 @@ export async function smokeShared(parameters: {
       ),
     )
     for (const connection of [buyer, seller]) {
-      z.object({ audit: z.object({ status: z.literal('disabled') }) }).parse(
+      z.object({ audit: z.object({ status: z.literal('recorded') }) }).parse(
         await connection.call('log_decision', {
           record: {
             kind: 'review',
@@ -446,11 +519,33 @@ export async function smokeShared(parameters: {
         }),
       )
     }
+    const activity = await fetch(new URL('/activity', mcpUrl), {
+      signal: AbortSignal.timeout(45_000),
+    })
+    assert(activity.ok, `Activity returned ${activity.status}`)
+    const html = await activity.text()
+    for (const label of [
+      'Local trail',
+      'Post a price',
+      'Buy cover',
+      'Skip cover',
+      'Settle cover',
+      'Forecast average price',
+    ])
+      assert(html.includes(label), `Activity is missing ${label}`)
+    const market = await fetch(new URL(`/market?feed=${feedA}`, mcpUrl), {
+      signal: AbortSignal.timeout(45_000),
+    })
+    assert(market.ok, `Market returned ${market.status}`)
+    assert(
+      (await market.text()).includes('Payouts:'),
+      'Market is missing the epoch payout total',
+    )
   } finally {
     await Promise.all(clients.map((connection) => connection.close()))
   }
   console.log(
-    'Shared Anvil smoke passed for all three model feeds, including cutoffs, retries, seller refresh and settlement.',
+    'Shared Anvil smoke passed for all four model feeds, including local trails, the sale boundary, retries, and settlement.',
   )
 }
 
@@ -460,6 +555,33 @@ async function assertPrompt(connection: McpConnection, name: string) {
     'utf8',
   )
   assert.equal(await connection.prompt(name), content)
+  assert.deepEqual(await connection.call('get_playbook'), {
+    name,
+    text: content,
+  })
+}
+
+async function setupIdentity(
+  connection: McpConnection,
+  sdk: Vane,
+  owner: Address,
+) {
+  const ready = z.object({
+    status: z.literal('ready'),
+    topicId: z.string().startsWith('local:'),
+  })
+  const setup = await connection.call('setup_agent_identity')
+  if (ready.safeParse(setup).success) return
+  try {
+    await approve(sdk, owner, setup)
+  } catch (error) {
+    const reason = sdk.explain(error)
+    throw new Error(
+      `Local registry approval failed (${reason.code}): ${reason.sentence}`,
+      { cause: error },
+    )
+  }
+  ready.parse(await connection.call('setup_agent_identity'))
 }
 
 function scenarios(priceUsdc: string) {
@@ -512,18 +634,28 @@ async function postModel(
   feed: Address,
   priceUsdc: string,
   strikes: string[],
-  strikeOverridesUsdc?: string[],
-  firstOnly = false,
+  {
+    strikeOverridesUsdc,
+    firstOnly = false,
+    validitySec,
+  }: {
+    strikeOverridesUsdc?: string[]
+    firstOnly?: boolean
+    validitySec?: number
+  } = {},
 ) {
-  const { offers } = z.object({ offers: z.array(priceOffer) }).parse(
-    await connection.call('price_offers', {
-      epoch,
-      feed,
-      scenarios: scenarios(priceUsdc),
-      payoutStdDevMultiplierBps: '12500',
-      ...(strikeOverridesUsdc ? { strikeOverridesUsdc } : {}),
-    }),
-  )
+  const { offers, pricingId } = z
+    .object({ offers: z.array(priceOffer), pricingId: z.uuid() })
+    .parse(
+      await connection.call('price_offers', {
+        epoch,
+        feed,
+        scenarios: scenarios(priceUsdc),
+        payoutStdDevMultiplierBps: '12500',
+        ...(validitySec === undefined ? {} : { validitySec }),
+        ...(strikeOverridesUsdc ? { strikeOverridesUsdc } : {}),
+      }),
+    )
   assert.deepEqual(
     offers.map(({ strikeUsdc }) => strikeUsdc),
     strikes,
@@ -534,6 +666,7 @@ async function postModel(
         epoch,
         requestId: randomUUID(),
         summary: rationale,
+        pricingId,
         offers: [row],
       }),
     )
@@ -593,6 +726,7 @@ async function retryAtCutoff(
       status: 'pending',
       tx,
     })
+    await moveClock(test, cutoff - 1n)
     await moveClock(test, cutoff)
     const status = z
       .object({ nowSec: z.string(), buyerOpen: z.literal(false) })
@@ -624,40 +758,22 @@ async function currentTime(sdk: Vane) {
   return (await sdk.client.publicClient.getBlock()).timestamp
 }
 
-async function reportPrice({
-  config,
-  test,
-  reporter,
-  feed,
-  priceUsdc,
-}: {
-  config: {
-    network: 'local'
-    deployment: LocalFixture['deployment']
-    rpcUrl: string
-    pinReads: false
-  }
-  test: ReturnType<typeof createTestClient>
-  reporter: Address
-  feed: Address
-  priceUsdc: bigint
-}) {
-  await test.setBalance({
-    address: reporter,
-    value: 1_000_000_000_000_000_000n,
+async function devAction(
+  mcpUrl: string,
+  action:
+    | { action: 'price'; feed: Address; price: string }
+    | { action: 'advance'; phase: 'coverEnd' },
+) {
+  const response = await fetch(new URL('/api/local-dev', mcpUrl), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action),
+    signal: AbortSignal.timeout(25_000),
   })
-  await test.impersonateAccount({ address: reporter })
-  try {
-    const walletClient = createWalletClient({
-      account: reporter,
-      chain: vaneLocal,
-      transport: http(config.rpcUrl),
-    })
-    const writer = createVane({ ...config, walletClient })
-    await writer.write.reportPrice({ feed, priceUsdc })
-  } finally {
-    await test.stopImpersonatingAccount({ address: reporter })
-  }
+  assert(
+    response.ok,
+    `Local Dev tools action ${action.action} returned ${response.status}`,
+  )
 }
 
 async function approve(sdk: Vane, signer: Address, result: unknown) {

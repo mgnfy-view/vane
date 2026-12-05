@@ -10,7 +10,12 @@ import {
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
-import { createVane, type DeploymentManifest, vaneLocal } from '@vane/sdk'
+import {
+  createVane,
+  type DeploymentManifest,
+  submissionFeeds,
+  vaneLocal,
+} from '@vane/sdk'
 
 import { seedForkUsdc } from './seedForkUsdc.ts'
 
@@ -56,8 +61,7 @@ export async function seedLocal(parameters: {
   const underwriterSdk = createVane({ ...config, account: underwriter.owner })
 
   const { epoch, coverStart, coverEnd } = await buyerSdk.read.epoch()
-  const nowSec = (await buyerSdk.client.publicClient.getBlock()).timestamp
-  const expirySec = nowSec + 2_592_000n
+  const expirySec = coverEnd + 3_600n
   await buyerSdk.write.createWallet({
     agent: buyer.agent.address,
     expirySec,
@@ -101,8 +105,8 @@ export async function seedLocal(parameters: {
     vault,
     epoch,
     feed,
-    strikeUsdc: usdcValue('2'),
-    ceilingUsdc: usdcValue('5'),
+    strikeUsdc: submissionFeeds[0].initialPriceUsdc - usdcValue('1'),
+    ceilingUsdc: submissionFeeds[0].initialPriceUsdc + usdcValue('2'),
     premiumUsdc: usdcValue('0.3'),
     expirySec: coverStart,
   })

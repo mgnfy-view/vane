@@ -44,9 +44,10 @@ export function registerTool<Schema extends z.ZodObject>(
     run: (input: z.output<Schema>) => unknown
     reconcileDecision?: (
       input: z.output<Schema>,
+      success: boolean,
     ) =>
-      | Pick<Decision, 'kind' | 'epoch' | 'summary'>
-      | Promise<Pick<Decision, 'kind' | 'epoch' | 'summary'>>
+      | Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>
+      | Promise<Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>>
   },
 ): void {
   const { name, description, schema, run, access, reconcileDecision } = tool
@@ -89,10 +90,10 @@ export function registerTool<Schema extends z.ZodObject>(
             parameters,
             async () => run(parsed),
             undefined,
-            runtime.sharedAudit && reconcileDecision
+            runtime.decisionTrail && reconcileDecision
               ? async (tx, success) => {
                   try {
-                    const decision = await reconcileDecision(parsed)
+                    const decision = await reconcileDecision(parsed, success)
                     return {
                       audit: await recordAudit(runtime, {
                         ...decision,

@@ -9,6 +9,7 @@ import {
   decodeSignRequest,
   readMarketActivity,
   readPositions,
+  submissionFeeds,
   type Vane,
   vaneLocal,
 } from '@vane/sdk'
@@ -102,8 +103,8 @@ async function smokePurchase(
     vault,
     index: feed,
     epoch: epoch.toString(),
-    strike: '2000000',
-    ceiling: '5000000',
+    strike: (submissionFeeds[0].initialPriceUsdc - 1_000_000n).toString(),
+    ceiling: (submissionFeeds[0].initialPriceUsdc + 2_000_000n).toString(),
     units: '10',
     maxPremium: '3000000',
   }

@@ -10,10 +10,11 @@ import { recordAudit } from './recordAudit.js'
 /** Execute one bounded underwriter action from its configured delegated pricer. */
 export async function executeVaultAction(
   runtime: Runtime,
-  decision: Pick<Decision, 'kind' | 'epoch' | 'summary'>,
+  decision: Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>,
   build: (
     snapshot: Awaited<ReturnType<Runtime['sdk']['read']['vault']>>,
   ) => UnsignedCall | Promise<UnsignedCall>,
+  onConfirmed?: () => Promise<void>,
 ): Promise<unknown> {
   const { sdk, signer } = runtime
   const state = await readManagedVault(runtime)
@@ -37,7 +38,10 @@ export async function executeVaultAction(
   }
 
   const tx = receipt.transactionHash
-  const audit = await recordAudit(runtime, { ...decision, tx })
+  const [audit] = await Promise.all([
+    recordAudit(runtime, { ...decision, tx }),
+    onConfirmed?.().catch(() => undefined),
+  ])
   return {
     status: 'confirmed',
     tx,

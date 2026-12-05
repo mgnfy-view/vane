@@ -280,6 +280,10 @@ async function main() {
         VANE_MIRROR_URL: mirrorUrl ?? '',
         VANE_VIEW_OWNER: viewOwner ?? '',
         VANE_SIGN_SECRET: secret,
+        VANE_FEATURED_AGENTS:
+          options.VANE_FEATURED_AGENTS ??
+          process.env.VANE_FEATURED_AGENTS ??
+          '',
         ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
         ...(shared
           ? {
@@ -340,7 +344,7 @@ async function main() {
         await seedForkUsdc({ rpcUrl, account })
         await buyer.write.transferUsdc({
           recipient: address,
-          amountUsdc: 100_000_000n,
+          amountUsdc: 500_000_000n,
         })
         sharedSmokeUsers.push({ address, privateKey })
       }
@@ -420,7 +424,6 @@ async function main() {
           fixture,
           rpcUrl,
           users: sharedSmokeUsers,
-          reporter: localReporter,
         })
       } else if (fixture) {
         const buyer = endpoints.find(({ name }) => name === 'buyer')

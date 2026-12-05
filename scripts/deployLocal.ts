@@ -11,7 +11,6 @@ import {
   type Hex,
   http,
   parseEther,
-  parseUnits,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
@@ -19,13 +18,14 @@ import {
   abis,
   createVane,
   type DeploymentManifest,
+  submissionFeeds,
   vaneLocal,
   verifyDeployment,
 } from '@vane/sdk'
 
 import { hederaFork } from './hederaFork.ts'
 
-/** Deploy Vane and three baseline model feeds on a fresh Anvil fork. */
+/** Deploy Vane and four submission model feeds on a fresh Anvil fork. */
 export async function deployLocal(parameters: {
   readonly contracts: string
   readonly rpcUrl: string
@@ -77,27 +77,19 @@ export async function deployLocal(parameters: {
       usdc,
       {
         firstSaleStart,
-        saleDuration: 86_400n,
-        coverDuration: 604_800n,
+        saleDuration: 604_800n,
+        coverDuration: 2_592_000n,
       },
     ])
     const factory = await deploy('VaneWalletFactory', [market])
     const feeds: Address[] = []
-    for (const [modelId, price] of [
-      ['local-compute', '3'],
-      ['local-reasoning', '6'],
-      ['local-small', '1.5'],
-    ] as const) {
+    for (const { initialPriceUsdc, ...metadata } of submissionFeeds) {
       const feed = await deploy('VaneFeed', [
         account.address,
         account.address,
-        parseUnits(price, 6),
+        initialPriceUsdc,
         usdc,
-        {
-          provider: 'Vane local',
-          modelId,
-          pricingUrl: `https://example.com/${modelId}`,
-        },
+        metadata,
       ])
       const { request } = await relay.simulateContract({
         account,

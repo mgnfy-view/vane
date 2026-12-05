@@ -12,6 +12,8 @@ import { agentIdentityStore } from './agentIdentityStore.js'
 import { createAgentIdentity } from './createAgentIdentity.js'
 import { createApprovalStore } from './createApprovalStore.js'
 import { delegateClient } from './delegateClient.js'
+import { hcsTrail } from './hcsTrail.js'
+import { pgTrail } from './pgTrail.js'
 import { playbookStore } from './playbookStore.js'
 import { transactionJournal } from './transactionJournal.js'
 
@@ -51,26 +53,42 @@ export async function createSharedMcpHandler(parameters: {
     sign: delegate.sign,
     authorize: async () => authorizeDelegate(runtime),
   })
-  const agentIdentity =
-    chain.network === 'testnet' && chainId === 296
-      ? createAgentIdentity({
-          sdk,
-          owner,
-          role,
-          delegate,
-          mcpUrl,
-          store: agentIdentityStore({
-            pool,
-            chainId,
-            market: deployment.market,
-            owner,
-            role,
-          }),
-          approve: (label, calls, deadline) =>
-            buildApproval(runtime, label, calls, deadline),
-          readManagedAccount: () => readAuthorizedDelegate(runtime),
-        })
+  const localTrail =
+    chain.network === 'local'
+      ? pgTrail(pool, async () => (await publicClient.getBlock()).timestamp)
       : undefined
+  const decisionTrail =
+    localTrail ??
+    (sdk.mirror && delegate.decision
+      ? hcsTrail(sdk.mirror, delegate.decision)
+      : undefined)
+  const agentIdentity = createAgentIdentity({
+    sdk,
+    owner,
+    role,
+    mcpUrl,
+    readManagedAccount: () => readAuthorizedDelegate(runtime),
+    delegate: localTrail
+      ? {
+          address: signer,
+          async identityTopic(operation) {
+            const topicId = `local:${operation.attemptId}`
+            if (operation.action === 'profile')
+              await localTrail.append(topicId, operation.profile)
+            return { topicId }
+          },
+        }
+      : delegate,
+    store: agentIdentityStore({
+      pool,
+      chainId,
+      market: deployment.market,
+      owner,
+      role,
+    }),
+    approve: (label, calls, deadline) =>
+      buildApproval(runtime, label, calls, deadline),
+  })
   const runtime: Runtime = {
     sdk: createVane({
       ...chain,
@@ -81,10 +99,8 @@ export async function createSharedMcpHandler(parameters: {
     signer,
     approval: { ...approval, put: createApprovalStore(pool).put },
     audit: undefined,
-    ...(agentIdentity ? { agentIdentity } : {}),
-    ...(agentIdentity && delegate.decision
-      ? { sharedAudit: delegate.decision }
-      : {}),
+    agentIdentity,
+    ...(decisionTrail ? { decisionTrail } : {}),
     playbook: playbookStore({
       pool,
       chainId,

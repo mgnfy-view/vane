@@ -107,6 +107,7 @@ export function registerBuyerPlaybook(
                 kind: 'buy',
                 epoch: order.epoch,
                 summary: rationale,
+                ...(quote.auditData ? { data: quote.auditData } : {}),
                 tx,
               }),
             }
@@ -117,6 +118,7 @@ export function registerBuyerPlaybook(
               kind: success ? 'buy' : 'rejected',
               epoch: order.epoch,
               summary: rationale,
+              ...(success && quote.auditData ? { data: quote.auditData } : {}),
               tx,
             }),
           }),
@@ -188,6 +190,7 @@ export function registerBuyerPlaybook(
           kind: 'proposal',
           epoch,
           summary: rationale,
+          ...(quote.auditData ? { data: quote.auditData } : {}),
         }),
       }
     },

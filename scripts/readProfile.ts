@@ -14,6 +14,7 @@ const address = z
 const secret = z.string().min(32)
 const port = z.coerce.number().int().min(1024).max(65_535)
 const sharedSettings = {
+  VANE_FEATURED_AGENTS: z.string().optional(),
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
   VANE_SIGNER_DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
   VANE_SIGNER_MASTER_KEY: z

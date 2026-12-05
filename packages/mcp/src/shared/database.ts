@@ -41,9 +41,23 @@ export async function openDatabase(connectionString: string): Promise<Pool> {
       );
       CREATE INDEX IF NOT EXISTS vane_cover_selections_expiry
         ON vane_cover_selections (scope, kind, expiry_sec);
+      CREATE TABLE IF NOT EXISTS vane_cover_analyses (
+        id uuid PRIMARY KEY, scope text NOT NULL, payload jsonb NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS vane_seller_pricing (
+        id uuid PRIMARY KEY, scope text NOT NULL, payload jsonb NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS vane_published_views (
+        scope text NOT NULL, offer_key text NOT NULL, payload jsonb NOT NULL,
+        PRIMARY KEY (scope, offer_key)
+      );
       CREATE TABLE IF NOT EXISTS vane_seller_grids (
         scope text NOT NULL, epoch numeric NOT NULL, feed text NOT NULL, terms jsonb NOT NULL, frozen boolean NOT NULL,
         PRIMARY KEY (scope, epoch, feed)
+      );
+      CREATE TABLE IF NOT EXISTS vane_local_trail (
+        topic_id text NOT NULL, sequence bigint NOT NULL, consensus_sec bigint NOT NULL,
+        message jsonb NOT NULL, PRIMARY KEY (topic_id, sequence)
       );
       CREATE TABLE IF NOT EXISTS vane_agent_identities (
         chain_id integer NOT NULL, market text NOT NULL,

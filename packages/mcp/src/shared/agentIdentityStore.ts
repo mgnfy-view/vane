@@ -2,12 +2,12 @@ import { type Pool } from 'pg'
 import { type Address, type Hash, isHash } from 'viem'
 import { z } from 'zod'
 
-import { VaneError } from '@vane/sdk'
+import { localTopicSchema, VaneError } from '@vane/sdk'
 
 import { address } from '../schemas.js'
 
 const decimal = z.string().regex(/^(0|[1-9]\d{0,77})$/)
-const topic = z.string().regex(/^0\.0\.[1-9]\d*$/)
+const topic = z.union([z.string().regex(/^0\.0\.[1-9]\d*$/), localTopicSchema])
 const hash = z.custom<Hash>(
   (value) => typeof value === 'string' && isHash(value),
 )

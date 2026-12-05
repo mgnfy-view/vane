@@ -13,9 +13,9 @@ import { address, summary, uint } from '../schemas.js'
 import { readPlaybookClock } from './clock.js'
 import { readPlaybookMemory } from './memory.js'
 import { min } from './scenarios.js'
-import { priceOffers, priceOffersInput } from './sellerPricing.js'
+import { offerViewKey, priceOffers, priceOffersInput } from './sellerPricing.js'
 
-/** Register pricing and bounded scheduled refresh for shared underwriting connections. */
+/** Register pricing and bounded quote refresh for shared underwriting connections. */
 export function registerSellerPlaybook(
   server: ToolServer,
   runtime: Runtime,
@@ -62,7 +62,7 @@ export function registerSellerPlaybook(
       rationale: summary,
       pausedFeeds: z.array(address).max(32).optional(),
       offset: z.number().int().min(0).max(31).default(0),
-      validitySec: z.number().int().min(1).max(3600).default(300),
+      validitySec: z.number().int().min(1).max(2_592_000).optional(),
     }),
     access: 'journaled',
     run: (input) => refreshQuotes(runtime, input),
@@ -84,7 +84,7 @@ async function refreshQuotes(
     rationale: string
     pausedFeeds?: z.output<typeof address>[] | undefined
     offset: number
-    validitySec: number
+    validitySec?: number | undefined
   },
 ) {
   const { sdk, sharedWrite } = runtime
@@ -103,7 +103,10 @@ async function refreshQuotes(
         .filter(({ settings }) => settings.pause)
         .map(({ settings }) => settings.feed),
   )
-  const expirySec = min(nowSec + BigInt(validitySec), sale.coverStart)
+  const expirySec =
+    validitySec === undefined
+      ? sale.coverStart
+      : min(nowSec + BigInt(validitySec), sale.coverStart)
   const rows = []
   const batchSize = 4
   for (const row of published.slice(offset, offset + batchSize)) {
@@ -132,7 +135,9 @@ async function refreshQuotes(
       !modelPause &&
       (repriceRequired ||
         expirySec <= state.expirySec ||
-        (row.live && state.expirySec > nowSec + BigInt(validitySec) / 2n))
+        (validitySec !== undefined &&
+          row.live &&
+          state.expirySec > nowSec + BigInt(validitySec) / 2n))
     ) {
       rows.push({
         offerId,
@@ -145,6 +150,11 @@ async function refreshQuotes(
     const shouldPause = capacityPause || modelPause
     const kind = shouldPause ? 'pause' : 'reprice'
     const actionId = refreshActionId(requestId, offerId, kind)
+    const data = shouldPause
+      ? undefined
+      : await runtime.playbook?.getPublishedView(
+          offerViewKey(epoch, { ...terms, premiumUsdc }),
+        )
     try {
       const result = await sharedWrite(
         actionId,
@@ -153,7 +163,7 @@ async function refreshQuotes(
         async () =>
           executeVaultAction(
             runtime,
-            { kind, epoch, summary: rationale },
+            { kind, epoch, summary: rationale, ...(data ? { data } : {}) },
             ({ vault }) =>
               shouldPause
                 ? sdk.build.pauseOffer({ ...terms, vault })
@@ -170,6 +180,7 @@ async function refreshQuotes(
             kind: success ? kind : 'rejected',
             epoch,
             summary: rationale,
+            ...(success && data ? { data } : {}),
             tx,
           }),
         }),

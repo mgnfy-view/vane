@@ -4,6 +4,8 @@ import { type Pool } from 'pg'
 import { type Address } from 'viem'
 import { z } from 'zod'
 
+import { buyerDecisionData, sellerDecisionData } from '@vane/sdk'
+
 import { address, limits, order, timestamp, uint128 } from '../schemas.js'
 
 const selection = z.strictObject({
@@ -11,6 +13,8 @@ const selection = z.strictObject({
   expirySec: timestamp,
   expectedUsageUnits: uint128,
   wallet: address,
+  analysisId: z.uuid().optional(),
+  auditData: buyerDecisionData.optional(),
   premiumLimits: limits.pick({
     epochPremiumBudget: true,
     agentAllowance: true,
@@ -27,6 +31,16 @@ const grid = z
   .min(1)
   .max(32)
 
+const pricing = z.strictObject({
+  epoch: timestamp,
+  feed: address,
+  data: sellerDecisionData.extend({
+    q: z.array(sellerDecisionData.shape.q.element).min(1).max(32),
+  }),
+})
+type Pricing = z.output<typeof pricing>
+type SellerData = z.output<typeof sellerDecisionData>
+
 /** Database format shared by buyer candidates and opaque executable quotes. */
 export type CoverSelection = z.output<typeof selection>
 
@@ -39,7 +53,25 @@ export function playbookStore(parameters: {
   readonly delegate: Address
   readonly role: 'buyer' | 'underwriter'
 }): {
-  putCandidate: (value: CoverSelection, nowSec: bigint) => Promise<string>
+  putAnalysis: (input: {
+    id: string
+    payload: unknown
+    candidates: readonly { id: string; selection: CoverSelection }[]
+    skip: {
+      id: string
+      epoch: bigint
+      auditData: z.input<typeof buyerDecisionData>
+    }
+    expirySec: bigint
+  }) => Promise<void>
+  getSkip: (
+    id: string,
+    epoch: bigint,
+  ) => Promise<z.output<typeof buyerDecisionData> | undefined>
+  putPricing: (payload: Pricing) => Promise<string>
+  getPricing: (id: string) => Promise<Pricing | undefined>
+  setPublishedView: (key: string, data: SellerData) => Promise<void>
+  getPublishedView: (key: string) => Promise<SellerData | undefined>
   putQuote: (candidateId: string, value: CoverSelection) => Promise<string>
   get: (
     id: string,
@@ -76,22 +108,90 @@ export function playbookStore(parameters: {
   )
 
   return {
-    async putCandidate(value, nowSec) {
-      await pool.query(
-        `DELETE FROM vane_cover_selections WHERE id IN (
-           SELECT id FROM vane_cover_selections
-           WHERE scope = $1 AND kind = 'candidate' AND expiry_sec <= $2
-           LIMIT 100 FOR UPDATE SKIP LOCKED
-         )`,
-        [scope, nowSec.toString()],
+    async putAnalysis({ id, payload, candidates, skip, expirySec }) {
+      const connection = await pool.connect()
+      try {
+        await connection.query('BEGIN')
+        await connection.query(
+          'INSERT INTO vane_cover_analyses (id, scope, payload) VALUES ($1, $2, $3)',
+          [id, scope, json(payload)],
+        )
+        for (const candidate of candidates) {
+          await connection.query(
+            `INSERT INTO vane_cover_selections (scope, id, kind, expiry_sec, payload)
+             VALUES ($1, $2, 'candidate', $3, $4)`,
+            [
+              scope,
+              candidate.id,
+              candidate.selection.expirySec.toString(),
+              json(candidate.selection),
+            ],
+          )
+        }
+        await connection.query(
+          `INSERT INTO vane_cover_selections (scope, id, kind, expiry_sec, payload)
+           VALUES ($1, $2, 'skip', $3, $4)`,
+          [
+            scope,
+            skip.id,
+            expirySec.toString(),
+            json({
+              analysisId: id,
+              epoch: skip.epoch,
+              auditData: skip.auditData,
+            }),
+          ],
+        )
+        await connection.query('COMMIT')
+      } catch (error) {
+        await connection.query('ROLLBACK')
+        throw error
+      } finally {
+        connection.release()
+      }
+    },
+    async getSkip(id, epoch) {
+      const {
+        rows: [row],
+      } = await pool.query<{ payload: { auditData: unknown } }>(
+        `SELECT payload FROM vane_cover_selections WHERE scope = $1 AND id = $2
+          AND kind = 'skip' AND payload->>'epoch' = $3`,
+        [scope, id, epoch.toString()],
       )
+      return row ? buyerDecisionData.parse(row.payload.auditData) : undefined
+    },
+    async putPricing(payload) {
       const id = randomUUID()
       await pool.query(
-        `INSERT INTO vane_cover_selections (scope, id, kind, expiry_sec, payload)
-         VALUES ($1, $2, 'candidate', $3, $4)`,
-        [scope, id, value.expirySec.toString(), json(value)],
+        'INSERT INTO vane_seller_pricing (id, scope, payload) VALUES ($1, $2, $3)',
+        [id, scope, json(payload)],
       )
       return id
+    },
+    async getPricing(id) {
+      const {
+        rows: [row],
+      } = await pool.query<{ payload: unknown }>(
+        'SELECT payload FROM vane_seller_pricing WHERE id = $1 AND scope = $2',
+        [id, scope],
+      )
+      return row ? pricing.parse(row.payload) : undefined
+    },
+    async setPublishedView(key, data) {
+      await pool.query(
+        `INSERT INTO vane_published_views (scope, offer_key, payload) VALUES ($1, $2, $3)
+         ON CONFLICT (scope, offer_key) DO UPDATE SET payload = EXCLUDED.payload`,
+        [gridScope, key, json(data)],
+      )
+    },
+    async getPublishedView(key) {
+      const {
+        rows: [row],
+      } = await pool.query<{ payload: unknown }>(
+        'SELECT payload FROM vane_published_views WHERE scope = $1 AND offer_key = $2',
+        [gridScope, key],
+      )
+      return row ? sellerDecisionData.parse(row.payload) : undefined
     },
     async putQuote(candidateId, value) {
       // Re-quoting one candidate returns the same journal key, even across concurrent calls.

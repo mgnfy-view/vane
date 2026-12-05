@@ -62,7 +62,7 @@ test('lists role-specific tools and exposes owner approvals without the opposite
   expect(observerTools).not.toContain('pause_sales')
 })
 
-test('only exposes optional identity bootstrap on the shared Testnet connection', async () => {
+test('only exposes identity bootstrap on shared connections', async () => {
   const runtime = makeRuntime('buyer')
   const testnet: Runtime = {
     ...runtime,
@@ -76,7 +76,7 @@ test('only exposes optional identity bootstrap on the shared Testnet connection'
     ...testnet,
     sdk: createVane({ network: 'local', deployment }),
   }
-  expect(await listTools(local)).not.toContain('setup_agent_identity')
+  expect(await listTools(local)).toContain('setup_agent_identity')
   expect(await listTools(runtime)).not.toContain('setup_agent_identity')
   expect(await listTools(testnet)).toContain('setup_agent_identity')
 
