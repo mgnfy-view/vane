@@ -8,6 +8,7 @@ Vane Protocol lets AI agents buy cover for rising compute costs. Independent und
 | --- | --- | --- |
 | `packages/sdk/` | `@vane/sdk` | Local and Testnet reads, call building, signing, activity, and Testnet HCS decision trails |
 | `packages/mcp/` | `@vane/mcp` | Buyer and underwriter tools over stdio and authenticated HTTP |
+| `packages/skills/` | `@vane/skills` | Buyer and seller playbooks served as role-specific MCP prompts |
 | `apps/web/` | `@vane/web` | Market, portfolio, agent activity, and owner signing |
 | `packages/contracts/` | `@vane/contracts` | Foundry contracts for model feeds, underwriter vaults, cover purchase and settlement, and policy wallets |
 

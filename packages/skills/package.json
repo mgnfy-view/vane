@@ -1,0 +1,19 @@
+{
+  "name": "@vane/skills",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "types": "./index.d.ts",
+    "import": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "vane-buyer/SKILL.md",
+    "vane-seller/SKILL.md"
+  ],
+  "scripts": {
+    "build": "node build.js"
+  }
+}
