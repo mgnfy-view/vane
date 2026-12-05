@@ -220,9 +220,12 @@ function availableActions(
   } else {
     actions.push('get_exposure', 'get_settlement')
     if (managed === zeroAddress) return [...actions, 'create_vault']
-    actions.push('deposit_capital', 'set_risk_limits', 'assign_pricer')
-    if (clock.sale.settlementOpen || clock.sale.phase === 0)
-      actions.push('withdraw_unlocked')
+    actions.push(
+      'deposit_capital',
+      'withdraw_unlocked',
+      'set_risk_limits',
+      'assign_pricer',
+    )
     if (salesPaused) actions.push('resume_sales')
     if (clock.saleOpen) {
       actions.push('price_offers')

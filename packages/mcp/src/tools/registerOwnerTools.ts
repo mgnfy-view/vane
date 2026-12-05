@@ -168,7 +168,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
   registerTool(server, runtime, {
     name: 'withdraw_unlocked',
     description:
-      'Ask the owner to withdraw unlocked vault capital during the capital window.',
+      'Ask the owner to withdraw USDC above the vault’s locked exposure and deferred payouts. Available in any phase.',
     schema: z.strictObject({ amountUsdc }),
     access: 'approval',
     run: async ({ amountUsdc }) => {

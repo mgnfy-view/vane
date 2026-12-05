@@ -27,11 +27,6 @@ export const VaneMarketAbi = [
             "name": "coverDuration",
             "type": "uint64",
             "internalType": "uint64"
-          },
-          {
-            "name": "settlementDuration",
-            "type": "uint64",
-            "internalType": "uint64"
           }
         ]
       }
@@ -252,11 +247,6 @@ export const VaneMarketAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -283,19 +273,6 @@ export const VaneMarketAbi = [
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "isCapitalWindowOpen",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -564,19 +541,6 @@ export const VaneMarketAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "settlementDuration",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",

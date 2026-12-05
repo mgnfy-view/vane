@@ -47,7 +47,7 @@ contract VaneLens is IVaneLens {
 
         // Outside a sale, the first cover start anchors the displayed epoch.
         // forge-lint: disable-next-line(unused-return)
-        (, uint256 firstCoverStart,,) = market.epochTimes(0);
+        (, uint256 firstCoverStart,) = market.epochTimes(0);
         uint256 timestamp = block.timestamp;
         // The displayed phase uses the market's chain-time schedule.
         // forge-lint: disable-next-line(block-timestamp)
@@ -104,22 +104,13 @@ contract VaneLens is IVaneLens {
 
     // ==================== External views ====================
 
-    /// @notice Read the displayed epoch, its boundaries, and any concurrent settlement window.
+    /// @notice Read the displayed epoch and its sale and cover boundaries.
     /// @dev Sales take display precedence over cover. Before the first sale, the boundaries are for epoch zero.
     /// @return Snapshot of the market clock.
     function getEpoch() external view returns (EpochSnapshot memory) {
         EpochSnapshot memory result;
         (result.epoch, result.phase) = _displayEpoch();
-        (result.saleStart, result.coverStart, result.coverEnd, result.settlementEnd) = market.epochTimes(result.epoch);
-
-        if (result.phase != Phase.Funding && market.isCapitalWindowOpen()) {
-            // Settlement epochs begin at cover end, which anchors this calculation.
-            // forge-lint: disable-next-line(unused-return)
-            (,, uint256 firstCoverEnd,) = market.epochTimes(0);
-            result.settlementOpen = true;
-            result.settlementEpoch = (block.timestamp - firstCoverEnd) / market.coverDuration();
-        }
-
+        (result.saleStart, result.coverStart, result.coverEnd) = market.epochTimes(result.epoch);
         return result;
     }
 

@@ -19,7 +19,7 @@ interface IVaneLens {
         Cover
     }
 
-    /// @notice Current sale or cover epoch and the concurrent settlement window, if any.
+    /// @notice Current sale or cover epoch and its boundaries.
     struct EpochSnapshot {
         /// @notice Zero-based epoch open for sale, in cover, or awaiting its first sale.
         uint256 epoch;
@@ -29,14 +29,8 @@ interface IVaneLens {
         uint256 saleStart;
         /// @notice Inclusive start of cover and exclusive end of sales, in Unix seconds.
         uint256 coverStart;
-        /// @notice Exclusive end of cover and inclusive start of settlement, in Unix seconds.
+        /// @notice Exclusive end of cover and first time the epoch can settle, in Unix seconds.
         uint256 coverEnd;
-        /// @notice Exclusive end of the settlement window, in Unix seconds.
-        uint256 settlementEnd;
-        /// @notice Whether an earlier epoch is in its settlement window.
-        bool settlementOpen;
-        /// @notice Epoch in its settlement window. Read only when settlementOpen is true.
-        uint256 settlementEpoch;
     }
 
     /// @notice Identity and latest reported price of an approved model feed.

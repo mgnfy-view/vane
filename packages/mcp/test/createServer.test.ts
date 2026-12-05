@@ -107,9 +107,6 @@ test('returns encoded on-chain values as decimal strings through the MCP client'
       saleStart: 1000n,
       coverStart: 1100n,
       coverEnd: 2000n,
-      settlementEnd: 2100n,
-      settlementOpen: false,
-      settlementEpoch: 0n,
     },
   })
   const relay = vi
@@ -242,9 +239,6 @@ test('proposes owner approval when agent allowance fails simulation without send
         saleStart: saleEnd - 300n,
         coverStart: saleEnd,
         coverEnd: saleEnd + 2_592_000n,
-        settlementEnd: saleEnd + 2_678_400n,
-        settlementOpen: false,
-        settlementEpoch: 0n,
       },
     }),
     wallet: encodeFunctionResult({

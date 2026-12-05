@@ -12,7 +12,7 @@ import { IVaneVault } from "src/interfaces/IVaneVault.sol";
 interface IVaneMarket is IEpochClock {
     // ==================== Types ====================
 
-    /// @notice Deployment parameters for sale, cover, and settlement windows.
+    /// @notice Deployment parameters for sale and cover periods.
     struct EpochConfig {
         /// @notice Nonzero Unix timestamp of the first sale window.
         uint64 firstSaleStart;
@@ -20,8 +20,6 @@ interface IVaneMarket is IEpochClock {
         uint64 saleDuration;
         /// @notice Length of each averaging interval and the spacing between consecutive sales.
         uint64 coverDuration;
-        /// @notice Length of the settlement window in seconds, strictly shorter than the cover duration.
-        uint64 settlementDuration;
     }
 
     /// @notice Purchase request and buyer's premium limit.
@@ -162,7 +160,6 @@ interface IVaneMarket is IEpochClock {
     function firstSaleStart() external view returns (uint64);
     function saleDuration() external view returns (uint64);
     function coverDuration() external view returns (uint64);
-    function settlementDuration() external view returns (uint64);
     function vaultOf(address _owner) external view returns (address);
     function isVault(address _vault) external view returns (bool);
 }

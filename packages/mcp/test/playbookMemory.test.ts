@@ -95,10 +95,7 @@ function fixture(verified: boolean) {
               coverStart: 750n,
               saleStart: 650n,
               coverEnd: 850n,
-              settlementEnd: 900n,
               phase: 1,
-              settlementEpoch: 6n,
-              settlementOpen: false,
             },
           })
         throw new Error(`Unexpected RPC method ${method}`)

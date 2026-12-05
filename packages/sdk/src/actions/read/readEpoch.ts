@@ -20,7 +20,7 @@ export type ReadEpochErrorType = VaneErrorType
 // ==================== Action ====================
 
 /**
- * Read the current epoch and settlement window.
+ * Read the current epoch and its sale and cover boundaries.
  * @example await readEpoch(client)
  */
 export async function readEpoch(

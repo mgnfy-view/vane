@@ -36,9 +36,6 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @notice Length of each averaging interval and the spacing between consecutive sales, in seconds.
     uint64 public immutable coverDuration;
 
-    /// @notice Length of the settlement phase in seconds.
-    uint64 public immutable settlementDuration;
-
     // ==================== State ====================
 
     /// @notice Registered vault for an underwriter owner.
@@ -63,21 +60,20 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
 
     /// @notice Bind the market to six-decimal USDC and one repeating epoch clock.
     /// @dev The deployer owns the feed registry. The first sale starts at a nonzero timestamp and durations are positive.
-    ///      Sales cannot overlap, and the capital window closes between settlements.
+    ///      Sales for two epochs cannot overlap.
     /// @param _token Native USDC token facade.
     /// @param _config Epoch boundaries.
     constructor(IERC20 _token, EpochConfig memory _config) Ownable(msg.sender) {
         if (
             address(_token) == address(0) || IERC20Metadata(address(_token)).decimals() != 6
-                || _config.firstSaleStart == 0 || _config.saleDuration == 0 || _config.settlementDuration == 0
-                || _config.saleDuration > _config.coverDuration || _config.settlementDuration >= _config.coverDuration
+                || _config.firstSaleStart == 0 || _config.saleDuration == 0
+                || _config.saleDuration > _config.coverDuration
         ) revert VaneMarket__InvalidConfiguration();
 
         usdc = _token;
         firstSaleStart = _config.firstSaleStart;
         saleDuration = _config.saleDuration;
         coverDuration = _config.coverDuration;
-        settlementDuration = _config.settlementDuration;
     }
 
     // ==================== Configuration ====================
@@ -141,7 +137,7 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     }
 
     /// @notice Settle part of a matured vault epoch with a caller-selected step limit.
-    /// @dev Anyone can call from cover end onward, including after the capital withdrawal window closes.
+    /// @dev Anyone can call from cover end onward.
     ///      The cursor advances over settled positions as well as newly processed positions.
     /// @param _vault Registered underwriter vault.
     /// @param _epoch Target cover epoch.
@@ -253,7 +249,7 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     /// @return Inclusive start timestamp.
     /// @return Exclusive end timestamp.
     function _settlementInterval(uint256 _epoch) private view returns (uint256, uint256) {
-        (, uint256 start, uint256 end,) = epochTimes(_epoch);
+        (, uint256 start, uint256 end) = epochTimes(_epoch);
         // Settlement requires a complete interval on the index clock.
         // forge-lint: disable-next-line(block-timestamp)
         if (block.timestamp < end) revert VaneMarket__CoverPeriodNotEnded();
@@ -312,22 +308,6 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
         return (true, elapsed / coverDuration);
     }
 
-    /// @notice Check whether the market is before the first sale or in any epoch's settlement window.
-    /// @dev Settlement windows repeat at every cover end, including while the next epoch is covered.
-    /// @return Whether the clock allows vault withdrawals, subject to reserve checks.
-    function isCapitalWindowOpen() external view returns (bool) {
-        uint256 timestamp = block.timestamp;
-        // Withdrawals are open before the first scheduled sale starts.
-        // forge-lint: disable-next-line(block-timestamp)
-        if (timestamp < firstSaleStart) return true;
-
-        (,, uint256 firstCoverEnd,) = epochTimes(0);
-
-        // Capital windows during active epochs follow settlement boundaries in chain time.
-        // forge-lint: disable-next-line(block-timestamp)
-        return timestamp >= firstCoverEnd && (timestamp - firstCoverEnd) % coverDuration < settlementDuration;
-    }
-
     /// @notice Read the premium and required collateral for a proposed order.
     /// @dev Checks the vault's sellable capacity. Purchase also enforces the order's maximum premium.
     /// @param _order Purchase terms and the buyer's premium limit.
@@ -369,18 +349,15 @@ contract VaneMarket is IVaneMarket, Ownable2Step, ReentrancyGuard {
     // ==================== Public views ====================
 
     /// @notice Read the boundaries of an epoch.
-    /// @dev Each window includes its start and excludes its end. The next cover starts when this cover ends.
+    /// @dev Sale and cover periods include their start and exclude their end. The next cover starts when this cover ends.
     /// @param _epoch Target cover epoch.
     /// @return Start of sales.
     /// @return End of sales and start of cover.
-    /// @return End of cover and start of the capital withdrawal window.
-    /// @return End of the capital withdrawal window. Positions remain eligible for settlement afterward.
-    function epochTimes(uint256 _epoch) public view returns (uint256, uint256, uint256, uint256) {
+    /// @return End of cover, from which settlement is available.
+    function epochTimes(uint256 _epoch) public view returns (uint256, uint256, uint256) {
         uint256 saleStart = firstSaleStart + _epoch * coverDuration;
         uint256 coverStart = saleStart + saleDuration;
         uint256 coverEnd = coverStart + coverDuration;
-        uint256 settlementEnd = coverEnd + settlementDuration;
-
-        return (saleStart, coverStart, coverEnd, settlementEnd);
+        return (saleStart, coverStart, coverEnd);
     }
 }

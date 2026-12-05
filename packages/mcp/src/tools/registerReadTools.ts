@@ -13,8 +13,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
   const { sdk } = runtime
   registerTool(server, runtime, {
     name: 'get_epoch',
-    description:
-      'Read phase, sale and cover boundaries, and any overlapping settlement window.',
+    description: 'Read the current phase and the sale and cover boundaries.',
     schema: z.strictObject({}),
     access: 'read',
     run: sdk.read.epoch,

@@ -63,21 +63,6 @@ export const VaneLensAbi = [
             "name": "coverEnd",
             "type": "uint256",
             "internalType": "uint256"
-          },
-          {
-            "name": "settlementEnd",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "settlementOpen",
-            "type": "bool",
-            "internalType": "bool"
-          },
-          {
-            "name": "settlementEpoch",
-            "type": "uint256",
-            "internalType": "uint256"
           }
         ]
       }

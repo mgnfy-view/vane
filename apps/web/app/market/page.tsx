@@ -160,12 +160,6 @@ function TidePanel({ epoch }: { epoch: ReadEpochReturnType }) {
             <span className="figure">{dateTime(cutoff)}</span>
           </p>
         )}
-        {epoch.settlementOpen && (
-          <p>
-            Settling tide{' '}
-            <span className="figure">{epoch.settlementEpoch.toString()}</span>
-          </p>
-        )}
       </div>
     </section>
   )

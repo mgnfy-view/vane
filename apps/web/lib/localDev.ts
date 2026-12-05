@@ -90,11 +90,10 @@ export type LocalDevEpoch = {
   readonly timestamp: bigint
   readonly epoch: bigint
   readonly phase: string
-  readonly settlementOpen: boolean
   readonly boundaries: {
     readonly sale: bigint
     readonly cover: bigint
-    readonly settlement: bigint
+    readonly coverEnd: bigint
   }
 }
 
@@ -102,7 +101,7 @@ export type LocalDevEpoch = {
 export async function readLocalDevEpoch(sdk: Vane): Promise<LocalDevEpoch> {
   const { publicClient, deployment } = sdk.client
   const market = { address: deployment.market, abi: abis.market } as const
-  const [{ timestamp }, epoch, [sale, cover, settlement], duration] =
+  const [{ timestamp }, epoch, [sale, cover, coverEnd], duration] =
     await Promise.all([
       publicClient.getBlock(),
       sdk.read.epoch(),
@@ -117,11 +116,10 @@ export async function readLocalDevEpoch(sdk: Vane): Promise<LocalDevEpoch> {
     timestamp,
     epoch: epoch.epoch,
     phase: ['Funding', 'Sale', 'Cover'][epoch.phase] ?? 'Unknown',
-    settlementOpen: epoch.settlementOpen,
     boundaries: {
       sale: nextBoundary(sale, duration, timestamp),
       cover: nextBoundary(cover, duration, timestamp),
-      settlement: nextBoundary(settlement, duration, timestamp),
+      coverEnd: nextBoundary(coverEnd, duration, timestamp),
     },
   }
 }

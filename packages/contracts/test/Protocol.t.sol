@@ -33,7 +33,6 @@ contract ProtocolTest is Test {
     uint64 private constant SALE_START = 1_796_392_853;
     uint64 private constant COVER_START = SALE_START + 100;
     uint64 private constant COVER_END = COVER_START + 200;
-    uint64 private constant SETTLEMENT_END = COVER_END + 100;
     uint64 private constant NEXT_SALE_START = SALE_START + 200;
     uint64 private constant AGENT_EXPIRY = SALE_START + 1 days;
     uint64 private constant PRICER_EXPIRY = SALE_START + 2 days;
@@ -71,10 +70,7 @@ contract ProtocolTest is Test {
         }
 
         market = new VaneMarket(
-            USDC,
-            IVaneMarket.EpochConfig(
-                SALE_START, COVER_START - SALE_START, COVER_END - COVER_START, SETTLEMENT_END - COVER_END
-            )
+            USDC, IVaneMarket.EpochConfig(SALE_START, COVER_START - SALE_START, COVER_END - COVER_START)
         );
         factory = new VaneWalletFactory(market);
         lens = new VaneLens(market, factory);
@@ -155,7 +151,7 @@ contract ProtocolTest is Test {
         assertEq(USDC.balanceOf(address(wallet)), 115.4e6);
     }
 
-    function testRemovingFeedStopsPurchasesAndKeepsSettlementOpen() public {
+    function testRemovingFeedStopsPurchasesAndAllowsLateSettlement() public {
         _buy(vault, 0, 3);
         address feed = address(firstFeed);
         _setCoverCap(feed, DEFAULT_COVER_UNITS);
@@ -164,10 +160,38 @@ contract ProtocolTest is Test {
         vm.expectRevert(IVaneVault.VaneVault__UnregisteredFeed.selector);
         _buy(vault, 0, 1);
 
-        vm.warp(SETTLEMENT_END);
+        vm.warp(COVER_END + 1 days);
         market.settlePosition(0);
         assertEq(market.positionAt(0).payout, 3e6);
         assertEq(vault.totalLocked(), 0);
+    }
+
+    function testOwnerCanWithdrawOnlyUnreservedCapitalDuringSale() public {
+        _buy(vault, 0, 4);
+        uint256 unlocked = vault.availableCapital();
+        assertEq(unlocked, 92.8e6);
+
+        vm.expectRevert(IVaneVault.VaneVault__Unauthorized.selector);
+        vm.prank(pricer);
+        vault.withdrawUnlocked(1);
+
+        vm.expectRevert(IVaneVault.VaneVault__InsufficientCapacity.selector);
+        vm.prank(writer);
+        vault.withdrawUnlocked(unlocked + 1);
+
+        vm.prank(writer);
+        vault.withdrawUnlocked(unlocked);
+        assertEq(USDC.balanceOf(writer), unlocked);
+        assertEq(USDC.balanceOf(address(vault)), 8e6);
+        assertEq(vault.totalLocked(), 8e6);
+
+        vm.expectRevert(IVaneVault.VaneVault__InsufficientCapacity.selector);
+        market.quote(_order(vault, 0, 1));
+
+        vm.warp(COVER_END);
+        market.settlePosition(0);
+        assertEq(market.positionAt(0).payout, 4e6);
+        assertEq(vault.availableCapital(), 4e6);
     }
 
     function testBlockedPayoutRemainsReservedAndCanBeRetried() public {
@@ -180,9 +204,14 @@ contract ProtocolTest is Test {
         assertEq(vault.claimable(address(wallet)), 10e6);
         assertEq(vault.availableCapital(), 92e6);
 
+        vm.warp(COVER_END + 1 days);
         vm.expectRevert(IVaneVault.VaneVault__InsufficientCapacity.selector);
         vm.prank(writer);
         vault.withdrawUnlocked(92e6 + 1);
+
+        vm.prank(writer);
+        vault.withdrawUnlocked(92e6);
+        assertEq(USDC.balanceOf(address(vault)), 10e6);
 
         vm.clearMockedCalls();
         vault.claimPayout(address(wallet));
@@ -443,19 +472,19 @@ contract ProtocolTest is Test {
 
     // ==================== Lens views ====================
 
-    function testLensEpochReportsSaleAndConcurrentSettlement() public {
+    function testLensEpochReportsSaleAndCoverBoundaries() public {
         vm.warp(NEXT_SALE_START);
         IVaneLens.EpochSnapshot memory epoch = lens.getEpoch();
         assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Sale));
         assertEq(epoch.epoch, 1);
+        assertEq(epoch.saleStart, NEXT_SALE_START);
         assertEq(epoch.coverStart, COVER_END);
 
         vm.warp(COVER_END);
         epoch = lens.getEpoch();
         assertEq(uint256(epoch.phase), uint256(IVaneLens.Phase.Cover));
         assertEq(epoch.epoch, 1);
-        assertTrue(epoch.settlementOpen);
-        assertEq(epoch.settlementEpoch, 0);
+        assertEq(epoch.coverEnd, COVER_END + (COVER_END - COVER_START));
     }
 
     function testLensReadsEachVaultIndependently() public {

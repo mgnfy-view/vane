@@ -48,8 +48,7 @@ test('shows balances and the next strictly future phase boundaries', async () =>
     timestamp: '1000',
     epoch: '0',
     phase: 'Sale',
-    settlementOpen: false,
-    boundaries: { sale: '1600', cover: '1100', settlement: '1700' },
+    boundaries: { sale: '1600', cover: '1100', coverEnd: '1700' },
     feeds: [
       {
         address: market,
@@ -166,11 +165,15 @@ test('advances and mines a block for a phase jump or a positive offset', async (
     200,
   )
   expect(mocks.setTime).toHaveBeenLastCalledWith({ timestamp: 1600n })
+  expect(
+    (await POST(post({ action: 'advance', phase: 'coverEnd' }))).status,
+  ).toBe(200)
+  expect(mocks.setTime).toHaveBeenLastCalledWith({ timestamp: 1700n })
   expect((await POST(post({ action: 'advance', seconds: '45' }))).status).toBe(
     200,
   )
   expect(mocks.setTime).toHaveBeenLastCalledWith({ timestamp: 1045n })
-  expect(mocks.mine).toHaveBeenCalledTimes(2)
+  expect(mocks.mine).toHaveBeenCalledTimes(3)
 })
 
 test('publishes test feed prices in USDC base units', async () => {
@@ -209,8 +212,7 @@ function localRuntime(relayChainId = 31337) {
           getBlock: async () => ({ timestamp: 1000n }),
           getBalance: async () => 2_000_000_000_000_000_000n,
           readContract: async ({ functionName }: { functionName: string }) => {
-            if (functionName === 'epochTimes')
-              return [1000n, 1100n, 1700n, 1800n]
+            if (functionName === 'epochTimes') return [1000n, 1100n, 1700n]
             if (functionName === 'coverDuration') return 600n
             if (functionName === 'balanceOf') return 10_500_000n
             throw new Error('Unexpected contract read.')
@@ -218,7 +220,7 @@ function localRuntime(relayChainId = 31337) {
         },
       },
       read: {
-        epoch: async () => ({ epoch: 0n, phase: 1, settlementOpen: false }),
+        epoch: async () => ({ epoch: 0n, phase: 1 }),
         feeds: async () => [
           {
             feed: market,

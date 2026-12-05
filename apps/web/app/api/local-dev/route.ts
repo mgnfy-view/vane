@@ -33,7 +33,7 @@ const seconds = z
   .string()
   .regex(/^[1-9]\d{0,12}$/u)
   .transform(BigInt)
-const phase = z.enum(['sale', 'cover', 'settlement'])
+const boundary = z.enum(['sale', 'cover', 'coverEnd'])
 const actionSchema = z.union([
   z.strictObject({
     action: z.literal('airdrop'),
@@ -42,7 +42,7 @@ const actionSchema = z.union([
     amount,
   }),
   z.strictObject({ action: z.literal('advance'), seconds }),
-  z.strictObject({ action: z.literal('advance'), phase }),
+  z.strictObject({ action: z.literal('advance'), phase: boundary }),
   z.strictObject({
     action: z.literal('price'),
     feed: addressSchema,
@@ -73,11 +73,10 @@ export async function GET(request: Request): Promise<Response> {
         timestamp: epoch.timestamp.toString(),
         epoch: epoch.epoch.toString(),
         phase: epoch.phase,
-        settlementOpen: epoch.settlementOpen,
         boundaries: {
           sale: epoch.boundaries.sale.toString(),
           cover: epoch.boundaries.cover.toString(),
-          settlement: epoch.boundaries.settlement.toString(),
+          coverEnd: epoch.boundaries.coverEnd.toString(),
         },
         feeds: feeds.map(({ feed, provider, modelId, currentPrice }) => ({
           address: feed,

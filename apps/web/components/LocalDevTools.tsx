@@ -10,7 +10,7 @@ import { vaneLocal } from '@vane/sdk'
 
 // ==================== Types ====================
 
-type Phase = 'sale' | 'cover' | 'settlement'
+type Boundary = 'sale' | 'cover' | 'coverEnd'
 
 type LocalAction =
   | {
@@ -20,7 +20,7 @@ type LocalAction =
       amount: string
     }
   | { action: 'advance'; seconds: string }
-  | { action: 'advance'; phase: Phase }
+  | { action: 'advance'; phase: Boundary }
   | { action: 'price'; feed: string; price: string }
 
 type Snapshot = z.infer<typeof snapshotSchema>
@@ -37,11 +37,10 @@ const snapshotSchema = z.object({
   timestamp: secondsSchema,
   epoch: z.string(),
   phase: z.string(),
-  settlementOpen: z.boolean(),
   boundaries: z.object({
     sale: secondsSchema,
     cover: secondsSchema,
-    settlement: secondsSchema,
+    coverEnd: secondsSchema,
   }),
   feeds: z.array(
     z.object({
@@ -59,10 +58,10 @@ const successSchema = z.object({ message: z.string() })
 const failureSchema = z.object({ error: z.string() })
 const decimalPattern = '[0-9]+([.][0-9]+)?'
 const advancePattern = '[1-9][0-9]{0,12}'
-const phases = [
-  { value: 'sale', label: 'Sale' },
-  { value: 'cover', label: 'Cover' },
-  { value: 'settlement', label: 'Settlement' },
+const boundaries = [
+  { value: 'sale', label: 'Sale starts' },
+  { value: 'cover', label: 'Cover starts' },
+  { value: 'coverEnd', label: 'Cover ends' },
 ] as const
 const chainClock = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -205,7 +204,6 @@ export function LocalDevTools(): ReactNode {
                 {formatChainTime(snapshot.timestamp)}
               </span>
               {` · ${snapshot.phase} · Epoch ${snapshot.epoch}`}
-              {snapshot.settlementOpen && ' · Settlement open'}
             </p>
           )}
           <button
@@ -360,8 +358,8 @@ function ClockControls({
           </button>
         </form>
         <fieldset className="localDevPhases">
-          <legend className="label">Jump to next phase</legend>
-          {phases.map(({ value, label }) => (
+          <legend className="label">Jump to next boundary</legend>
+          {boundaries.map(({ value, label }) => (
             <button
               key={value}
               className="button"

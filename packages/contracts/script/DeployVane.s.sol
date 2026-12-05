@@ -33,7 +33,7 @@ contract DeployVane is Script {
     struct Config {
         /// @notice Native USDC token facade on the selected network.
         IERC20 usdc;
-        /// @notice Market timing for the sale, cover, and settlement windows.
+        /// @notice Market timing for sale and cover periods.
         IVaneMarket.EpochConfig epoch;
         /// @notice Contract owner authorized to manage the initial feeds.
         address feedOwner;
@@ -88,8 +88,7 @@ contract DeployVane is Script {
         config.epoch = IVaneMarket.EpochConfig({
             firstSaleStart: SafeCast.toUint64(vm.envUint("VANE_FIRST_SALE_START")),
             saleDuration: SafeCast.toUint64(vm.envUint("VANE_SALE_SECONDS")),
-            coverDuration: SafeCast.toUint64(vm.envUint("VANE_COVER_SECONDS")),
-            settlementDuration: SafeCast.toUint64(vm.envUint("VANE_SETTLEMENT_SECONDS"))
+            coverDuration: SafeCast.toUint64(vm.envUint("VANE_COVER_SECONDS"))
         });
         uint256 feedCount = vm.envUint("VANE_FEED_COUNT");
         config.feeds = new FeedConfig[](feedCount);

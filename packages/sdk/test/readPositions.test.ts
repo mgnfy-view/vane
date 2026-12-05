@@ -87,7 +87,7 @@ test('reads settled positions using bounded topic-filtered Mirror windows', asyn
             return encodeFunctionResult({
               abi: abis.market,
               functionName,
-              result: [1n, 2n, 3n, 4n],
+              result: [1n, 2n, 3n],
             })
           throw new Error('Unexpected market read')
         },

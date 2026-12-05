@@ -141,13 +141,10 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     // ==================== User actions ====================
 
     /// @notice Return unreserved USDC to the underwriter.
-    /// @dev Only the owner can withdraw before the first sale or while a capital withdrawal window is open.
-    ///      Open exposure and deferred payouts stay reserved.
+    /// @dev The owner can withdraw at any time. Open exposure and deferred payouts stay reserved.
     /// @param _amount Amount withdrawn in USDC base units.
     function withdrawUnlocked(uint256 _amount) external nonReentrant {
         _requireOwner();
-        if (!IEpochClock(market).isCapitalWindowOpen()) revert VaneVault__InvalidPhase();
-
         if (_amount > availableCapital()) revert VaneVault__InsufficientCapacity();
         SafeERC20.safeTransfer(usdc, owner, _amount);
         // The guarded withdrawal emits after the transfer succeeds.
@@ -285,9 +282,9 @@ contract VaneVault is IVaneVault, ReentrancyGuard {
     /// @notice Require the requested epoch to be in its sale window.
     /// @param _epoch Target cover epoch.
     function _requireSale(uint256 _epoch) private view {
-        // Cover end and settlement end are outside the sale window check.
+        // The sale ends at cover start.
         // forge-lint: disable-next-line(unused-return)
-        (uint256 saleStart, uint256 coverStart,,) = IEpochClock(market).epochTimes(_epoch);
+        (uint256 saleStart, uint256 coverStart,) = IEpochClock(market).epochTimes(_epoch);
         uint256 timestamp = block.timestamp;
         // Both sale boundaries are defined in chain time.
         // forge-lint: disable-next-line(block-timestamp)

@@ -79,7 +79,6 @@ export async function deployLocal(parameters: {
         firstSaleStart,
         saleDuration: 86_400n,
         coverDuration: 604_800n,
-        settlementDuration: 86_400n,
       },
     ])
     const factory = await deploy('VaneWalletFactory', [market])
