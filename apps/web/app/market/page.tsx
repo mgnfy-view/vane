@@ -5,7 +5,6 @@ import { getAddress, isAddress } from 'viem'
 import { type ReadEpochReturnType, readFeedHistory } from '@vane/sdk'
 
 import { MarketIndex } from '../../components/MarketIndex'
-import { MarketNavigation } from '../../components/MarketNavigation'
 import { OfferBoard } from '../../components/OfferBoard'
 import { RefreshButton } from '../../components/RefreshButton'
 import { StateNotice } from '../../components/StateNotice'
@@ -29,7 +28,6 @@ export default async function Market({
 
   return (
     <>
-      <MarketNavigation current="/market" />
       <header className="pageHeading">
         <div>
           <h1>Market</h1>

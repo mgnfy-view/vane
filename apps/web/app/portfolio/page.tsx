@@ -11,7 +11,6 @@ import {
   type Vane,
 } from '@vane/sdk'
 
-import { MarketNavigation } from '../../components/MarketNavigation'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
@@ -44,7 +43,6 @@ export default async function Portfolio({
 
   return (
     <>
-      <MarketNavigation current="/portfolio" />
       <div className="pageHeading">
         <div>
           <h1>Portfolio</h1>

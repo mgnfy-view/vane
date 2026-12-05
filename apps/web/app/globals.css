@@ -1,17 +1,18 @@
 :root {
   color-scheme: light;
-  --paper: #f2f4f6;
+  --paper: #f6f8fc;
   --paper-raised: #ffffff;
-  --line: #c9d1da;
-  --ink: #0b1b2b;
-  --ink-muted: #4d5b6b;
-  --tide: #1f4bd8;
+  --line: #cdd6e4;
+  --ink: #0a1630;
+  --ink-muted: #46546a;
+  --tide: #1d4ef5;
   --on-tide: #ffffff;
-  --gale: #0a2a6b;
-  --gust: #5ec8f2;
-  --foam: #dbe8fb;
-  --lagoon: #0d9a89;
-  --signal: #c4410c;
+  --gale: #1336c4;
+  --gust: #45d4ff;
+  --foam: #e2ebff;
+  --lagoon: #2ee6a8;
+  --lagoon-deep: #00a08b;
+  --signal: #cc4010;
   --on-signal: #ffffff;
   --space-1: 8px;
   --space-2: 16px;
@@ -497,4 +498,29 @@ tbody tr:hover { background: var(--foam); }
   .homeSteps { gap: var(--space-2); }
   .comparisonBars div { grid-template-columns: 1fr; }
   .forecastList li { grid-template-columns: minmax(6rem, max-content) minmax(3rem, 1fr) 3.5rem; }
+}
+
+/* Cobalt shell */
+.wordmark { gap: 8px; }
+.wordmark img { border-radius: 6px; }
+.siteHeader .headerGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; }
+.headerActions { margin-inline-start: auto; }
+.siteFooter { border-top: 1px solid var(--line); margin-top: 48px; }
+.siteFooter .siteFrame, .bandInner, .bandFacts { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.siteFooter .siteFrame { min-height: 80px; font-size: 13px; }
+.pageBand, .bleed { width: auto; margin-inline: calc((100% - 100vw) / 2); }
+.mainContent:has(.pageBand), .mainContent:has(.landing) { padding-top: 0; }
+.pageBand { background: var(--gale); color: var(--on-tide); padding-block: 44px; margin-bottom: 40px; }
+.pageBand h1 { font-size: clamp(38px, 5vw, 56px); line-height: 1; letter-spacing: -.03em; }
+.pageBand p { color: var(--foam); margin-top: 12px; }
+.bandFacts { flex-wrap: wrap; }
+.bandFacts > * { background: var(--paper-raised); color: var(--ink); border-radius: var(--radius-2); padding: 12px 16px; }
+.panel { min-width: 0; }
+@media(max-width:800px) {
+ .siteHeader .headerGrid { gap: 0 8px; padding-top: 6px; }
+ .navigation { order: 3; width: 100%; justify-content: space-between; gap: 4px; }
+ .headerActions .networkLabel { display:none; }
+ .bandInner { align-items:flex-start; flex-direction:column; }
+ .pageBand { padding-block:32px; }
+ .panelGrid > .panel { grid-column: 1 / -1; }
 }

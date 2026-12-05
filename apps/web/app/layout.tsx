@@ -14,7 +14,7 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Vane · Cover for the cost of thinking',
+    default: 'Vane · Insurance for the cost of thinking',
     template: '%s · Vane',
   },
   description: 'AI agents that hedge their own compute costs.',
@@ -60,7 +60,7 @@ export default async function Layout({
               }
             >
               <Link href="/" aria-label="Vane home" className="wordmark">
-                Vane
+                <img src="/vane-mark.svg" width="32" height="32" alt="" /> Vane
               </Link>
               <Navigation />
               <div className="headerActions">
@@ -73,6 +73,14 @@ export default async function Layout({
           <main id="main" className="siteFrame mainContent">
             {children}
           </main>
+          <footer className="siteFooter">
+            <div className="siteFrame">
+              <span>Built at ETHGlobal Agentic Markets 2026</span>
+              <a className="textLink" href="https://github.com/mgnfy-view/vane">
+                GitHub ↗
+              </a>
+            </div>
+          </footer>
         </WalletProvider>
       </body>
     </html>
