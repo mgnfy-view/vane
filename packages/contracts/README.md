@@ -43,9 +43,15 @@ Set `VANE_FEED_COUNT` and fill in `VANE_FEED_<n>_PROVIDER`, `VANE_FEED_<n>_MODEL
 Simulate the [deployment script](script/DeployVane.s.sol) from `packages/contracts`. Export `HEDERA_RPC_URL` to override the default Testnet relay.
 
 ```sh
-pnpm run deploy
+pnpm run deploy:simulate
 ```
 
-The script installs HTS emulation in Foundry's local EVM before collecting transactions. The deploy command enables Mirror Node reads with `--ffi` and skips Foundry's second simulation, which would replay the transactions without the emulator. It submits each broadcast transaction after the previous one confirms.
+The script installs HTS emulation in Foundry's local EVM before collecting transactions. Both commands enable Mirror Node reads with `--ffi` and skip Foundry's second simulation, which would replay the transactions without the emulator.
 
-The deployer owns the market. Use `--broadcast` with Foundry's wallet options when deploying. Record the market, factory, lens, USDC, and feed addresses in the [Testnet manifest](../../README.md#hedera-testnet).
+The deployer owns the market. The broadcast command waits for each transaction to confirm before submitting the next and verifies the deployed contracts on Sourcify. Use your Foundry keystore alias or another Foundry wallet option.
+
+```sh
+pnpm run deploy:broadcast --account YOUR_KEYSTORE_ALIAS
+```
+
+Record the market, factory, lens, USDC, and feed addresses in the [Testnet manifest](../../README.md#hedera-testnet).

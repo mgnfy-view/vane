@@ -4,7 +4,8 @@
   "scripts": {
     "deps": "forge soldeer install --config-location foundry",
     "build": "forge build",
-    "deploy": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\" --ffi --skip-simulation --slow",
+    "deploy:simulate": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\" --ffi --skip-simulation",
+    "deploy:broadcast": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\" --ffi --skip-simulation --slow --broadcast --verify --verifier sourcify",
     "test": "forge test --ffi",
     "format": "forge fmt",
     "format:check": "forge fmt --check"
