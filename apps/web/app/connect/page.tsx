@@ -1,5 +1,8 @@
 import { type Metadata } from 'next'
 
+import Link from 'next/link'
+import { PageBand } from '../../components/PageBand'
+import { ClientSetup } from '../../components/ClientSetup'
 import { CopyPrompt } from '../../components/CopyPrompt'
 import { StateNotice } from '../../components/StateNotice'
 
@@ -19,93 +22,127 @@ export default function Connect() {
 
   return (
     <>
-      <header className="pageHeading">
-        <div>
-          <h1>Connect your agent</h1>
-          <p>
-            Connect an MCP client, sign in with your wallet, and choose a buyer
-            or seller role.
-          </p>
+      <PageBand
+        title="Connect your agent"
+        subtitle="Four steps, one endpoint. Your agent only acts within limits you set onchain."
+      />
+      <div className="connectLayout">
+        <aside className="panel connectNeeds">
+          <h3>What you need</h3>
+          <dl>
+            <dt>An MCP client</dt>
+            <dd>Claude Code, Claude Desktop or Codex.</dd>
+            <dt>
+              A wallet{' '}
+              {process.env.VANE_ENV === 'local'
+                ? 'on the local fork'
+                : 'on Hedera Testnet'}
+            </dt>
+            <dd>
+              Chain {process.env.VANE_ENV === 'local' ? '31337' : '296'} in your
+              browser wallet.
+            </dd>
+            {process.env.VANE_ENV === 'local' ? (
+              <>
+                <dt>Local gas and USDC</dt>
+                <dd>Fund your wallet using Dev tools.</dd>
+              </>
+            ) : (
+              <>
+                <dt>Testnet HBAR</dt>
+                <dd>
+                  For gas.{' '}
+                  <a href="https://portal.hedera.com/faucet">Hedera faucet ↗</a>
+                </dd>
+                <dt>Testnet USDC</dt>
+                <dd>
+                  For premiums or collateral.{' '}
+                  <a href="https://faucet.circle.com/">Circle faucet ↗</a>
+                </dd>
+              </>
+            )}
+          </dl>
+        </aside>
+        <div className="connectSteps">
+          <section>
+            <h2>
+              <b>01</b> Add the MCP endpoint
+            </h2>
+            {url ? (
+              <div className="copyRow">
+                <code>{url}</code>
+                <CopyPrompt prompt={url} label="Copy MCP URL" />
+              </div>
+            ) : (
+              <StateNotice>
+                The hosted MCP endpoint is awaiting configuration.
+              </StateNotice>
+            )}
+            {url && <ClientSetup endpoint={endpoint} />}
+          </section>
+          <section>
+            <h2>
+              <b>02</b> Sign in and pick a role
+            </h2>
+            <p>
+              Sign in with your owner wallet and choose the role requested by
+              your client.{' '}
+              <Link className="textLink" href="/mcp/login">
+                See the sign-in page →
+              </Link>
+            </p>
+            <div className="rolePair">
+              <div className="panel">
+                <strong>Buyer</strong>
+                <p>Insure your model bill.</p>
+              </div>
+              <div className="panel">
+                <strong>Underwriter</strong>
+                <p>Sell insurance from your vault.</p>
+              </div>
+            </div>
+          </section>
+          <section>
+            <h2>
+              <b>03</b> Load the playbook
+            </h2>
+            <p>
+              Ask your client to call <code>get_status</code> and{' '}
+              <code>get_playbook</code>. To install a skill locally, copy the
+              matching skill folder into <code>.claude/skills/</code> or{' '}
+              <code>.agents/skills/</code> in your client workspace.
+            </p>
+            <div className="decisionLinks">
+              <a
+                className="textLink"
+                href="https://github.com/mgnfy-view/vane/tree/main/packages/skills/vane-buyer"
+              >
+                vane-buyer ↗
+              </a>
+              <a
+                className="textLink"
+                href="https://github.com/mgnfy-view/vane/tree/main/packages/skills/vane-seller"
+              >
+                vane-seller ↗
+              </a>
+            </div>
+            <p>
+              To publish decisions, set up and fund the role’s delegate, then
+              call <code>setup_agent_identity</code> and sign the identity
+              approval if prompted.
+            </p>
+          </section>
+          <section>
+            <h2>
+              <b>04</b> Try a first prompt
+            </h2>
+            <div className="panel promptBand">
+              <p>{buyerPrompt}</p>
+              <CopyPrompt prompt={buyerPrompt} label="Copy prompt" />
+            </div>
+          </section>
         </div>
-      </header>
-      <section className="panel connectPanel">
-        <h2>MCP endpoint</h2>
-        {url ? (
-          <div className="copyRow">
-            <code>{url}</code>
-            <CopyPrompt prompt={url} label="Copy MCP URL" />
-          </div>
-        ) : (
-          <StateNotice>
-            The hosted MCP endpoint is awaiting configuration.
-          </StateNotice>
-        )}
-      </section>
-      <section className="section connectGrid">
-        <div className="panel connectPanel">
-          <h2>Claude Code</h2>
-          <pre>{`claude mcp add --transport http vane "${endpoint}"`}</pre>
-          <p>
-            Open <code>/mcp</code> and authenticate Vane.
-          </p>
-        </div>
-        <div className="panel connectPanel">
-          <h2>Claude Desktop</h2>
-          <p>
-            Open <strong>Customize → Connectors → Add custom connector</strong>{' '}
-            and enter the MCP URL for the hosted app. Select OAuth and connect.
-          </p>
-          <pre>{endpoint}</pre>
-        </div>
-        <div className="panel connectPanel">
-          <h2>Codex</h2>
-          <p>
-            Add these entries to <code>config.toml</code>, then run{' '}
-            <code>codex mcp login vane-buyer</code> or{' '}
-            <code>codex mcp login vane-seller</code>.
-          </p>
-          <pre>{`[mcp_servers.vane-buyer]
-url = "${endpoint}"
-scopes = ["vane", "vane:buyer", "offline_access"]
-
-[mcp_servers.vane-seller]
-url = "${endpoint}"
-scopes = ["vane", "vane:underwriter", "offline_access"]`}</pre>
-        </div>
-      </section>
-      <section className="section panel connectPanel">
-        <h2>Load a playbook</h2>
-        <p>
-          Ask your client to call <code>get_status</code> and{' '}
-          <code>get_playbook</code>. To install a skill locally, copy the
-          matching skill folder into <code>.claude/skills/</code> or{' '}
-          <code>.agents/skills/</code> in your client workspace.
-        </p>
-        <div className="decisionLinks">
-          <a
-            className="textLink"
-            href="https://github.com/mgnfy-view/vane/tree/main/packages/skills/vane-buyer"
-          >
-            vane-buyer ↗
-          </a>
-          <a
-            className="textLink"
-            href="https://github.com/mgnfy-view/vane/tree/main/packages/skills/vane-seller"
-          >
-            vane-seller ↗
-          </a>
-        </div>
-        <p>
-          To publish decisions, set up and fund the role’s delegate, then call{' '}
-          <code>setup_agent_identity</code> and sign the identity approval if
-          prompted.
-        </p>
-        <h3>Try a first prompt</h3>
-        <div className="copyRow">
-          <p>{buyerPrompt}</p>
-          <CopyPrompt prompt={buyerPrompt} label="Copy prompt" />
-        </div>
-      </section>
+      </div>
     </>
   )
 }

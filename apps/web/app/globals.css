@@ -612,3 +612,17 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .decisionDetails .tablePanel {margin-top:16px;}
 .landing .decisionCards {grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:20px;}
 @media(max-width:800px){.activityLayout,.landing .decisionCards{grid-template-columns:1fr;}}
+
+.connectLayout {display:grid;grid-template-columns:minmax(190px,1fr) minmax(0,3fr);gap:48px;}
+.connectNeeds {align-self:start;}
+.connectNeeds dt {font-weight:600;margin-top:16px;}
+.connectNeeds dd {color:var(--ink-muted);}
+.connectSteps section + section {border-top:1px solid var(--line);padding-top:28px;margin-top:28px;}
+.connectSteps h2 {font-size:24px;margin-bottom:16px;}
+.connectSteps h2 b {font-family:var(--mono);color:var(--tide);margin-right:6px;}
+.connectSteps .copyRow {padding:16px;background:var(--paper-raised);border:1px solid var(--line);border-radius:var(--radius-2);}
+.clientSetup {margin-top:20px;}
+.modelTabs [aria-pressed=true] {background:var(--ink);color:var(--on-tide);}
+.rolePair {display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:800px){.connectLayout,.rolePair{grid-template-columns:1fr;gap:16px;}}
+.clientChoices { border:0; padding:0; margin-inline:0; }
