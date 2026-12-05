@@ -8,7 +8,9 @@ import { mcpAuthClient, walletAuthClient } from '../lib/mcpAuthClient'
 /** Select one requested MCP role and continue with Better Auth's signed consent. */
 export function McpConsent({
   scopes,
+  address,
 }: {
+  readonly address: string
   readonly scopes: readonly string[]
 }): ReactNode {
   const canBuy = scopes.includes('vane:buyer')
@@ -59,8 +61,11 @@ export function McpConsent({
 
   return (
     <section className="panel mcpWalletAuth">
+      <p className="signedAccount">
+        <b>✓ Signed in as</b> <span className="figure">{address}</span>
+      </p>
       <fieldset disabled={busy}>
-        <legend className="label">Role</legend>
+        <legend className="label">Choose a role</legend>
         {canBuy && (
           <label>
             <input
@@ -69,7 +74,10 @@ export function McpConsent({
               checked={role === 'buyer'}
               onChange={() => setRole('buyer')}
             />{' '}
-            Buyer
+            <span>
+              <b>Buyer</b>
+              <small>Insure your LLM bill.</small>
+            </span>
           </label>
         )}
         {canUnderwrite && (
@@ -80,10 +88,37 @@ export function McpConsent({
               checked={role === 'underwriter'}
               onChange={() => setRole('underwriter')}
             />{' '}
-            Underwriter
+            <span>
+              <b>Underwriter</b>
+              <small>Sell insurance from your vault.</small>
+            </span>
           </label>
         )}
       </fieldset>
+      <div className="permissions">
+        <div>
+          <h3>Your agent can</h3>
+          <ul>
+            <li>Read offers and prices</li>
+            <li>
+              {role === 'buyer'
+                ? 'Buy cover within your limits'
+                : 'Quote cover within your risk limits'}
+            </li>
+            <li>Publish decisions to the trail</li>
+          </ul>
+        </div>
+        <div>
+          <h3>It can’t</h3>
+          <ul>
+            <li>Withdraw your funds</li>
+            <li>Raise its own limits</li>
+            <li>
+              {role === 'buyer' ? 'Buy cover' : 'Set prices'} after its expiry
+            </li>
+          </ul>
+        </div>
+      </div>
       <div className="buttonRow">
         <button
           className="button buttonPrimary"

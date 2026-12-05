@@ -626,3 +626,12 @@ meter::-webkit-meter-optimum-value { background:var(--tide); }
 .rolePair {display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 @media(max-width:800px){.connectLayout,.rolePair{grid-template-columns:1fr;gap:16px;}}
 .clientChoices { border:0; padding:0; margin-inline:0; }
+
+.signedAccount { overflow-wrap:anywhere; }
+.authColumn .mcpWalletAuth { max-width:none; }
+.mcpWalletAuth fieldset { display:flex; gap:12px; flex-wrap:wrap; }
+.mcpWalletAuth fieldset label { flex:1; padding:16px; min-height:44px; border:1px solid var(--line); border-radius:var(--radius-2); }
+.mcpWalletAuth label:has(input:checked) { border-color:var(--tide); }
+.mcpWalletAuth label small {display:block;}
+.permissions {display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-block:24px;}
+@media(max-width:800px){.permissions{grid-template-columns:1fr;} .mcpWalletAuth fieldset{flex-direction:column;}}

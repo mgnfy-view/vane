@@ -1,5 +1,6 @@
 import { headers } from 'next/headers'
 
+import { PageBand } from '../../../components/PageBand'
 import { McpConsent } from '../../../components/McpConsent'
 import { getMcpAuth } from '../../../lib/mcpAuth'
 
@@ -11,7 +12,15 @@ export default async function Page({
   const query = await searchParams
   const settings = await getMcpAuth()
   if (!settings || typeof query.client_id !== 'string')
-    return <p className="warning">Start a new MCP login.</p>
+    return (
+      <>
+        <PageBand
+          title="Connect to Vane"
+          subtitle="Your MCP client is asking to act for your wallet."
+        />
+        <p className="warning">Start a new MCP login.</p>
+      </>
+    )
   const requestHeaders = await headers()
   const session = await settings.auth.api.getSession({
     headers: requestHeaders,
@@ -19,9 +28,15 @@ export default async function Page({
   const address = session && (await settings.walletAddress(session.user.id))
   if (!address)
     return (
-      <p className="warning">
-        Start a new MCP login and sign in with your wallet.
-      </p>
+      <>
+        <PageBand
+          title="Connect to Vane"
+          subtitle="Your MCP client is asking to act for your wallet."
+        />
+        <p className="warning">
+          Start a new MCP login and sign in with your wallet.
+        </p>
+      </>
     )
   const client = await settings.auth.api
     .getOAuthClientPublic({
@@ -32,11 +47,13 @@ export default async function Page({
   const scopes = typeof query.scope === 'string' ? query.scope.split(' ') : []
   return (
     <>
-      <header className="pageHeading">
-        <h1>Authorize {client?.client_name || 'MCP client'}</h1>
-        <p className="figure">{address}</p>
-      </header>
-      <McpConsent scopes={scopes} />
+      <PageBand
+        title="Connect to Vane"
+        subtitle={`${client?.client_name || 'Your MCP client'} is asking to act for your wallet.`}
+      />
+      <div className="authColumn">
+        <McpConsent scopes={scopes} address={address} />
+      </div>
     </>
   )
 }
