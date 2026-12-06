@@ -70,7 +70,7 @@ export function registerUnderwriterTools(
         )
       return { kind: 'reprice', epoch, summary, ...(data ? { data } : {}) }
     },
-    run: ({ epoch, summary, offers, pricingId }) =>
+    run: ({ epoch, summary, offers, pricingId }, requestId) =>
       write(async () => {
         const confirmed = []
         if (runtime.playbook && !pricingId)
@@ -87,8 +87,9 @@ export function registerUnderwriterTools(
             const decision: Pick<
               Decision,
               'kind' | 'epoch' | 'summary' | 'data'
-            > = {
+            > & { requestId?: string } = {
               kind: 'reprice',
+              ...(requestId && { requestId }),
               epoch,
               summary,
               data: data ?? {

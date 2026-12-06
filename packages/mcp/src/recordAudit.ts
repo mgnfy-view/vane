@@ -7,6 +7,7 @@ import { verifiedTopic } from './playbooks/verifiedTopic.js'
 export async function recordAudit(
   runtime: Runtime,
   decision: Omit<Decision, 'v' | 'uaid' | 'role'>,
+  expectedTopic?: string,
 ): Promise<
   | { status: 'disabled' | 'setupRequired' | 'unconfirmed' }
   | {
@@ -21,7 +22,8 @@ export async function recordAudit(
   if (append) {
     try {
       const topic = await verifiedTopic(runtime)
-      if (!topic) return { status: 'setupRequired' }
+      if (!topic || (expectedTopic && expectedTopic !== topic.topicId))
+        return { status: 'setupRequired' }
       const { topicId, uaid, role } = topic
       const result = await append(
         topicId,
@@ -43,7 +45,8 @@ export async function recordAudit(
     const topicId =
       audit.topicId ??
       (await readDecisionTopic(sdk.mirror, { agent: audit.accountId }))
-    if (!topicId) return { status: 'setupRequired' }
+    if (!topicId || (expectedTopic && expectedTopic !== topicId))
+      return { status: 'setupRequired' }
 
     const message: Decision = {
       v: 1,

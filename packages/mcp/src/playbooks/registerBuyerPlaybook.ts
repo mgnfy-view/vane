@@ -10,6 +10,7 @@ import { buildApproval } from '../ownerApprovals.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, uint, uint128 } from '../schemas.js'
+import { executeAuditedTrade, reconcileTrade } from '../tradeAudit.js'
 import { type CoverSelection } from '../shared/playbookStore.js'
 import { analyzeCover, purchaseLimitFit } from './buyerAnalysis.js'
 import { requireBuyerDeadline, requireBuyerWindow } from './clock.js'
@@ -95,32 +96,22 @@ export function registerBuyerPlaybook(
           async () => {
             const { fit, wallet } = await recheck(runtime, quote)
             requireFit(fit, false)
-            const receipt = await sdk.write.buyCover({
-              wallet,
-              orders: quote.orders,
-            })
-            const tx = receipt.transactionHash
-            return {
-              status: 'confirmed',
-              tx,
-              audit: await recordAudit(runtime, {
+            const { receipt, audit } = await executeAuditedTrade(
+              runtime,
+              {
                 kind: 'buy',
                 epoch: order.epoch,
+                requestId: quoteId,
                 summary: rationale,
-                ...(quote.auditData ? { data: quote.auditData } : {}),
-                tx,
-              }),
-            }
+                ...(quote.auditData && { data: quote.auditData }),
+              },
+              () => sdk.write.buyCover({ wallet, orders: quote.orders }),
+            )
+            return { status: 'confirmed', tx: receipt.transactionHash, audit }
           },
           guard,
           async (tx, success) => ({
-            audit: await recordAudit(runtime, {
-              kind: success ? 'buy' : 'rejected',
-              epoch: order.epoch,
-              summary: rationale,
-              ...(success && quote.auditData ? { data: quote.auditData } : {}),
-              tx,
-            }),
+            audit: await reconcileTrade(runtime, 'buy', quoteId, tx, success),
           }),
         )
       } catch (error) {

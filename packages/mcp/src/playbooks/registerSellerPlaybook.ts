@@ -8,6 +8,7 @@ import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
 import { buildGasApproval } from '../fundingApprovals.js'
 import { readManagedVault } from '../managedContracts.js'
+import { reconcileTrade } from '../tradeAudit.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, uint } from '../schemas.js'
@@ -164,7 +165,13 @@ async function refreshQuotes(
         async () =>
           executeVaultAction(
             runtime,
-            { kind, epoch, summary: rationale, ...(data ? { data } : {}) },
+            {
+              kind,
+              epoch,
+              summary: rationale,
+              ...(kind === 'reprice' && { requestId: actionId }),
+              ...(data ? { data } : {}),
+            },
             ({ vault }) =>
               shouldPause
                 ? sdk.build.pauseOffer({ ...terms, vault })
@@ -177,13 +184,16 @@ async function refreshQuotes(
           ),
         undefined,
         async (tx, success) => ({
-          audit: await recordAudit(runtime, {
-            kind: success ? kind : 'rejected',
-            epoch,
-            summary: rationale,
-            ...(success && data ? { data } : {}),
-            tx,
-          }),
+          audit:
+            kind === 'reprice'
+              ? await reconcileTrade(runtime, kind, actionId, tx, success)
+              : await recordAudit(runtime, {
+                  kind: success ? kind : 'rejected',
+                  epoch,
+                  summary: rationale,
+                  ...(success && data ? { data } : {}),
+                  tx,
+                }),
         }),
       )
       rows.push({

@@ -5,12 +5,15 @@ import { type Decision } from '@vane/sdk/hcs'
 
 import { type Runtime } from './createRuntime.js'
 import { readManagedVault } from './managedContracts.js'
+import { executeAuditedTrade } from './tradeAudit.js'
 import { recordAudit } from './recordAudit.js'
 
 /** Execute one bounded underwriter action from its configured delegated pricer. */
 export async function executeVaultAction(
   runtime: Runtime,
-  decision: Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>,
+  decision: Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'> & {
+    requestId?: string
+  },
   build: (
     snapshot: Awaited<ReturnType<Runtime['sdk']['read']['vault']>>,
   ) => UnsignedCall | Promise<UnsignedCall>,
@@ -22,6 +25,23 @@ export async function executeVaultAction(
     throw new VaneError('The configured account is not this vault’s pricer.', {
       code: 'wrongPricer',
     })
+
+  if (decision.kind === 'reprice') {
+    const { receipt, audit } = await executeAuditedTrade(
+      runtime,
+      { ...decision, kind: 'reprice' },
+      async () => sdk.write.send({ call: await build(state) }),
+    )
+    await onConfirmed?.().catch(() => undefined)
+    const tx = receipt.transactionHash
+    return {
+      status: 'confirmed',
+      tx,
+      audit,
+      ...(sdk.links && { link: sdk.links.tx(tx) }),
+      ...(!runtime.playbook && { events: receipt.events }),
+    }
+  }
 
   let receipt: Awaited<ReturnType<Runtime['sdk']['write']['send']>>
   try {

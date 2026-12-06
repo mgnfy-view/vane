@@ -76,6 +76,8 @@ async function readContext(runtime: Runtime) {
             sequence,
             consensusTimestamp,
             ...(data ? { data } : {}),
+            ...(message.ref && { ref: message.ref }),
+            ...(message.errorCode && { errorCode: message.errorCode }),
             ...(tx && /^0x[\da-f]{64}$/i.test(tx) ? { tx } : {}),
           }
           if (kind === 'usage') {

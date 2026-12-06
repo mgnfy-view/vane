@@ -6,6 +6,7 @@ import { type Runtime } from './createRuntime.js'
 import { buildBuyerFundingApproval } from './fundingApprovals.js'
 import { readManagedWallet } from './managedContracts.js'
 import { buildApproval } from './ownerApprovals.js'
+import { executeAuditedTrade } from './tradeAudit.js'
 import { recordAudit } from './recordAudit.js'
 
 /** Execute a delegated purchase or return an owner approval if the agent allowance is exceeded. */
@@ -29,26 +30,28 @@ export async function purchaseCover(
     )
 
   try {
-    const receipt = await sdk.write.buyCover({ wallet: wallet.wallet, orders })
-    const tx = receipt.transactionHash
-    const audit = await recordAudit(runtime, {
-      kind: 'buy',
-      data: {
-        units: orders
-          .reduce((total, order) => total + order.units, 0n)
-          .toString(),
-        ...(orders.every((order) =>
-          isAddressEqual(order.index, firstOrder.index),
-        ) && {
-          modelId: (await sdk.read.feeds().catch(() => [])).find(({ feed }) =>
-            isAddressEqual(feed, firstOrder.index),
-          )?.modelId,
-        }),
+    const { receipt, audit } = await executeAuditedTrade(
+      runtime,
+      {
+        kind: 'buy',
+        data: {
+          units: orders
+            .reduce((total, order) => total + order.units, 0n)
+            .toString(),
+          ...(orders.every((order) =>
+            isAddressEqual(order.index, firstOrder.index),
+          ) && {
+            modelId: (await sdk.read.feeds().catch(() => [])).find(({ feed }) =>
+              isAddressEqual(feed, firstOrder.index),
+            )?.modelId,
+          }),
+        },
+        epoch,
+        summary,
       },
-      epoch,
-      summary,
-      tx,
-    })
+      () => sdk.write.buyCover({ wallet: wallet.wallet, orders }),
+    )
+    const tx = receipt.transactionHash
     return {
       status: 'confirmed',
       tx,
@@ -77,13 +80,6 @@ export async function purchaseCover(
       !runtime.approval ||
       !runtime.owner
     ) {
-      if (reason.code !== 'confirmationPending')
-        await recordAudit(runtime, {
-          kind: 'rejected',
-          epoch,
-          summary,
-          data: { code: reason.code },
-        })
       throw new VaneError(reason.sentence, {
         code: reason.code,
         data: reason.data,

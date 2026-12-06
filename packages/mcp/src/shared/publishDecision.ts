@@ -61,7 +61,11 @@ export async function publishDecision(parameters: {
       ? `review:${message.epoch}`
       : message.tx && /^0x[\da-f]{64}$/i.test(message.tx)
         ? `tx:${message.tx.toLowerCase()}`
-        : undefined
+        : message.ref && message.errorCode
+          ? `error:${message.ref}:${message.errorCode}`
+          : message.decisionKey
+            ? `decision:${message.decisionKey}`
+            : undefined
   const native = await createDecisionTopicClient(address, agentKey)
   try {
     const sequence = await native.topicSequence(topicId)

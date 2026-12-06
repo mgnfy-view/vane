@@ -79,6 +79,8 @@ export function pgTrail(
           `SELECT sequence FROM vane_local_trail WHERE topic_id = $1 AND (
             ($2 = 'profile' AND sequence = 1) OR
             ($2 = message->>'kind' AND $3::text = message->>'tx') OR
+            ($2 = message->>'kind' AND $5::text = message->>'decisionKey') OR
+            ($2 = message->>'kind' AND $6::text = message->>'ref' AND $7::text = message->>'errorCode') OR
             ($2 = 'review' AND $2 = message->>'kind' AND $4 = message->>'epoch')
           ) LIMIT 1`,
           [
@@ -86,6 +88,9 @@ export function pgTrail(
             message.kind,
             'tx' in message ? message.tx : null,
             'epoch' in message ? message.epoch.toString() : null,
+            'decisionKey' in message ? message.decisionKey : null,
+            'ref' in message ? message.ref : null,
+            'errorCode' in message ? message.errorCode : null,
           ],
         )
         if (entry) {

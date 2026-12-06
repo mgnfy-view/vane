@@ -54,6 +54,12 @@ export const decisionSchema = z.strictObject({
     'desk',
   ]),
   summary: z.string().trim().min(1),
+  decisionKey: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  ref: decimal.optional(),
+  errorCode: z.string().min(1).optional(),
   tx: z.string().min(1).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
 })
