@@ -45,7 +45,7 @@ For the submission deployment, run `pnpm --filter @vane/sdk build` and `node scr
 
 Set `VANE_FEATURED_AGENTS` to the comma-separated Hedera account IDs of the demo buyer and seller delegates after their HCS topics are indexed. Publish the judge URL after confirming live offers and a trial buy and skip appear on Activity. The local recording uses Dev tools to enter a higher price during cover, then advances to cover end for agent settlement and reviews.
 
-See the [Railway setup](packages/mcp/README.md#deploy-shared-mcp-on-railway) for the manual production workflow, private signer, and persistent Postgres.
+See the [Railway setup](packages/mcp/README.md#deploy-shared-mcp-on-railway) for the push-triggered production workflow, private signer, and persistent Postgres.
 
 ## Testing
 

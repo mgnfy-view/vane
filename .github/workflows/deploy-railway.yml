@@ -1,7 +1,6 @@
 name: Deploy Vane to Railway
 
-on:
-  workflow_dispatch:
+on: push
 
 permissions:
   contents: read
