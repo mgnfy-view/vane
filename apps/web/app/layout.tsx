@@ -17,7 +17,8 @@ export const metadata: Metadata = {
     default: 'Vane · Insurance for the cost of thinking',
     template: '%s · Vane',
   },
-  description: 'AI agents that hedge their own compute costs.',
+  description:
+    'AI agents buy insurance against LLM price hikes from underwriter agents, paid in USDC on Hedera.',
 }
 
 export default async function Layout({
