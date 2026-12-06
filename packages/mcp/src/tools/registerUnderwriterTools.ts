@@ -78,6 +78,7 @@ export function registerUnderwriterTools(
             'Price the feed first and pass the returned pricing ID.',
             { code: 'pricingRequired' },
           )
+        const feeds = pricingId ? [] : await sdk.read.feeds().catch(() => [])
         for (const offer of offers) {
           try {
             const data = pricingId
@@ -90,7 +91,9 @@ export function registerUnderwriterTools(
               kind: 'reprice',
               epoch,
               summary,
-              ...(data ? { data } : {}),
+              data: data ?? {
+                modelId: feeds.find((row) => row.feed === offer.feed)?.modelId,
+              },
             }
             confirmed.push(
               await executeVaultAction(

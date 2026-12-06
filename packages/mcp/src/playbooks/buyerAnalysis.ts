@@ -31,9 +31,10 @@ export async function analyzeCover(
   const { feed, epoch, expectedUsageUnits, scenarios } = parameters
   if (!playbook) throw new Error('Shared playbook storage is unavailable.')
   const clock = await requireBuyerWindow(sdk, epoch)
-  const [wallet, board] = await Promise.all([
+  const [wallet, board, feeds] = await Promise.all([
     readManagedWallet(runtime),
     sdk.read.board({ epoch }),
+    sdk.read.feeds(),
   ])
   const model = wallet.feeds.find((row) => row.feed === feed)
   if (!model || wallet.epoch !== epoch)
@@ -41,6 +42,7 @@ export async function analyzeCover(
       code: 'unknownFeed',
     })
 
+  const modelId = feeds.find((row) => row.feed === feed)?.modelId
   const uncoveredUnits = remaining(expectedUsageUnits, model.usedThisEpoch)
   const offers = board.groups.flatMap(({ vault, offers }) =>
     offers
@@ -116,13 +118,16 @@ export async function analyzeCover(
           agentAllowance,
           maxPremiumRateBps,
         },
-        auditData: buyerTrailData(scenarios, candidate, results, skip),
+        auditData: {
+          modelId,
+          ...buyerTrailData(scenarios, candidate, results, skip),
+        },
       },
     })),
     skip: {
       id: skip.candidateId,
       epoch,
-      auditData: buyerTrailData(scenarios, skip, results, skip),
+      auditData: { modelId, ...buyerTrailData(scenarios, skip, results, skip) },
     },
     expirySec: clock.cutoffSec,
   })

@@ -115,7 +115,6 @@ async function ActivityData({
             entries={filtered}
             links={links}
             notice={decisions.notice}
-            featured
           />
         </div>
         <aside>

@@ -33,6 +33,18 @@ export async function purchaseCover(
     const tx = receipt.transactionHash
     const audit = await recordAudit(runtime, {
       kind: 'buy',
+      data: {
+        units: orders
+          .reduce((total, order) => total + order.units, 0n)
+          .toString(),
+        ...(orders.every((order) =>
+          isAddressEqual(order.index, firstOrder.index),
+        ) && {
+          modelId: (await sdk.read.feeds().catch(() => [])).find(({ feed }) =>
+            isAddressEqual(feed, firstOrder.index),
+          )?.modelId,
+        }),
+      },
       epoch,
       summary,
       tx,

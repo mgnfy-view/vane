@@ -151,10 +151,14 @@ export async function priceOffers(
         availableExposure >= term.ceilingUsdc - term.strikeUsdc,
     }
   })
+  const modelId = (await sdk.read.feeds()).find(
+    (row) => row.feed === feed,
+  )?.modelId
   const pricingId = await playbook.putPricing({
     epoch,
     feed,
     data: {
+      modelId,
       f: trailForecast(scenarios),
       l: payoutStdDevMultiplierBps.toString(),
       q: offers.map(({ strikeUsdc, ceilingUsdc, premiumUsdc }) => [

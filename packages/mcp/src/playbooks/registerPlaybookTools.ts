@@ -1,4 +1,4 @@
-import { isAddressEqual, zeroAddress } from 'viem'
+import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { z } from 'zod'
 
 import { abis, VaneError } from '@vane/sdk'
@@ -6,7 +6,7 @@ import { abis, VaneError } from '@vane/sdk'
 import { type Runtime } from '../createRuntime.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
-import { summary, timestamp, uint } from '../schemas.js'
+import { address, summary, timestamp, uint } from '../schemas.js'
 import { readPlaybookClock } from './clock.js'
 import { readPlaybookMemory, usageProfile } from './memory.js'
 import { deskSettings } from './sellerPricing.js'
@@ -80,6 +80,9 @@ export function registerPlaybookTools(
           kind: z.literal('skip'),
           epoch: uint,
           candidateId: z.uuid().optional(),
+          feed: address
+            .optional()
+            .describe('Model feed for a skip without an analyzed candidate.'),
           rationale: summary,
         }),
         z.strictObject({
@@ -107,6 +110,7 @@ type LogRecord =
       epoch: bigint
       rationale: string
       candidateId?: string | undefined
+      feed?: Address | undefined
     }
   | { kind: 'review'; epoch: bigint; rationale: string }
   | { kind: 'usage'; profile: z.output<typeof usageProfile> }
@@ -131,12 +135,20 @@ async function logDecision(runtime: Runtime, record: LogRecord) {
         'Select a skip candidate from this epoch and connection.',
         { code: 'staleQuote' },
       )
+    const feed =
+      record.kind === 'skip' && !candidateId ? record.feed : undefined
+    const model = feed
+      ? (await sdk.read.feeds()).find((row) => isAddressEqual(row.feed, feed))
+      : undefined
+    if (feed && !model)
+      throw new VaneError('Select a registered feed.', { code: 'unknownFeed' })
+    const figures = data ?? (model && { modelId: model.modelId })
     return {
       audit: await recordAudit(runtime, {
         kind: record.kind,
         epoch,
         summary: record.rationale,
-        ...(data ? { data } : {}),
+        ...(figures ? { data: figures } : {}),
       }),
     }
   }

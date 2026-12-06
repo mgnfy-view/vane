@@ -318,6 +318,7 @@ export default async function Home(): Promise<ReactNode> {
               All activity →
             </Link>
             <DecisionCards
+              home
               entries={decisions.entries}
               links={links}
               notice={decisions.notice}

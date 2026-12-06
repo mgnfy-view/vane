@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { type ReactNode } from 'react'
 import { isHash } from 'viem'
 
@@ -10,10 +11,7 @@ import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
 const decisionLabels = {
-  buy: 'Buy cover',
-  skip: 'Skip cover',
   proposal: 'Owner proposal',
-  reprice: 'Post a price',
   pause: 'Pause sales',
   settle: 'Settle cover',
   review: 'Review',
@@ -43,11 +41,11 @@ export function DecisionCards({
   entries,
   links,
   notice,
-  featured = false,
+  home = false,
 }: {
   entries: readonly AgentDecision[]
   links: Vane['links'] | undefined
-  featured?: boolean
+  home?: boolean
   notice: string | undefined
 }): ReactNode {
   return (
@@ -62,7 +60,8 @@ export function DecisionCards({
             <DecisionCard
               key={`${entry.topicId}:${entry.sequence}`}
               entry={entry}
-              detailed={featured && index === 0}
+              home={home}
+              detailed={index === 0}
               links={links}
             />
           ))}
@@ -75,10 +74,12 @@ export function DecisionCards({
 function DecisionCard({
   entry,
   detailed,
+  home,
   links,
 }: {
   entry: AgentDecision
   detailed: boolean
+  home: boolean
   links: Vane['links'] | undefined
 }) {
   const { agent, source, message, timestamp } = entry
@@ -92,10 +93,13 @@ function DecisionCard({
       : undefined
   const onHedera = source === 'HCS' && links
 
+  const units = buyer?.success ? buyer.data.c.u : message.data?.units
+  const title = decisionTitle(message, units)
+
   return (
     <li className="panel decisionCard">
       <div className="decisionHeading">
-        <h3>{decisionLabels[message.kind]}</h3>
+        <h3>{title}</h3>
         <span className="pill">{source}</span>
       </div>
       <p className="small muted">
@@ -106,8 +110,7 @@ function DecisionCard({
       </p>
       <AgentIdentityLine identity={entry} links={links} />
       {buyer?.success && (
-        <details open={detailed} className="decisionDetails">
-          <summary>Decision figures</summary>
+        <Figures home={home} open={detailed}>
           <Forecast rows={buyer.data.f} />
           <dl className="decisionFigures">
             <div>
@@ -157,31 +160,37 @@ function DecisionCard({
               </tbody>
             </table>
           </ScrollableTable>
-        </details>
+        </Figures>
       )}
       {seller?.success && (
-        <details open={detailed} className="decisionDetails">
-          <summary>Decision figures</summary>
+        <Figures home={home} open={detailed}>
           <Forecast rows={seller.data.f} />
           <p className="small">
-            <strong>λ</strong>{' '}
+            <strong>Risk loading</strong>{' '}
             {(Number(seller.data.l) / 10_000).toLocaleString('en-US', {
               maximumFractionDigits: 4,
             })}
           </p>
-          <ul className="quoteDetails">
+          <h4>Strike · Ceiling · Premium</h4>
+          <ul
+            className="quoteDetails figure"
+            aria-label="Quotes in USDC per unit"
+          >
             {seller.data.q.map(([strike, ceiling, premium]) => (
-              <li key={`${strike}:${ceiling}`}>
-                <strong>
-                  {usdc(BigInt(strike))} to {usdc(BigInt(ceiling))} USDC
-                </strong>
-                <span>{usdc(BigInt(premium))} USDC premium per unit</span>
+              <li key={`${strike}:${ceiling}:${premium}`}>
+                {usdc(BigInt(strike))} · {usdc(BigInt(ceiling))} ·{' '}
+                {usdc(BigInt(premium))} USDC
               </li>
             ))}
           </ul>
-        </details>
+        </Figures>
       )}
-      <p className="decisionSummary">{message.summary}</p>
+      <p className="decisionSummary">{rationaleLinks(message.summary)}</p>
+      {home && (
+        <Link className="textLink" href="/activity">
+          Read the full decision →
+        </Link>
+      )}
       {onHedera && message.tx && isHash(message.tx) && (
         <div className="decisionLinks">
           <a
@@ -196,6 +205,63 @@ function DecisionCard({
       )}
     </li>
   )
+}
+
+function decisionTitle(message: AgentDecision['message'], units: unknown) {
+  const model =
+    typeof message.data?.modelId === 'string' ? message.data.modelId : undefined
+  switch (message.kind) {
+    case 'buy': {
+      if (typeof units !== 'string' || !/^\d+$/.test(units))
+        return model ? `Bought cover for ${model}` : 'Bought cover'
+      const count = BigInt(units)
+      return `Bought ${count.toLocaleString('en-US')} ${count === 1n ? 'unit' : 'units'}${model ? ` of ${model}` : ''}`
+    }
+    case 'skip':
+      return `Skipped ${model ?? 'cover'}`
+    case 'reprice':
+      return `Quoted ${model ?? 'cover'}`
+    default:
+      return decisionLabels[message.kind]
+  }
+}
+
+function Figures({
+  home,
+  open,
+  children,
+}: {
+  home: boolean
+  open: boolean
+  children: ReactNode
+}) {
+  if (home) return <div className="decisionDetails">{children}</div>
+  return (
+    <details open={open} className="decisionDetails">
+      <summary>Decision figures</summary>
+      {children}
+    </details>
+  )
+}
+
+function rationaleLinks(summary: string) {
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const match of summary.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+    let url = match[0].replace(/[.,;:!?\]}]+$/, '')
+    while (url.endsWith(')') && url.split(')').length > url.split('(').length)
+      url = url.slice(0, -1)
+    if (!URL.canParse(url)) continue
+    parts.push(
+      summary.slice(cursor, match.index),
+      <a key={match.index} href={url} target="_blank" rel="noreferrer">
+        Source ↗
+      </a>,
+    )
+    cursor = match.index + url.length
+  }
+  parts.push(summary.slice(cursor))
+  return parts
 }
 
 function Forecast({ rows }: { rows: readonly [string, number][] }) {

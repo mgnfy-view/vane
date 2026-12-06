@@ -10,6 +10,7 @@ const kind = z.enum(['single', 'split', 'smaller', 'skip'])
 
 /** The calculation shown on a buyer decision card. */
 export const buyerDecisionData = z.strictObject({
+  modelId: z.string().min(1).optional(),
   f: forecast,
   c: z.strictObject({ k: kind, u: uint, p: uint, e: int, w: uint, s: uint }),
   r: z
@@ -20,6 +21,7 @@ export const buyerDecisionData = z.strictObject({
 
 /** The forecast and terms shown on a seller decision card. */
 export const sellerDecisionData = z.strictObject({
+  modelId: z.string().min(1).optional(),
   f: forecast,
   l: uint,
   q: z
