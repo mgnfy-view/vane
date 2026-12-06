@@ -1,6 +1,10 @@
 name: Deploy Vane to Railway
 
-on: push
+on:
+  workflow_run:
+    workflows: ['Build and test']
+    branches: [main]
+    types: [completed]
 
 permissions:
   contents: read
@@ -11,6 +15,10 @@ concurrency:
 
 jobs:
   deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
@@ -25,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@v7
