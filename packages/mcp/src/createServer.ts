@@ -45,7 +45,7 @@ export function registerServerTools(
       name: 'get_playbook',
       description: 'Read the playbook for this connection’s role.',
       schema: z.strictObject({}),
-      access: 'read',
+      effect: 'read',
       run: () => ({ name, text: playbook }),
     })
     server.registerPrompt(

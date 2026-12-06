@@ -13,7 +13,7 @@ export function registerConnection(server: ToolServer, runtime: Runtime): void {
     description:
       'Show the authenticated owner, role, and delegated signer address for this connection.',
     schema: z.strictObject({}),
-    access: 'read',
+    effect: 'read',
     run: async () => ({
       owner: runtime.owner,
       role: runtime.role,
@@ -35,7 +35,7 @@ export function registerConnection(server: ToolServer, runtime: Runtime): void {
         .describe('Optional owner approval transaction hash to reconcile.')
         .optional(),
     }),
-    access: 'setup',
+    effect: 'write',
     run: ({ transactionHash }) => agentIdentity.setup(transactionHash),
   })
 }

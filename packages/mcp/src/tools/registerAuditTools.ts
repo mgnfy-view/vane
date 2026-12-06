@@ -26,7 +26,7 @@ export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
       agent: z.union([address, agentId]),
       limit: z.number().int().min(1).max(40).default(15),
     }),
-    access: 'read',
+    effect: 'read',
     run: async ({ agent, limit }) => {
       const topic = await readVerifiedDecisionTopic(mirror, { agent })
       if (topic.status !== 'verified') return topic
@@ -54,7 +54,8 @@ export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
     description:
       'Resume or provision this agent’s one public HCS topic and publish its profile.',
     schema: z.strictObject({}),
-    access: 'write',
+    effect: 'destructive',
+    journalRequest: true,
     run: () =>
       runtime.write(async () => {
         const result = await audit.client.setupDecisionTopic({
@@ -78,7 +79,8 @@ export function registerAuditTools(server: ToolServer, runtime: Runtime): void {
       kind: z.enum(['skip', 'review', 'rejected']),
       summary,
     }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     run: (decision) =>
       runtime.write(async () => {
         const result = await recordAudit(runtime, decision)

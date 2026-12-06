@@ -1,3 +1,4 @@
+import { Pool } from 'pg'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -16,6 +17,7 @@ import { abis, createVane } from '@vane/sdk'
 import { verifyApprovalPayload } from '../src/approval/index.js'
 import { createRuntime, type Runtime } from '../src/createRuntime.js'
 import { createServer } from '../src/createServer.js'
+import { playbookStore } from '../src/shared/playbookStore.js'
 import { startHttp } from '../src/startHttp.js'
 
 const deployment = {
@@ -187,6 +189,71 @@ test.each(['buyer', 'underwriter'] as const)(
     } finally {
       relay.mockRestore()
       await client.close()
+    }
+  },
+)
+
+test.each(['buyer', 'underwriter'] as const)(
+  'advertises the %s playbook tool effects independently of request-ID routing',
+  async (role) => {
+    const base = makeRuntime(role)
+    const delegate = base.signer
+    if (!delegate) throw new Error('Missing fixture delegate')
+    const pool = new Pool()
+    const client = await connect({
+      ...base,
+      playbook: playbookStore({
+        pool,
+        chainId: 296,
+        market: deployment.market,
+        owner,
+        delegate,
+        role,
+      }),
+      sharedWrite: (_id, _name, _input, run) => run(),
+      agentIdentity: {
+        status: async () => ({ status: 'unregistered' }),
+        setup: vi.fn(),
+      },
+    })
+    try {
+      const tools = new Map(
+        (await client.listTools()).tools.map((tool) => [tool.name, tool]),
+      )
+      const writes = [
+        'log_decision',
+        'setup_agent_identity',
+        ...(role === 'buyer'
+          ? ['buy_cover', 'settle_cover']
+          : [
+              'post_prices',
+              'refresh_quotes',
+              'pause_offer',
+              'pause_sales',
+              'settle_batch',
+              'settle_position',
+            ]),
+      ]
+      for (const name of writes)
+        expect(tools.get(name)?.annotations, name).toMatchObject({
+          readOnlyHint: false,
+          destructiveHint: false,
+        })
+      for (const [name, tool] of tools)
+        if (!writes.includes(name) && name !== 'retry_payout')
+          expect(tool.annotations, name).toMatchObject({
+            readOnlyHint: true,
+            destructiveHint: false,
+          })
+      expect(tools.get('log_decision')?.annotations?.idempotentHint).toBe(false)
+      const journaled = role === 'buyer' ? 'settle_cover' : 'post_prices'
+      expect(tools.get(journaled)?.inputSchema.required).toContain('requestId')
+      expect(tools.get('log_decision')?.inputSchema.required).not.toContain(
+        'requestId',
+      )
+    } finally {
+      await client.close()
+      await pool.end()
     }
   },
 )

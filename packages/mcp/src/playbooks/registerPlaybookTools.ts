@@ -33,7 +33,7 @@ export function registerPlaybookTools(
     description:
       'Start every playbook run here. Read chain time, role, delegate readiness, epoch boundaries, limits, and available actions.',
     schema: z.strictObject({}),
-    access: 'read',
+    effect: 'read',
     run: async () => {
       const publicClient = sdk.client.publicClient
       const [clock, gasBalanceWei, gasPrice, state] = await Promise.all([
@@ -123,7 +123,7 @@ export function registerPlaybookTools(
     description:
       'Read authenticated trail settings, recent decisions and the last three review lessons. Position outcomes are read separately from chain.',
     schema: z.strictObject({}),
-    access: 'read',
+    effect: 'read',
     run: () => readPlaybookMemory(runtime, true),
   })
   registerTool(server, runtime, {
@@ -155,7 +155,7 @@ export function registerPlaybookTools(
         z.strictObject({ kind: z.literal('desk'), settings: deskSettings }),
       ]),
     }),
-    access: 'setup',
+    effect: 'write',
     run: ({ record }) => logDecision(runtime, record),
   })
 }

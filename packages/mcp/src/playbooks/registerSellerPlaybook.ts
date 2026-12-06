@@ -25,9 +25,9 @@ export function registerSellerPlaybook(
   registerTool(server, runtime, {
     name: 'price_offers',
     description:
-      'Resolve the epoch strike grid and calculate weighted mean plus standard deviation load, capital cost and the vault floor.',
+      'Calculate premiums, save the draft grid and return a pricing ID. Publishing offers requires post_prices.',
     schema: priceOffersInput,
-    access: 'setup',
+    effect: 'read',
     run: async (input) => {
       const memory = await readPlaybookMemory(runtime)
       const stored = memory.sellerDeskSettings.find(
@@ -41,7 +41,7 @@ export function registerSellerPlaybook(
     description:
       'Read the vault’s chain-confirmed count of sold and settled positions for one epoch.',
     schema: z.strictObject({ epoch: uint }),
-    access: 'read',
+    effect: 'read',
     run: async ({ epoch }) => {
       const { vault } = await readManagedVault(runtime)
       const { publicClient, deployment } = runtime.sdk.client
@@ -66,7 +66,7 @@ export function registerSellerPlaybook(
       offset: z.number().int().min(0).max(31).default(0),
       validitySec: z.number().int().min(1).max(2_592_000).optional(),
     }),
-    access: 'journaled',
+    effect: 'write',
     run: (input) => refreshQuotes(runtime, input),
   })
 }

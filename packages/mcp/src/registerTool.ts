@@ -18,7 +18,7 @@ export type ToolServer = {
       annotations: {
         readOnlyHint: boolean
         destructiveHint: boolean
-        idempotentHint: boolean
+        idempotentHint?: boolean
         openWorldHint: boolean
       }
     },
@@ -41,7 +41,10 @@ export function registerTool<Schema extends z.ZodObject>(
     name: string
     description: string
     schema: Schema
-    access: 'read' | 'write' | 'journaled' | 'approval' | 'setup'
+    effect: 'read' | 'write' | 'destructive'
+    /** Route this tool through the shared request-ID journal when available. */
+    journalRequest?: boolean
+    idempotent?: boolean
     run: (input: z.output<Schema>, requestId?: string) => unknown
     reconcileDecision?: (
       input: z.output<Schema>,
@@ -51,10 +54,10 @@ export function registerTool<Schema extends z.ZodObject>(
       | Promise<Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>>
   },
 ): void {
-  const { name, description, schema, run, access, reconcileDecision } = tool
+  const { name, description, schema, run, effect, reconcileDecision } = tool
   const { network: environment, chain } = runtime.sdk.client
   const context = { environment, chainId: chain.id }
-  const sharedWrite = access === 'write' ? runtime.sharedWrite : undefined
+  const sharedWrite = tool.journalRequest ? runtime.sharedWrite : undefined
   const inputSchema: z.ZodObject = sharedWrite
     ? schema.extend({
         requestId: z
@@ -68,9 +71,9 @@ export function registerTool<Schema extends z.ZodObject>(
       description,
       inputSchema,
       annotations: {
-        readOnlyHint: access === 'read' || access === 'approval',
-        destructiveHint: access === 'write' || access === 'journaled',
-        idempotentHint: access !== 'write',
+        readOnlyHint: effect === 'read',
+        destructiveHint: effect === 'destructive',
+        ...(effect !== 'read' && { idempotentHint: tool.idempotent ?? false }),
         openWorldHint: true,
       },
     },

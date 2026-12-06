@@ -46,7 +46,7 @@ export function registerScenarioTools(
         riskLoadBps: bps,
         scenarios,
       }),
-      access: 'read',
+      effect: 'read',
       run: ({
         strikeUsdc,
         ceilingUsdc,
@@ -96,7 +96,7 @@ function registerBuyerAnalysis(server: ToolServer, runtime: Runtime) {
     description:
       'Evaluate a cover split for one model and epoch. Uses exact quotes and your scenario probabilities. All prices are USDC base units.',
     schema: z.strictObject({ orders: z.array(order).min(1).max(8), scenarios }),
-    access: 'read',
+    effect: 'read',
     run: async ({ orders, scenarios }) => {
       const first = orders[0]
       if (

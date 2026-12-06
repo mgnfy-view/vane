@@ -27,14 +27,14 @@ export function registerBuyerPlaybook(
   registerTool(server, runtime, {
     name: 'analyze_cover',
     description:
-      'Compare one live offer, a distinct-vault split, a smaller purchase, and skip for the expected total monthly usage.',
+      'Compare single, split, smaller and skip candidates for expected monthly usage. Save the analysis and return candidate IDs.',
     schema: z.strictObject({
       feed: address,
       epoch: uint,
       expectedUsageUnits: uint128.optional(),
       scenarios: forecast,
     }),
-    access: 'setup',
+    effect: 'read',
     run: async ({ expectedUsageUnits, ...parameters }) => {
       const usage =
         expectedUsageUnits ??
@@ -52,9 +52,9 @@ export function registerBuyerPlaybook(
   registerTool(server, runtime, {
     name: 'quote_cover',
     description:
-      'Re-quote the exact selected candidate. Returns a private quote ID bound to this connection.',
+      'Re-quote the selected candidate and store its private executable quote ID for this connection.',
     schema: z.strictObject({ candidateId: z.uuid() }),
-    access: 'setup',
+    effect: 'read',
     run: async ({ candidateId }) => {
       const candidate = requireSelection(
         await playbook.get(candidateId, 'candidate'),
@@ -79,7 +79,8 @@ export function registerBuyerPlaybook(
     description:
       'Buy the exact quote. Reuse the quote ID and rationale to reconcile an existing submission.',
     schema: selectionInput,
-    access: 'journaled',
+    effect: 'write',
+    idempotent: true,
     run: async ({ quoteId, rationale }) => {
       const quote = requireSelection(await playbook.get(quoteId, 'quote'))
       const order = firstOrder(quote)
@@ -160,7 +161,7 @@ export function registerBuyerPlaybook(
     description:
       'Create an owner signature link only when the delegate allowance is the sole purchase limit exceeded.',
     schema: selectionInput,
-    access: 'approval',
+    effect: 'read',
     run: async ({ quoteId, rationale }) => {
       const quote = requireSelection(await playbook.get(quoteId, 'quote'))
       const { epoch, fit, wallet } = await recheck(runtime, quote)

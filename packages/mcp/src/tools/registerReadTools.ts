@@ -15,7 +15,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
     name: 'get_epoch',
     description: 'Read the current phase and the sale and cover boundaries.',
     schema: z.strictObject({}),
-    access: 'read',
+    effect: 'read',
     run: sdk.read.epoch,
   })
   registerTool(server, runtime, {
@@ -23,7 +23,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
     description:
       'List registered model feeds and latest prices in USDC base units per million output tokens.',
     schema: z.strictObject({}),
-    access: 'read',
+    effect: 'read',
     run: async () =>
       (await sdk.read.feeds()).map((model) =>
         runtime.playbook ? publicFeed(model) : model,
@@ -37,7 +37,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
       feed: address,
       limit: z.number().int().min(1).max(16).default(6),
     }),
-    access: 'read',
+    effect: 'read',
     run: async (parameters) => {
       const model = await readIndex(sdk.client, parameters)
       return runtime.playbook
@@ -53,7 +53,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
       description:
         'List live offers and remaining exposure for a feed in the sale epoch.',
       schema: z.strictObject({ feed: address, epoch: uint.optional() }),
-      access: 'read',
+      effect: 'read',
       run: async ({ feed, epoch }) => {
         const sale = await sdk.read.epoch()
         const selectedEpoch = epoch ?? sale.epoch
@@ -116,7 +116,7 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
       description:
         'Quote the premium and payout for the requested size. An underwriter can receive a collateral approval for a shortfall on their own vault.',
       schema: z.strictObject({ order }),
-      access: 'read',
+      effect: 'read',
       run: async ({ order }) => {
         const quote = await sdk.read.quote({ order })
         if (quote.ok || quote.reason.code !== 'VaneVault__InsufficientCapacity')
@@ -148,7 +148,7 @@ function registerPortfolioTools(server: ToolServer, runtime: Runtime) {
     description:
       'Read wallet balance, buyer agent, epoch budget and current per-feed caps and usage.',
     schema: ownerInput,
-    access: 'read',
+    effect: 'read',
     run: (input) => sdk.read.wallet(withOwner(input)),
   })
   registerTool(server, runtime, {
@@ -156,14 +156,14 @@ function registerPortfolioTools(server: ToolServer, runtime: Runtime) {
     description:
       'Read vault balance, available capital, locked payouts, pricer, and per-feed exposure limits.',
     schema: ownerInput,
-    access: 'read',
+    effect: 'read',
     run: (input) => sdk.read.vault(withOwner(input)),
   })
   registerTool(server, runtime, {
     name: 'get_position',
     description: 'Read an individual cover position and any settled payout.',
     schema: z.strictObject({ id: uint }),
-    access: 'read',
+    effect: 'read',
     run: sdk.read.position,
   })
   registerTool(server, runtime, {
@@ -176,7 +176,7 @@ function registerPortfolioTools(server: ToolServer, runtime: Runtime) {
       limit: z.number().int().min(1).max(20).default(10),
       lookbackDays: z.number().int().min(1).max(90).default(30),
     }),
-    access: 'read',
+    effect: 'read',
     run: async ({ owner, role, limit, lookbackDays }) => {
       const input = withOwner({ ...(owner ? { owner } : {}) })
       const by =

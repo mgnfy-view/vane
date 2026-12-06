@@ -41,7 +41,7 @@ export function registerOwnerTools(server: ToolServer, runtime: Runtime): void {
     description:
       'Request an owner approval to top up this connection’s active buyer agent or vault pricer with native gas. Use a positive decimal string in wei on Anvil or whole tinybars expressed in weibars on Testnet.',
     schema: z.strictObject({ valueWeibar: uint.refine((value) => value > 0n) }),
-    access: 'approval',
+    effect: 'read',
     run: ({ valueWeibar }) => buildDelegateGasApproval(runtime, valueWeibar),
   })
   if (runtime.role === 'buyer') registerWalletApprovals(server, runtime)
@@ -61,7 +61,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
       caps: z.array(coverCap).max(16).optional(),
       valueWeibar,
     }),
-    access: 'approval',
+    effect: 'read',
     run: ({ valueWeibar, caps, ...config }) =>
       proposeSetup(
         runtime,
@@ -78,7 +78,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
     name: 'fund_wallet',
     description: 'Ask the owner to send USDC into their policy wallet.',
     schema: z.strictObject({ amountUsdc }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ amountUsdc }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildUsdcFundingApproval(runtime, wallet, amountUsdc)
@@ -88,7 +88,7 @@ function registerWalletApprovals(server: ToolServer, runtime: Runtime) {
     name: 'withdraw_wallet',
     description: 'Ask the owner to withdraw USDC from their policy wallet.',
     schema: z.strictObject({ amountUsdc }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ amountUsdc }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Withdraw from policy wallet', [
@@ -107,7 +107,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the owner to approve new wallet-wide spending and cover limits.',
     schema: z.strictObject({ limits }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ limits }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Change policy wallet limits', [
@@ -120,7 +120,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the owner to set explicit cover caps for these model feeds.',
     schema: z.strictObject({ caps: z.array(coverCap).min(1).max(16) }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ caps }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Set model cover caps', [
@@ -133,7 +133,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the owner to let these model feeds fall back to the wallet default cover cap.',
     schema: z.strictObject({ feeds: z.array(address).min(1).max(16) }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ feeds }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Clear model cover caps', [
@@ -146,7 +146,7 @@ function registerWalletPolicyApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the owner to authorize the configured buyer agent until the given Unix timestamp.',
     schema: z.strictObject({ expirySec: timestamp }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ expirySec }) => {
       const { wallet } = await readManagedWallet(runtime)
       return buildApproval(runtime, 'Authorize buyer agent', [
@@ -164,7 +164,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the underwriter to create their vault and authorize the configured pricer.',
     schema: z.strictObject({ expirySec: timestamp, valueWeibar }),
-    access: 'approval',
+    effect: 'read',
     run: ({ expirySec, valueWeibar }) =>
       proposeSetup(
         runtime,
@@ -177,7 +177,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     name: 'deposit_capital',
     description: 'Ask the owner to fund their vault with USDC.',
     schema: z.strictObject({ amountUsdc }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ amountUsdc }) => {
       const { vault } = await readManagedVault(runtime)
       return buildUsdcFundingApproval(runtime, vault, amountUsdc)
@@ -188,7 +188,7 @@ function registerVaultApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the owner to withdraw USDC above the vault’s locked exposure and deferred payouts. Available in any phase.',
     schema: z.strictObject({ amountUsdc }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ amountUsdc }) => {
       const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Withdraw unlocked vault capital', [
@@ -212,7 +212,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
         .min(1)
         .max(8),
     }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ models }) => {
       const { vault } = await readManagedVault(runtime)
       return buildApproval(
@@ -227,7 +227,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
     description:
       'Ask the vault owner to authorize the configured pricer until the given Unix timestamp.',
     schema: z.strictObject({ expirySec: timestamp }),
-    access: 'approval',
+    effect: 'read',
     run: async ({ expirySec }) => {
       const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Authorize vault pricer', [
@@ -239,7 +239,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
     name: 'resume_sales',
     description: 'Ask the vault owner to resume new sales after a pause.',
     schema: z.strictObject({}),
-    access: 'approval',
+    effect: 'read',
     run: async () => {
       const { vault } = await readManagedVault(runtime)
       return buildApproval(runtime, 'Resume vault sales', [

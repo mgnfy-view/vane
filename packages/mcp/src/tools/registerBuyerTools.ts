@@ -19,7 +19,8 @@ export function registerBuyerTools(server: ToolServer, runtime: Runtime): void {
         orders: z.array(order).min(1).max(16),
         summary,
       }),
-      access: 'write',
+      effect: 'write',
+      journalRequest: true,
       run: (input) => runtime.write(() => purchaseCover(runtime, input)),
     })
   registerTool(server, runtime, {
@@ -27,7 +28,8 @@ export function registerBuyerTools(server: ToolServer, runtime: Runtime): void {
     description:
       'Settle a position belonging to the configured buyer wallet after its cover period.',
     schema: z.strictObject({ id: uint, summary }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     reconcileDecision: async ({ id, summary }) => ({
       kind: 'settle',
       epoch: (await runtime.sdk.read.position({ id })).epoch,
@@ -43,7 +45,8 @@ export function registerBuyerTools(server: ToolServer, runtime: Runtime): void {
     description:
       'Retry deferred USDC delivery from this position’s vault to the configured buyer wallet.',
     schema: z.strictObject({ id: uint, summary }),
-    access: 'write',
+    effect: 'destructive',
+    journalRequest: true,
     reconcileDecision: async ({ id, summary }) => ({
       kind: 'settle',
       epoch: (await runtime.sdk.read.position({ id })).epoch,

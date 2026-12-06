@@ -53,7 +53,8 @@ export function registerUnderwriterTools(
         .min(1)
         .max(runtime.sharedWrite ? 1 : 8),
     }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     reconcileDecision: async (
       { epoch, summary, offers, pricingId },
       success,
@@ -131,7 +132,8 @@ export function registerUnderwriterTools(
     name: 'pause_offer',
     description: 'Pause one offer of the configured vault.',
     schema: z.strictObject(offer),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     reconcileDecision: ({ epoch, summary }) => ({
       kind: 'pause',
       epoch,
@@ -150,7 +152,8 @@ export function registerUnderwriterTools(
     name: 'pause_sales',
     description: 'Immediately pause all new sales for the configured vault.',
     schema: z.strictObject({ summary }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     run: ({ summary }) =>
       write(async () => {
         const { epoch } = await sdk.read.epoch()
@@ -203,7 +206,8 @@ function registerSettlementTools(server: ToolServer, runtime: Runtime) {
       limit: uint.refine((value) => value >= 1n && value <= 16n),
       summary,
     }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     reconcileDecision: ({ epoch, summary }) => ({
       kind: 'settle',
       epoch,
@@ -223,7 +227,8 @@ function registerSettlementTools(server: ToolServer, runtime: Runtime) {
     description:
       'Settle one position from the configured vault after its cover period.',
     schema: z.strictObject({ id: uint, summary }),
-    access: 'write',
+    effect: 'write',
+    journalRequest: true,
     reconcileDecision: async ({ id, summary }) => ({
       kind: 'settle',
       epoch: (await sdk.read.position({ id })).epoch,
