@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   type Call,
   encodeSignRequest,
+  estimateOwnerSetupGas,
   type SignRequest,
   VaneError,
 } from '@vane/sdk'
@@ -53,17 +54,23 @@ export async function buildApproval(
     calls,
   }
   const summaries: string[] = []
+  const prepared: Call[] = []
   for (const call of calls) {
-    const { summary } = await sdk.describe(call, request)
-    if (!summary)
+    const description = await sdk.describe(call, request)
+    if (!description.summary)
       throw new VaneError(
         'The approval includes an unrecognized transaction.',
         { code: 'unrecognizedApproval' },
       )
-    summaries.push(summary)
+    summaries.push(description.summary)
+    prepared.push(
+      ownerSetupActions.has(description.action)
+        ? await estimateOwnerSetupGas(sdk.client, { owner, call })
+        : call,
+    )
   }
 
-  const payload = encodeSignRequest(request)
+  const payload = encodeSignRequest({ ...request, calls: prepared })
   const signature = signApprovalPayload(payload, approval.secret)
   const id = await approval
     .put({ payload, signature }, deadline, nowSec)
@@ -84,6 +91,20 @@ export async function buildApproval(
     url: url.href,
   }
 }
+
+const ownerSetupActions = new Set([
+  'createWallet',
+  'createVault',
+  'setAgent',
+  'setPricer',
+  'setLimits',
+  'setCoverCaps',
+  'clearCoverCaps',
+  'setRiskLimits',
+  'transferUsdc',
+  'registerAgentIdentity',
+  'updateAgentIdentity',
+])
 
 const receipt = z.object({
   approvalId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),

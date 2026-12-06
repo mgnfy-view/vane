@@ -8,7 +8,7 @@ import {
   type SetupStep,
   type UnsignedCall,
 } from '../../types.js'
-import { buildCall } from '../../utils/buildCall.js'
+import { buildCall, estimateOwnerSetupGas } from '../../utils/buildCall.js'
 import { resolveCreation } from '../../utils/resolveCreation.js'
 import { assertCount, toSmallUint } from '../../utils/validateInput.js'
 import { buildTransferHbar, buildTransferUsdc } from './transfers.js'
@@ -84,7 +84,13 @@ export async function buildSetupVault(
   assertCount(limits.length, 1, maxFeedsPerAction, 'Vault risk limits')
 
   return [
-    { kind: 'call', call: buildCreateVault(client, parameters) },
+    {
+      kind: 'call',
+      call: await estimateOwnerSetupGas(client, {
+        owner,
+        call: buildCreateVault(client, parameters),
+      }),
+    },
     ...limits.map(({ feed, limits }): SetupStep => {
       const configure = buildSetRiskLimits(client, {
         vault: client.deployment.market,

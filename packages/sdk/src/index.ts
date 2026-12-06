@@ -406,3 +406,5 @@ export {
   type WatchEventsReturnType,
   watchEvents,
 } from './watchEvents.js'
+
+export { estimateOwnerSetupGas } from './utils/buildCall.js'

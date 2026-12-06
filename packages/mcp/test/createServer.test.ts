@@ -326,87 +326,107 @@ test('returns encoded on-chain values as decimal strings through the MCP client'
   }
 })
 
-test('returns a short link for an approval bound to the owner, chain, payload, and expiry', async () => {
-  const publisher = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(async (_url, options) => {
-      if (options?.method === 'PUT')
-        return Response.json({ approvalId }, { status: 201 })
-      const { id } = z
-        .object({ id: z.number(), method: z.literal('eth_getBlockByNumber') })
-        .parse(JSON.parse(String(options?.body)))
-      return Response.json({
-        id,
-        jsonrpc: '2.0',
+test.each([
+  [800_000n, 3_500_000n],
+  [3_000_001n, 3_600_002n],
+])(
+  'signs a Testnet wallet setup approval using estimate %s and gas %s',
+  async (estimate, expectedGas) => {
+    const publisher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (_url, options) => {
+        if (options?.method === 'PUT')
+          return Response.json({ approvalId }, { status: 201 })
+        const rpc = JSON.parse(String(options?.body))
+        if (rpc.method === 'eth_estimateGas') {
+          expect(rpc.params[0]).toMatchObject({
+            from: owner,
+            to: deployment.factory,
+            value: '0x0',
+          })
+          expect(rpc.params[0].data).toMatch(/^0x[0-9a-f]+$/)
+          return Response.json({
+            id: rpc.id,
+            jsonrpc: '2.0',
+            result: toHex(estimate),
+          })
+        }
+        const { id } = z
+          .object({ id: z.number(), method: z.literal('eth_getBlockByNumber') })
+          .parse(JSON.parse(String(options?.body)))
+        return Response.json({
+          id,
+          jsonrpc: '2.0',
+          result: {
+            number: '0x1',
+            timestamp: toHex(Math.floor(Date.now() / 1_000)),
+          },
+        })
+      })
+    const client = await connect(makeRuntime('buyer'))
+    const limits = {
+      epochPremiumBudget: '300000000',
+      agentAllowance: '150000000',
+      maxPremiumRateBps: '2000',
+      defaultCoverUnits: '20',
+    }
+
+    try {
+      const result = await client.callTool({
+        name: 'setup_wallet',
+        arguments: { limits, expirySec: '2000000000' },
+      })
+
+      expect(result.structuredContent).toMatchObject({
+        ok: true,
         result: {
-          number: '0x1',
-          timestamp: toHex(Math.floor(Date.now() / 1_000)),
+          status: 'approvalRequired',
+          url: `http://127.0.0.1:3000/sign/${approvalId}`,
         },
       })
-    })
-  const client = await connect(makeRuntime('buyer'))
-  const limits = {
-    epochPremiumBudget: '300000000',
-    agentAllowance: '150000000',
-    maxPremiumRateBps: '2000',
-    defaultCoverUnits: '20',
-  }
+      const approvalRequests = publisher.mock.calls.filter(
+        ([, options]) => options?.method === 'PUT',
+      )
+      expect(approvalRequests).toEqual([
+        [
+          new URL('http://127.0.0.1:3000/api/approvals'),
+          expect.objectContaining({ method: 'PUT' }),
+        ],
+      ])
+      const { payload, signature } = z
+        .object({ payload: z.string(), signature: z.string() })
+        .parse(JSON.parse(String(approvalRequests[0]?.[1]?.body)))
+      const parameters = {
+        payload,
+        signature,
+        secret,
+        chainId: 296,
+      }
+      const request = verifyApprovalPayload(parameters)
 
-  try {
-    const result = await client.callTool({
-      name: 'setup_wallet',
-      arguments: { limits, expirySec: '2000000000' },
-    })
-
-    expect(result.structuredContent).toMatchObject({
-      ok: true,
-      result: {
-        status: 'approvalRequired',
-        url: `http://127.0.0.1:3000/sign/${approvalId}`,
-      },
-    })
-    const approvalRequests = publisher.mock.calls.filter(
-      ([, options]) => options?.method === 'PUT',
-    )
-    expect(approvalRequests).toEqual([
-      [
-        new URL('http://127.0.0.1:3000/api/approvals'),
-        expect.objectContaining({ method: 'PUT' }),
-      ],
-    ])
-    const { payload, signature } = z
-      .object({ payload: z.string(), signature: z.string() })
-      .parse(JSON.parse(String(approvalRequests[0]?.[1]?.body)))
-    const parameters = {
-      payload,
-      signature,
-      secret,
-      chainId: 296,
+      expect(request).toMatchObject({
+        chainId: 296,
+        signer: owner,
+        calls: [{ to: deployment.factory, value: 0n, gas: expectedGas }],
+      })
+      expect(verifyApprovalPayload({ ...parameters, signer: owner })).toEqual(
+        request,
+      )
+      expect(() =>
+        verifyApprovalPayload({ ...parameters, payload: `${payload}x` }),
+      ).toThrow('signature')
+      expect(() =>
+        verifyApprovalPayload({ ...parameters, signer: deployment.lens }),
+      ).toThrow('signer')
+      expect(() =>
+        verifyApprovalPayload({ ...parameters, nowSec: request.deadline }),
+      ).toThrow('expired')
+    } finally {
+      await client.close()
+      publisher.mockRestore()
     }
-    const request = verifyApprovalPayload(parameters)
-
-    expect(request).toMatchObject({
-      chainId: 296,
-      signer: owner,
-      calls: [{ to: deployment.factory, value: 0n }],
-    })
-    expect(verifyApprovalPayload({ ...parameters, signer: owner })).toEqual(
-      request,
-    )
-    expect(() =>
-      verifyApprovalPayload({ ...parameters, payload: `${payload}x` }),
-    ).toThrow('signature')
-    expect(() =>
-      verifyApprovalPayload({ ...parameters, signer: deployment.lens }),
-    ).toThrow('signer')
-    expect(() =>
-      verifyApprovalPayload({ ...parameters, nowSec: request.deadline }),
-    ).toThrow('expired')
-  } finally {
-    await client.close()
-    publisher.mockRestore()
-  }
-})
+  },
+)
 
 test('proposes owner approval when agent allowance fails simulation without sending a transaction', async () => {
   const runtime = makeRuntime('buyer')

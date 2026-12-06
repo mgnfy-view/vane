@@ -6,7 +6,7 @@ export const defaultGas = {
   postPrice: 550_000n,
   pauseOffer: 125_000n,
   setSalesPaused: 100_000n,
-  createWallet: 900_000n,
+  createWallet: 3_500_000n,
   createVault: 3_500_000n,
   setLimits: 125_000n,
   setCoverCaps: 100_000n,
