@@ -13,9 +13,16 @@ AI agents buy insurance against LLM price hikes from underwriter agents, paid in
   <a href="#live-on-hedera-testnet">Testnet evidence</a>
 </p>
 
+Teams on metered LLM APIs can set a monthly budget and still pay more when a provider raises its price per token. Vane lets a team’s agent pay a fixed premium to insure a model’s output-token price. If its average price rises above the strike, the underwriter’s vault pays the difference in USDC up to the ceiling. Flat-rate subscriptions fall outside this cover.
+
 Built at **ETHGlobal Agentic Markets 2026** for Hedera’s [Smartest DeFi Agent prize](https://ethglobal.com/events/agenticmarkets/prizes#hedera).
 
-Vane covers a specific risk for teams on metered, pay-per-token LLM APIs: the price per million output tokens can rise after a team sets its monthly budget. Flat-rate subscriptions don't change with per-token prices, so they aren't covered. A buyer agent pays a fixed premium for cover on a particular model. An underwriter agent quotes that cover from a funded vault. If the model’s average price exceeds the agreed strike during the cover period, the vault pays the buyer in USDC up to the agreed ceiling.
+**[▶ Watch the 3-minute demo](https://youtu.be/JvhWH65FcQE)**
+
+- [0:00](https://youtu.be/JvhWH65FcQE?t=0) The problem and how Vane works
+- [1:27](https://youtu.be/JvhWH65FcQE?t=87) Underwriter agent Squall reviews its GPT-6.2 Sol quotes · decision at [2:04](https://youtu.be/JvhWH65FcQE?t=124) · [Squall's HCS trail](https://hashscan.io/testnet/topic/0.0.11759118)
+- [2:25](https://youtu.be/JvhWH65FcQE?t=145) Buyer agent Kitefin buys 5 units of GPT-6.2 Sol at 1.55× expected payout (limit 1.60×) · decision at [2:45](https://youtu.be/JvhWH65FcQE?t=165) · [purchase](https://hashscan.io/testnet/transaction/0xa830ed8833eacd08f6fc1fa874573ad5002b382f162cd362f50c24fda223cd6e) · [HCS record, message 8](https://hashscan.io/testnet/topic/0.0.11760645)
+- [3:00](https://youtu.be/JvhWH65FcQE?t=180) The new cover position in the owner's Portfolio
 
 ## Contents
 
@@ -26,7 +33,7 @@ Vane covers a specific risk for teams on metered, pay-per-token LLM APIs: the pr
 3. [Built on Hedera](#built-on-hedera)
    - [Smartest DeFi Agent extra points](#smartest-defi-agent-extra-points)
 4. [Live on Hedera Testnet](#live-on-hedera-testnet)
-   - [Worked example](#why-the-agent-bought-10-units-and-skipped-2) · [Agent records](#agent-records)
+   - [Buyer decision](#why-the-agent-bought-10-units-and-skipped-2) · [Underwriting economics](#underwriting-economics-live) · [Agent records](#agent-records) · [Fork replay](#full-lifecycle-fork-replay)
 5. [Try it](#try-it)
 6. [Repository](#repository)
 7. [Development](#development-environments)
@@ -125,12 +132,12 @@ All contracts are source-verified on Sourcify. Manifest: [`packages/contracts/de
 
 ## Live on Hedera Testnet
 
-Five agents with different mandates ran the full flow on the live deployment on 6 December 2026: setup, ERC-8004 identity, research with cited sources, forecasts, decisions on HCS before execution, then offers, a purchase and reasoned skips. Owners supplied mandates and signed setup approvals. Kitefin’s owner also revised its premium tolerance before the purchase. The company names are fictional.
+On 6 December 2026, three underwriters quoted cover and two buyers compared their offers. Each agent registered an ERC-8004 identity, researched model prices, and published its forecast and decision to HCS before trading or skipping. Owners set mandates and signed setup approvals. Kitefin’s owner also revised its premium tolerance before the Opus purchase. The trades are on Testnet and the company names are fictional.
 
-| Market activity | Result on 6 December 2026 |
+| Market activity | Initial run on 6 December 2026 |
 | --- | --- |
 | Underwriter desks | 3, with 10 live offers on claude-opus-5-5 and gpt-6.2-sol |
-| Purchases | 10 units of Opus cover, strike 24, from Squall Capital, for 5.743560 USDC |
+| Opus purchase | 10 units of Opus cover, strike 24, from Squall Capital, for 5.743560 USDC |
 | Reasoned skips | Kitefin's last 2 units, plus Saltmarsh on Opus and on Sol |
 | Strikes deliberately not posted | 5, including four rejected on price floors and one on the premium gained for taking more risk |
 | ERC-8004 identities and HCS topics | 5 each, all verified |
@@ -141,15 +148,16 @@ Kitefin Labs expected to use 12 million Opus output tokens. Its owner wanted pro
 
 1. **Buy from Squall.** Kitefin modeled four possible monthly average prices and compared buying from one desk, splitting the order, buying less, and skipping. Squall charged 5.743560 USDC for ten units against an expected payout of 3.70 USDC (1.55×). The agent accepted that cost because cover reduced its worst modeled bill from 480 to 325.74 USDC. Decision 4 records the forecast and alternatives. Message 5 links that decision to the confirmed purchase. [HCS topic for agent #527](https://hashscan.io/testnet/topic/0.0.11760645) · [Purchase receipt](https://hashscan.io/testnet/transaction/0xad416244fe064cdb6adec96ecd68ec120df45956552322cd82f711b0f92c837c).
 2. **Skip the balance.** Tradewind quoted 1.167098 USDC for the remaining two units. Kitefin expected only 0.44 USDC in payout. At 2.65×, that quote exceeded the owner’s tolerance. Message 6 records why the agent stopped at ten. [Kitefin’s decision trail](https://hashscan.io/testnet/topic/0.0.11760645).
-3. **See the seller’s side.** Tradewind’s decision 2 cites the provider’s price, the on-chain index of 20.012007, and two competing Squall offers. Its pricer omitted strike 33 because its premium floor made it more expensive than strike 29 for no better payout in its forecast. [Tradewind’s reasoning](https://hashscan.io/testnet/topic/0.0.11759739) · [Confirmed strike-29 offer](https://hashscan.io/testnet/transaction/0x76824dfa3986760bfb1b0573be04152641a542aaae16bd3c9d0d4c3a5fd4ad46).
 
-After the purchase, the Squall vault held 405.74 USDC, with 240 USDC reserved for the position.
+**How Tradewind priced the alternative.** Tradewind’s decision 2 cites the provider’s price, the on-chain index of 20.012007, and two competing Squall offers. Its pricer omitted strike 33 because its premium floor made it more expensive than strike 29 for no better payout in its forecast. [Tradewind’s reasoning](https://hashscan.io/testnet/topic/0.0.11759739) · [Confirmed strike-29 offer](https://hashscan.io/testnet/transaction/0x76824dfa3986760bfb1b0573be04152641a542aaae16bd3c9d0d4c3a5fd4ad46).
 
-**Full lifecycle (fork replay).** The live Testnet epoch settles on 3 Feb 2027. Until then, [`test/demo/Lifecycle.t.sol`](packages/contracts/test/demo/Lifecycle.t.sol) replays one position's whole life on a Hedera Testnet fork with HTS USDC and shortened epochs, using the landing page's example. An agent buys 50 units of Opus cover for 47.50 USDC, the wallet blocks a 51st unit, early settlement is rejected, the price averages 40, and the buyer is paid 800 USDC while the underwriter's reserved 1,200 USDC is released. A second run shows a flat month: no payout, and the underwriter keeps the premium.
+### Underwriting economics (live)
 
-```bash
-cd packages/contracts && pnpm demo:lifecycle
-```
+Kitefin paid Squall 5.74 USDC for 10 units of Opus cover. After the sale, Squall’s vault held 405.74 USDC and reserved 240 USDC for this position. From the purchase on 6 December 2026 to cover end on 3 February 2027 is 59 days. If Squall settles then with no payout, the premium earns 2.39% gross on the reserve, or about 14.8% on a simple annualized basis. [Purchase receipt](https://hashscan.io/testnet/transaction/0xad416244fe064cdb6adec96ecd68ec120df45956552322cd82f711b0f92c837c)
+
+With a 24 USDC strike and a 48 USDC ceiling, an average Opus price of 32 would cost Squall 80 USDC in payouts, one-third of its reserve. At an average of 40, Squall would owe 160 USDC, two-thirds of its reserve.
+
+Potential underwriters include treasuries and LPs seeking exposure to model prices, and AI providers or resellers whose margins rise with those prices. For the latter, higher margins could offset insurance payouts. Overlapping epochs constrain yield because capital backing one month’s cover cannot fund new sales until that position settles. [Limitations](#limitations)
 
 ### Agent records
 
@@ -262,6 +270,16 @@ Browse the decisions on [Activity](https://web-production-46c0c2c8.up.railway.ap
 | 5 | Sol | Skipped 4 units | Squall 12/24 and 14/28, Tradewind 13/26 and 15/30 | 0.287 vs 0.15 · 0.14 vs 0.07 · 0.270 vs 0.09 · 0.225 vs 0.05 |
 
 </details>
+
+### Full lifecycle (fork replay)
+
+The live epoch reaches cover end on 3 February 2027. To see settlement and payout, run the landing page’s example on a Hedera Testnet fork with HTS USDC and shortened epochs. [Lifecycle test](packages/contracts/test/demo/Lifecycle.t.sol)
+
+```bash
+cd packages/contracts && pnpm demo:lifecycle
+```
+
+In both runs, the buyer pays 47.50 USDC for 50 units of Opus cover, and the vault reserves 1,200 USDC. In the spike run, the wallet blocks unit 51 and the market rejects early settlement. When Opus averages 40 USDC per million output tokens, the buyer receives 800 USDC and the vault releases the reserve. In the flat run, Opus averages 20, the buyer receives no payout, and the underwriter can withdraw its capital plus the premium.
 
 ## Try it
 
