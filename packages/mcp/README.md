@@ -57,7 +57,7 @@ Configure the Railway service variables once. Use separate database credentials 
 
 Set the GitHub `production` environment secret `RAILWAY_TOKEN` to an environment-scoped Railway project token. Set `RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID`, and `VANE_PUBLIC_ORIGIN` as configuration variables on the same GitHub environment. Use the same HTTPS origin as Railway web, with the scheme and no trailing slash.
 
-Each push triggers [Deploy Vane to Railway](../../.github/workflows/deploy-railway.yml) in GitHub Actions. The workflow verifies the committed Testnet manifest has the 30-day schedule and all four feeds, deploys signer followed by web from the pushed revision, and checks web health and MCP OAuth discovery. Keep `dev:testnet` pointed at the same committed manifest. The workflow reuses the existing Postgres service on every release.
+A successful Build and test run for a push to main triggers [Deploy Vane to Railway](../../.github/workflows/deploy-railway.yml) in GitHub Actions. The workflow verifies the committed Testnet manifest has the 30-day schedule and all four feeds, deploys signer followed by web from the pushed revision, and checks web health and MCP OAuth discovery. Keep `dev:testnet` pointed at the same committed manifest. The workflow reuses the existing Postgres service on every release.
 
 ## Standalone fixture and stdio
 

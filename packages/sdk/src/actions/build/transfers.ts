@@ -8,6 +8,8 @@ import { buildCall } from '../../utils/buildCall.js'
 
 /** Inputs for buildTransferHbar. */
 export type BuildTransferHbarParameters = {
+  /** Account that will send the native transfer. */
+  readonly sender: Address
   /** Transfer recipient. */
   readonly recipient: Address
   /** Native amount in wei on Anvil or relay weibars on Hedera. */
@@ -24,11 +26,11 @@ export type BuildTransferHbarErrorType = Error
  * Build a native currency transfer.
  * @example buildTransferHbar(client, parameters)
  */
-export function buildTransferHbar(
+export async function buildTransferHbar(
   client: VaneClient,
   parameters: BuildTransferHbarParameters,
-): BuildTransferHbarReturnType {
-  const { recipient, valueWeibar } = parameters
+): Promise<BuildTransferHbarReturnType> {
+  const { sender, recipient, valueWeibar } = parameters
 
   if (valueWeibar <= 0n) throw new RangeError('Use a positive native amount')
   if (
@@ -36,7 +38,22 @@ export function buildTransferHbar(
     valueWeibar % units.weibarsPerTinybar !== 0n
   )
     throw new RangeError('Use whole tinybars expressed in weibars')
-  return buildCall(client, 'transferHbar', recipient, '0x', 0n, valueWeibar)
+  const call = buildCall(
+    client,
+    'transferHbar',
+    recipient,
+    '0x',
+    0n,
+    valueWeibar,
+  )
+  if (client.network === 'local') return call
+
+  // Funding a new EVM alias also pays for Hedera account creation.
+  const gas = await client.publicClient
+    .estimateGas({ account: sender, to: call.to, value: call.value })
+    .then((estimate) => (estimate * 6n + 4n) / 5n)
+    .catch(() => 800_000n)
+  return { ...call, gas }
 }
 
 /** Inputs for buildTransferUsdc. */

@@ -43,7 +43,7 @@ if (description.summary) console.log(encodeSignRequest(request))
 
 An approval server must authenticate the encoded payload and check its deadline, signer, and the selected chain ID. For SDK writes, configure a viem wallet client or local account. Call `write.send({ call })` or the matching write action to simulate, submit, and return a confirmed receipt.
 
-`build.setupWallet` and `build.setupVault` return ordered steps. Execute creation first, then pass its receipt to each dependent step's `resolve` method. Encode only resolved calls in a sign request. To describe HBAR sent to an agent or pricer EOA, supply the request that also names that delegate in a decoded create or update call.
+Await `build.setupWallet` and `build.setupVault` for ordered steps. Await `build.transferHbar` with the sender address so Testnet can estimate the cost of creating a new recipient account. Execute creation first, then pass its receipt to each dependent step's `resolve` method. Encode only resolved calls in a sign request. To describe HBAR sent to an agent or pricer EOA, supply the request that also names that delegate in a decoded create or update call.
 
 ## Set up an audit topic and record a decision from Node
 

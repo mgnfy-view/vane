@@ -77,10 +77,10 @@ export type BuildSetupWalletErrorType = Error
  * Build wallet creation, USDC funding, and agent HBAR funding in order.
  * @example buildSetupWallet(client, parameters)
  */
-export function buildSetupWallet(
+export async function buildSetupWallet(
   client: VaneClient,
   parameters: BuildSetupWalletParameters,
-): BuildSetupWalletReturnType {
+): Promise<BuildSetupWalletReturnType> {
   const { owner, agent, amountUsdc, valueWeibar } = parameters
   return [
     { kind: 'call', call: buildCreateWallet(client, parameters) },
@@ -100,7 +100,11 @@ export function buildSetupWallet(
     },
     {
       kind: 'call',
-      call: buildTransferHbar(client, { recipient: agent, valueWeibar }),
+      call: await buildTransferHbar(client, {
+        sender: owner,
+        recipient: agent,
+        valueWeibar,
+      }),
     },
   ]
 }

@@ -76,10 +76,10 @@ export type BuildSetupVaultErrorType = Error
  * Build vault creation, risk setup, USDC funding, and pricer funding in order.
  * @example buildSetupVault(client, parameters)
  */
-export function buildSetupVault(
+export async function buildSetupVault(
   client: VaneClient,
   parameters: BuildSetupVaultParameters,
-): BuildSetupVaultReturnType {
+): Promise<BuildSetupVaultReturnType> {
   const { owner, pricer, limits, amountUsdc, valueWeibar } = parameters
   assertCount(limits.length, 1, maxFeedsPerAction, 'Vault risk limits')
 
@@ -122,7 +122,11 @@ export function buildSetupVault(
     },
     {
       kind: 'call',
-      call: buildTransferHbar(client, { recipient: pricer, valueWeibar }),
+      call: await buildTransferHbar(client, {
+        sender: owner,
+        recipient: pricer,
+        valueWeibar,
+      }),
     },
   ]
 }

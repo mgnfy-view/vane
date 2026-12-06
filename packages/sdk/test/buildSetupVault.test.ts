@@ -24,11 +24,11 @@ import {
   wallet,
 } from './fixtures.js'
 
-test('setup resolves risk and USDC calls from the expected creation receipt before funding the delegate', () => {
+test('setup resolves risk and USDC calls from the expected creation receipt before funding the delegate', async () => {
   const [feed] = deployment.feeds
   assert.ok(feed)
   const valueWeibar = units.parseHbar('5')
-  const walletFlow = sdk.build.setupWallet({
+  const walletFlow = await sdk.build.setupWallet({
     owner,
     agent,
     expirySec: expiry,
@@ -36,7 +36,7 @@ test('setup resolves risk and USDC calls from the expected creation receipt befo
     amountUsdc: 30_000_000n,
     valueWeibar,
   })
-  const vaultFlow = sdk.build.setupVault({
+  const vaultFlow = await sdk.build.setupVault({
     owner,
     pricer: agent,
     expirySec: expiry,

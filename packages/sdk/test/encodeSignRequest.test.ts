@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 
-import { test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { units } from '../src/constants/units.js'
 import { createVane } from '../src/createVane.js'
@@ -23,7 +23,8 @@ import {
 
 test('sign links round-trip bigint quantities and describe only the correct target and calldata', async () => {
   const create = sdk.build.createWallet({ agent, expirySec: expiry, limits })
-  const hbar = sdk.build.transferHbar({
+  const hbar = await sdk.build.transferHbar({
+    sender: owner,
     recipient: agent,
     valueWeibar: units.parseHbar('10'),
   })
@@ -63,13 +64,54 @@ test('sign links round-trip bigint quantities and describe only the correct targ
   assert.equal((await sdk.describe({ ...create, value: 1n })).summary, null)
 })
 
+test('estimates Testnet gas from the funding owner before encoding the transfer', async () => {
+  const estimate = vi
+    .spyOn(sdk.client.publicClient, 'estimateGas')
+    .mockResolvedValueOnce(500_001n)
+  try {
+    const valueWeibar = units.parseHbar('1')
+    const call = await sdk.build.transferHbar({
+      sender: owner,
+      recipient: agent,
+      valueWeibar,
+    })
+    expect(estimate).toHaveBeenCalledWith({
+      account: owner,
+      to: agent,
+      value: valueWeibar,
+    })
+    expect(call.gas).toBe(600_002n)
+  } finally {
+    estimate.mockRestore()
+  }
+})
+
+test('falls back to account-creation gas when the Testnet relay cannot estimate', async () => {
+  const estimate = vi
+    .spyOn(sdk.client.publicClient, 'estimateGas')
+    .mockRejectedValueOnce(new Error('Relay unavailable'))
+  try {
+    const call = await sdk.build.transferHbar({
+      sender: owner,
+      recipient: agent,
+      valueWeibar: units.parseHbar('1'),
+    })
+    expect(estimate).toHaveBeenCalledOnce()
+    expect(call.gas).toBe(800_000n)
+  } finally {
+    estimate.mockRestore()
+  }
+})
+
 test('describes Anvil gas as HBAR at full local precision', async () => {
   const local = createVane({ network: 'local', deployment })
-  const transfer = local.build.transferHbar({
+  const transfer = await local.build.transferHbar({
+    sender: owner,
     recipient: deployment.factory,
     valueWeibar: 1n,
   })
 
+  assert.equal(transfer.gas, 30_000n)
   assert.equal(local.client.chain.nativeCurrency.symbol, 'HBAR')
   assert.equal(
     (await local.describe(transfer)).summary,

@@ -7,7 +7,11 @@ import {
   buildDelegateGasApproval,
   buildUsdcFundingApproval,
 } from '../fundingApprovals.js'
-import { readManagedVault, readManagedWallet } from '../managedContracts.js'
+import {
+  readManagedVault,
+  readManagedWallet,
+  requireOwner,
+} from '../managedContracts.js'
 import { buildApproval } from '../ownerApprovals.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import {
@@ -249,7 +253,7 @@ function registerVaultPolicyApprovals(server: ToolServer, runtime: Runtime) {
   })
 }
 
-function proposeSetup(
+async function proposeSetup(
   runtime: Runtime,
   label: string,
   create: Call,
@@ -262,6 +266,12 @@ function proposeSetup(
     })
   const calls = [create]
   if (valueWeibar)
-    calls.push(sdk.build.transferHbar({ recipient: signer, valueWeibar }))
+    calls.push(
+      await sdk.build.transferHbar({
+        sender: requireOwner(runtime.owner),
+        recipient: signer,
+        valueWeibar,
+      }),
+    )
   return buildApproval(runtime, label, calls)
 }

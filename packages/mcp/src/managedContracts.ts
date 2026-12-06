@@ -34,7 +34,7 @@ export async function readManagedVault({
   return state
 }
 
-function requireOwner(owner: Address | undefined): Address {
+export function requireOwner(owner: Address | undefined): Address {
   if (!owner)
     throw new VaneError('Configure the owner address first.', {
       code: 'missingOwner',

@@ -7,6 +7,7 @@ import {
   authorizeDelegate,
   readManagedVault,
   readManagedWallet,
+  requireOwner,
 } from './managedContracts.js'
 import { buildApproval } from './ownerApprovals.js'
 
@@ -40,7 +41,8 @@ export async function buildDelegateGasApproval(
   deadlineSec?: bigint,
 ) {
   const { delegate, expiry } = await authorizeDelegate(runtime)
-  const call = runtime.sdk.build.transferHbar({
+  const call = await runtime.sdk.build.transferHbar({
+    sender: requireOwner(runtime.owner),
     recipient: delegate,
     valueWeibar,
   })

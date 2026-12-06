@@ -9,7 +9,10 @@ import {
 import { type WriteCallReturnType, writeCall } from './writeCall.js'
 
 /** Transaction inputs for writeTransferHbar. */
-export type WriteTransferHbarParameters = BuildTransferHbarParameters
+export type WriteTransferHbarParameters = Omit<
+  BuildTransferHbarParameters,
+  'sender'
+>
 
 /** Confirmed transaction receipt with logs. */
 export type WriteTransferHbarReturnType = WriteCallReturnType
@@ -26,7 +29,7 @@ export async function writeTransferHbar(
   parameters: WriteTransferHbarParameters,
 ): Promise<WriteTransferHbarReturnType> {
   return writeCall(client, {
-    build: () => buildTransferHbar(client, parameters),
+    build: (sender) => buildTransferHbar(client, { ...parameters, sender }),
   })
 }
 

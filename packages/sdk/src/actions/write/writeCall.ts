@@ -1,4 +1,9 @@
-import { type Hash, parseEventLogs, type TransactionReceipt } from 'viem'
+import {
+  type Address,
+  type Hash,
+  parseEventLogs,
+  type TransactionReceipt,
+} from 'viem'
 
 import { abis } from '../../constants/abis.js'
 import { type VaneClient } from '../../createVaneClient.js'
@@ -11,7 +16,10 @@ import { type UnsignedCall } from '../../types.js'
 /** A prebuilt unsigned transaction or a builder whose failures should be explained. */
 export type WriteCallParameters = (
   | { readonly call: UnsignedCall; readonly build?: never }
-  | { readonly call?: never; readonly build: () => UnsignedCall }
+  | {
+      readonly call?: never
+      readonly build: (sender: Address) => UnsignedCall | Promise<UnsignedCall>
+    }
 ) & {
   /** Observe the submitted transaction hash before confirmation. */
   readonly onSubmitted?: (hash: Hash) => void
@@ -55,7 +63,9 @@ export async function writeCall(
     })
 
   try {
-    const transaction = call ?? build()
+    const transaction =
+      call ??
+      (await build(typeof signer === 'string' ? signer : signer.address))
     if (
       transaction.chainId !== chain.id ||
       (await (managedSigner
