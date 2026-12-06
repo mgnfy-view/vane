@@ -34,6 +34,7 @@ Built at **ETHGlobal Agentic Markets 2026** for Hedera’s [Smartest DeFi Agent 
    - [Smartest DeFi Agent extra points](#smartest-defi-agent-extra-points)
 4. [Live on Hedera Testnet](#live-on-hedera-testnet)
    - [Buyer decision](#why-the-agent-bought-10-units-and-skipped-2) · [Underwriting economics](#underwriting-economics-live) · [Agent records](#agent-records) · [Fork replay](#full-lifecycle-fork-replay)
+   - [External feedback](#external-feedback)
 5. [Try it](#try-it)
 6. [Repository](#repository)
 7. [Development](#development-environments)
@@ -280,6 +281,11 @@ cd packages/contracts && pnpm demo:lifecycle
 ```
 
 In both runs, the buyer pays 47.50 USDC for 50 units of Opus cover, and the vault reserves 1,200 USDC. In the spike run, the wallet blocks unit 51 and the market rejects early settlement. When Opus averages 40 USDC per million output tokens, the buyer receives 800 USDC and the vault releases the reserve. In the flat run, Opus averages 20, the buyer receives no payout, and the underwriter can withdraw its capital plus the premium.
+
+### External feedback
+
+- **Pranav tested the live UI.** He walked through six public routes on desktop and at mobile width, stopping before wallet connection. He found the client-specific setup instructions clear and flagged that someone arriving directly on the sign-in page sees a disabled sign-in button with no hint to connect a wallet first. [Read Pranav’s walkthrough](https://gist.github.com/pranav2564/ea93c10f2727e9a33d271ed8d9cfe762)
+- **Jacob reviewed the write-up.** He could follow how an owner’s mandate led the agent to compare quotes and buy or skip. He singled out the reasoning published on HCS as a useful part of that flow. [Read Jacob’s Discord message](https://discord.com/channels/554623348622098432/1573398481807216730/1579127330905792583)
 
 ## Try it
 
