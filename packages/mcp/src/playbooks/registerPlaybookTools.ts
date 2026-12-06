@@ -1,7 +1,16 @@
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { z } from 'zod'
 
-import { abis, VaneError } from '@vane/sdk'
+import {
+  abis,
+  defaultGas,
+  readOfferState,
+  readPositions,
+  readVaultOffers,
+  units,
+  type Vane,
+  VaneError,
+} from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { recordAudit } from '../recordAudit.js'
@@ -10,6 +19,7 @@ import { address, summary, timestamp, uint } from '../schemas.js'
 import { readPlaybookClock } from './clock.js'
 import { readPlaybookMemory, usageProfile } from './memory.js'
 import { deskSettings } from './sellerPricing.js'
+import { verifiedTopic } from './verifiedTopic.js'
 
 /** Register the starting status, agent memory, and explicit audit tools. */
 export function registerPlaybookTools(
@@ -26,9 +36,10 @@ export function registerPlaybookTools(
     access: 'read',
     run: async () => {
       const publicClient = sdk.client.publicClient
-      const [clock, gasBalanceWei, state] = await Promise.all([
+      const [clock, gasBalanceWei, gasPrice, state] = await Promise.all([
         readPlaybookClock(sdk),
         publicClient.getBalance({ address: signer }),
+        publicClient.getGasPrice(),
         role === 'buyer'
           ? sdk.read.wallet({ owner })
           : sdk.read.vault({ owner }),
@@ -39,10 +50,54 @@ export function registerPlaybookTools(
       const expirySec = buyer ? state.agentExpiry : state.pricerExpiry
       const active =
         isAddressEqual(authorized, signer) && expirySec > clock.nowSec
+      const gasLimit = buyer
+        ? (sdk.client.gas.buyCover ?? defaultGas.buyCover + 300_000n)
+        : (sdk.client.gas.postPrice ?? defaultGas.postPrice)
+      const gasCost = gasLimit * gasPrice
+      const hasGas = gasBalanceWei >= gasCost && gasBalanceWei > 0n
+      const tick =
+        sdk.client.network === 'testnet' ? units.weibarsPerTinybar : 1n
+      const gasShortfallWei = hasGas
+        ? 0n
+        : ((gasCost - gasBalanceWei + tick - 1n) / tick) * tick
+      const exists = managed !== zeroAddress
+      const topic = active ? await verifiedTopic(runtime) : undefined
+      const setup = buyer
+        ? [
+            check('wallet', exists),
+            check(
+              'limits',
+              state.limits.epochPremiumBudget > 0n &&
+                state.limits.agentAllowance > 0n &&
+                state.limits.maxPremiumRateBps > 0n,
+              exists,
+            ),
+            check('funded', state.balance > 0n, exists),
+            check('agent', active, exists),
+          ]
+        : [
+            check('vault', exists),
+            check('capital', state.availableCapital > 0n, exists),
+            check(
+              'riskLimits',
+              state.feeds.some((row) => row.limits.maxExposure > 0n),
+              exists,
+            ),
+            check('pricer', active, exists),
+          ]
+      setup.push(
+        check('gas', hasGas, active),
+        check('identity', !!topic, active && hasGas),
+      )
+      const nextStep =
+        setup.find((row) => row.status === 'missing')?.step ??
+        (await nextEpochStep(runtime, clock, state, topic))
       return {
         role,
         owner,
         managed,
+        setup,
+        nextStep,
         ...clock,
         delegate: {
           address: signer,
@@ -50,13 +105,14 @@ export function registerPlaybookTools(
           active,
           expirySec,
           gasBalanceWei,
-          ready: active && gasBalanceWei > 0n,
+          gasShortfallWei,
+          ready: active && hasGas,
         },
         limits: state,
         actions: availableActions(runtime, clock, {
           active,
           managed,
-          funded: gasBalanceWei > 0n,
+          funded: hasGas,
           salesPaused: !buyer && state.salesPaused,
         }),
       }
@@ -102,6 +158,73 @@ export function registerPlaybookTools(
     access: 'setup',
     run: ({ record }) => logDecision(runtime, record),
   })
+}
+
+function check(step: string, done: boolean, available = true) {
+  return { step, status: done ? 'done' : available ? 'missing' : 'blocked' }
+}
+
+async function nextEpochStep(
+  runtime: Runtime,
+  clock: Awaited<ReturnType<typeof readPlaybookClock>>,
+  state: Awaited<ReturnType<Vane['read']['wallet'] | Vane['read']['vault']>>,
+  topic: Awaited<ReturnType<typeof verifiedTopic>>,
+) {
+  const buyer = 'wallet' in state
+  if (buyer && clock.buyerOpen) return 'research'
+  if (!buyer && clock.saleOpen && !state.salesPaused) {
+    const epoch = clock.sale.epoch
+    const offers = await readVaultOffers(runtime.sdk.client, {
+      epoch,
+      vault: state.vault,
+    })
+    const enabled = state.feeds.filter((row) => row.limits.maxExposure > 0n)
+    if (enabled.some((row) => !offers.some((offer) => offer.feed === row.feed)))
+      return 'research'
+    for (const offer of offers) {
+      const limits = enabled.find((row) => row.feed === offer.feed)?.limits
+      if (!limits) continue
+      const live = await readOfferState(runtime.sdk.client, {
+        epoch,
+        vault: state.vault,
+        feed: offer.feed,
+        strikeUsdc: offer.strike,
+        ceilingUsdc: offer.ceiling,
+        maxIndexMoveBps: limits.maxIndexMoveBps,
+      })
+      if (
+        live.active &&
+        (live.repriceRequired ||
+          live.premiumUsdc * 10_000n <
+            (offer.ceiling - offer.strike) * limits.minPremiumRateBps)
+      )
+        return 'refresh'
+    }
+  }
+  const positions = await readPositions(runtime.sdk.client, {
+    address: buyer ? state.wallet : state.vault,
+    by: buyer ? 'beneficiary' : 'vault',
+    limit: 20,
+    lookbackDays: 90,
+  })
+  const ended = positions.filter((p) => p.coverEndSec <= clock.nowSec)
+  if (ended.some((p) => !p.settled)) return 'settle'
+  const epochs = new Set(ended.map((p) => p.epoch))
+  if (epochs.size && topic && runtime.decisionTrail) {
+    for await (const { message } of runtime.decisionTrail.read(topic.topicId, {
+      order: 'desc',
+      signal: AbortSignal.timeout(8000),
+    })) {
+      if (
+        message.kind === 'review' &&
+        message.uaid === topic.uaid &&
+        message.role === topic.role
+      )
+        epochs.delete(message.epoch)
+      if (!epochs.size) break
+    }
+  }
+  return epochs.size ? 'review' : 'idle'
 }
 
 type LogRecord =
