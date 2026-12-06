@@ -45,62 +45,71 @@ export function registerReadTools(server: ToolServer, runtime: Runtime): void {
         : model
     },
   })
-  registerTool(server, runtime, {
-    name: runtime.playbook ? 'get_offers' : 'quote_cover',
-    description:
-      'List live offers and remaining exposure for a feed in the sale epoch.',
-    schema: z.strictObject({ feed: address, epoch: uint.optional() }),
-    access: 'read',
-    run: async ({ feed, epoch }) => {
-      const sale = await sdk.read.epoch()
-      const selectedEpoch = epoch ?? sale.epoch
-      if (sale.phase !== 1 || selectedEpoch !== sale.epoch)
-        return { epoch: selectedEpoch, status: 'saleClosed', sale, groups: [] }
+  for (const name of runtime.playbook
+    ? ['get_offers']
+    : ['get_offers', 'quote_cover']) {
+    registerTool(server, runtime, {
+      name,
+      description:
+        'List live offers and remaining exposure for a feed in the sale epoch.',
+      schema: z.strictObject({ feed: address, epoch: uint.optional() }),
+      access: 'read',
+      run: async ({ feed, epoch }) => {
+        const sale = await sdk.read.epoch()
+        const selectedEpoch = epoch ?? sale.epoch
+        if (sale.phase !== 1 || selectedEpoch !== sale.epoch)
+          return {
+            epoch: selectedEpoch,
+            status: 'saleClosed',
+            sale,
+            groups: [],
+          }
 
-      const { groups, failedVaults } = await sdk.read.board({
-        epoch: selectedEpoch,
-      })
-      return {
-        epoch: selectedEpoch,
-        groups: groups
-          .map(({ vault, offers }) => ({
-            vault,
-            offers: offers
-              .filter((offer) => offer.feed === feed && offer.live)
-              .map((offer) =>
-                runtime.playbook
-                  ? {
-                      feed: offer.feed,
-                      strike: offer.strike,
-                      ceiling: offer.ceiling,
-                      premiumPerUnit: offer.premiumPerUnit,
-                      validUntil: offer.validUntil,
-                      availableExposure: offer.availableExposure,
-                      offerId: keccak256(
-                        encodeAbiParameters(
-                          [
-                            { type: 'uint256' },
-                            { type: 'address' },
-                            { type: 'uint128' },
-                            { type: 'uint128' },
-                          ],
-                          [
-                            selectedEpoch,
-                            offer.feed,
-                            offer.strike,
-                            offer.ceiling,
-                          ],
+        const { groups, failedVaults } = await sdk.read.board({
+          epoch: selectedEpoch,
+        })
+        return {
+          epoch: selectedEpoch,
+          groups: groups
+            .map(({ vault, offers }) => ({
+              vault,
+              offers: offers
+                .filter((offer) => offer.feed === feed && offer.live)
+                .map((offer) =>
+                  runtime.playbook
+                    ? {
+                        feed: offer.feed,
+                        strike: offer.strike,
+                        ceiling: offer.ceiling,
+                        premiumPerUnit: offer.premiumPerUnit,
+                        validUntil: offer.validUntil,
+                        availableExposure: offer.availableExposure,
+                        offerId: keccak256(
+                          encodeAbiParameters(
+                            [
+                              { type: 'uint256' },
+                              { type: 'address' },
+                              { type: 'uint128' },
+                              { type: 'uint128' },
+                            ],
+                            [
+                              selectedEpoch,
+                              offer.feed,
+                              offer.strike,
+                              offer.ceiling,
+                            ],
+                          ),
                         ),
-                      ),
-                    }
-                  : offer,
-              ),
-          }))
-          .filter(({ offers }) => offers.length > 0),
-        failedVaults,
-      }
-    },
-  })
+                      }
+                    : offer,
+                ),
+            }))
+            .filter(({ offers }) => offers.length > 0),
+          failedVaults,
+        }
+      },
+    })
+  }
   if (!runtime.playbook)
     registerTool(server, runtime, {
       name: 'quote_order',
