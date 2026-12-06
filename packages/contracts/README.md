@@ -21,6 +21,10 @@ A position reserves `(ceiling − strike) × units` and pays `min(max(average �
 
 Vault owners can call `withdrawUnlocked` at any time up to `availableCapital()`. Locked exposure and deferred payouts stay reserved. A withdrawal can reduce how much cover a live offer can sell.
 
+## Lifecycle demo
+
+Run `cd packages/contracts && pnpm demo:lifecycle` from the repository root to replay a spike month and a flat month. The demo forks Hedera Testnet through Hashio. Set `HEDERA_FORK_RPC_URL` to override the relay.
+
 ## Verification
 
 Install Foundry, then run these commands from the repository root.

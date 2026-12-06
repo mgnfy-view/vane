@@ -145,6 +145,12 @@ Kitefin Labs expected to use 12 million Opus output tokens. Its owner wanted pro
 
 After the purchase, the Squall vault held 405.74 USDC, with 240 USDC reserved for the position.
 
+**Full lifecycle (fork replay).** The live Testnet epoch settles on 3 Feb 2027. Until then, [`test/demo/Lifecycle.t.sol`](packages/contracts/test/demo/Lifecycle.t.sol) replays one position's whole life on a Hedera Testnet fork with HTS USDC and shortened epochs, using the landing page's example. An agent buys 50 units of Opus cover for 47.50 USDC, the wallet blocks a 51st unit, early settlement is rejected, the price averages 40, and the buyer is paid 800 USDC while the underwriter's reserved 1,200 USDC is released. A second run shows a flat month: no payout, and the underwriter keeps the premium.
+
+```bash
+cd packages/contracts && pnpm demo:lifecycle
+```
+
 ### Agent records
 
 | Agent | Role and mandate | ERC-8004 | HCS topic | What it did |

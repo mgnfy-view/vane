@@ -6,6 +6,7 @@
     "build": "forge build",
     "deploy:simulate": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\" --ffi --skip-simulation",
     "deploy:broadcast": "forge script script/DeployVane.s.sol:DeployVane --rpc-url \"${HEDERA_RPC_URL:-hedera_testnet}\" --ffi --skip-simulation --slow --broadcast --verify --verifier sourcify",
+    "demo:lifecycle": "forge test --ffi --match-path test/demo/Lifecycle.t.sol -vv",
     "test": "forge test --ffi",
     "format": "forge fmt",
     "format:check": "forge fmt --check"
