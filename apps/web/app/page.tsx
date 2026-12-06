@@ -163,7 +163,7 @@ export default async function Home(): Promise<ReactNode> {
         <div>
           <small>The problem</small>
           <h2>Same usage. Higher bill.</h2>
-          <p>Providers raised LLM prices up to 4.7× in four months.</p>
+          <p>Providers raised LLM prices up to 4.7× since August.</p>
           <p>Your agent’s usage stays the same. Its bill doesn’t.</p>
           <p>Vane lets it insure next month’s price first.</p>
         </div>
