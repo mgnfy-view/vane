@@ -1,10 +1,14 @@
 # Vane SDK
 
-`@vane/sdk` is a pnpm workspace package for local Anvil and Hedera Testnet reads, call building, signing, and events. It uses viem. Import `@vane/sdk/hcs` from Node for consensus messages. Run `pnpm --filter @vane/sdk build` to emit the ESM package.
+`@vane/sdk` provides viem reads, transaction builders, writes, and event watchers for Anvil and Hedera Testnet. Use the main entry point in browser or Node applications. The `@vane/sdk/hcs` entry point requires Node.
+
+## Setup
+
+From the repository root, run `pnpm --filter @vane/sdk build` to build the ESM package.
 
 Monetary quantities and contract counters use `bigint`. USDC and per-million-output-token prices use six decimals. `units.parseHbar` returns relay weibars. HCS encodes bigints as decimal strings.
 
-After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift. Pass the deployment manifest explicitly when creating a client. Use the [shared Testnet manifest](../contracts/deployments/hedera-testnet.json) for the deployed market. Select `network: 'local'` with a loopback `rpcUrl` and the generated local deployment. Local history and watchers use RPC logs and block cursors. Testnet uses the Mirror Node and consensus timestamps. Mirror Node clients, HashScan links, and HCS are available on Testnet.
+Pass the deployment manifest explicitly when creating a client. Use the [shared Testnet manifest](../contracts/deployments/hedera-testnet.json) for the deployed market. Select `network: 'local'` with a loopback `rpcUrl` and the generated local deployment. Local history and watchers use RPC logs and block cursors. Testnet uses the Mirror Node and consensus timestamps. Mirror Node clients, HashScan links, and HCS are available on Testnet.
 
 Service startup uses `parseDeploymentManifest` and `verifyDeployment(sdk.client)` to check the environment tag, chain ID, and contract wiring before serving requests.
 
@@ -76,9 +80,13 @@ Setup looks up the agent's account memo first. Without a memo, it scans the agen
 
 An interrupted setup resumes from the memo or indexed topic history. Immediately after topic creation, a Mirror Node indexing delay can make it temporarily undiscoverable. Concurrent setup across server processes is outside this flow's scope.
 
+To list recently created market accounts, call `readMarketAgents(client, { limit })`. It reads vault and wallet creation events (Mirror Node on Testnet, RPC logs as the fallback) and returns each owner, account and role, newest first. Read the current delegate from the Lens, since owners can reassign it.
+
 Readers can call `readVerifiedDecisionTopic` to discover and verify a topic with one account lookup, then use `readDecisionProfile` and `readDecisionTrail` from the browser-safe SDK. Show **Setting up** when `readDecisionProfile` returns `status: 'settingUp'`. The trail validates the profile and decisions with Zod and enforces the UTF-8 size limit.
 
 ## Verification
+
+After changing contracts, build them and run `pnpm --filter @vane/sdk abis:generate`. Run `pnpm --filter @vane/sdk abis:check` against fresh Foundry artifacts to detect drift.
 
 Run `pnpm --filter @vane/sdk test` from the repo root. The focused suite covers the agent purchase, approval boundaries, receipt-based setup, Mirror Node events, and HCS recovery and validation. Tests and shared fixtures live in `test/`.
 
