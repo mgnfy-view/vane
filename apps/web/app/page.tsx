@@ -86,7 +86,7 @@ export default async function Home(): Promise<ReactNode> {
   const runtime = await webRuntime()
   const sdk = runtime.status === 'ready' ? runtime.sdk : undefined
   const [decisions, feeds] = await Promise.all([
-    sdk && readAgentDecisions(sdk, undefined, 3),
+    sdk && readAgentDecisions(sdk, undefined, 'home'),
     sdk?.read.feeds().catch(() => undefined),
   ])
   const deployment = sdk?.client.deployment

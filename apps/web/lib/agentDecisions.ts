@@ -99,7 +99,7 @@ export async function readAgentIdentity(
 export async function readAgentDecisions(
   sdk: Vane,
   agent: string | undefined,
-  limit: number,
+  limit: number | 'home',
 ): Promise<{
   entries: AgentDecision[]
   agents: DecisionIdentity[]
@@ -171,7 +171,7 @@ export async function readAgentDecisions(
 async function collect(
   entries: AsyncIterable<DecisionTrailEntry>,
   topic: DecisionIdentity & { topicId: string },
-  limit: number,
+  limit: number | 'home',
   profile?: Pick<Decision, 'uaid' | 'role'>,
 ) {
   const decisions: AgentDecision[] = []
@@ -183,33 +183,55 @@ async function collect(
         (message.uaid !== profile.uaid || message.role !== profile.role))
     )
       continue
+    if (
+      limit === 'home' &&
+      (!homeKinds.has(message.kind) ||
+        decisions.some((decision) => decision.message.kind === message.kind))
+    )
+      continue
     decisions.push({
       ...entry,
       ...topic,
       role: profile?.role ?? message.role,
       message,
     })
-    if (decisions.length === limit) break
+    if (decisions.length === (limit === 'home' ? homeKinds.size : limit)) break
   }
   return decisions
 }
 
-function merge(groups: AgentDecision[][], limit: number) {
-  return groups
-    .flat()
-    .sort((left, right) => {
-      const leftTime = timestampNs(left.timestamp)
-      const rightTime = timestampNs(right.timestamp)
-      if (leftTime !== rightTime) return leftTime > rightTime ? -1 : 1
-      if (left.topicId !== right.topicId)
-        return left.topicId.localeCompare(right.topicId)
-      return left.sequence < right.sequence
-        ? 1
-        : left.sequence > right.sequence
-          ? -1
-          : 0
-    })
-    .slice(0, limit)
+const homeKinds = new Set<Decision['kind']>(['buy', 'skip', 'reprice'])
+
+function merge(groups: AgentDecision[][], limit: number | 'home') {
+  const sorted = groups.flat().sort((left, right) => {
+    const leftTime = timestampNs(left.timestamp)
+    const rightTime = timestampNs(right.timestamp)
+    if (leftTime !== rightTime) return leftTime > rightTime ? -1 : 1
+    if (left.topicId !== right.topicId)
+      return left.topicId.localeCompare(right.topicId)
+    return left.sequence < right.sequence
+      ? 1
+      : left.sequence > right.sequence
+        ? -1
+        : 0
+  })
+  if (limit !== 'home') return sorted.slice(0, limit)
+  const selected = new Set<AgentDecision>()
+  const kinds = new Set<Decision['kind']>()
+  const pairs = new Set<string>()
+  for (const preferNewKind of [true, false]) {
+    for (const decision of sorted) {
+      const kind = decision.message.kind
+      const pair = `${decision.topicId}:${kind}`
+      if (pairs.has(pair) || (preferNewKind && kinds.has(kind))) continue
+      selected.add(decision)
+      kinds.add(kind)
+      pairs.add(pair)
+      if (selected.size === 3) break
+    }
+    if (selected.size === 3) break
+  }
+  return sorted.filter((decision) => selected.has(decision))
 }
 
 function timestampNs(timestamp: string) {
