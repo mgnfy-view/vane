@@ -558,7 +558,20 @@ meter::-moz-meter-bar { border: 0; border-radius: 5px; background: var(--meter-f
 .activityLayout .modelTabs {margin-bottom:0;}
 .activityLayout form.connectPanel { display: grid; gap: var(--space-2); }
 .activityLayout form.connectPanel button { justify-self: start; }
-.agentSidebar {display:grid;gap:8px;margin-block:12px;}
+.agentSidebar { display: grid; gap: var(--space-2); margin-block: var(--space-2); }
+.sidebarAgent { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.sidebarAgent .small { margin: 0; line-height: 1.6; }
+.sidebarAgent .topicSeparator { display: none; }
+.sidebarAgent .identityTopic { display: block; width: fit-content; margin-top: var(--space-1); }
+.sidebarAgentActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-1);
+}
 .agentSidebar,.decisionCard {overflow-wrap:anywhere;}
 .decisionDetails > summary {min-height:44px;cursor:pointer;align-content:center;}
 .decisionDetails .tablePanel {margin-top:16px;}

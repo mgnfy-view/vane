@@ -14,7 +14,7 @@ import { PageBand } from '../../components/PageBand'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
-import { featuredAgents, readAgentDecisions } from '../../lib/agentDecisions'
+import { readAgentDecisions } from '../../lib/agentDecisions'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
@@ -73,12 +73,6 @@ async function ActivityData({
     readAgentDecisions(sdk, agent, 20),
   ])
 
-  const accounts = [
-    ...new Set([
-      ...featuredAgents(),
-      ...decisions.agents.map((identity) => identity.agent),
-    ]),
-  ]
   const filtered = decisions.entries.filter(
     (entry) => !role || entry.message.role === role,
   )
@@ -120,39 +114,35 @@ async function ActivityData({
         <aside>
           <h3>Agents on this market</h3>
           <div className="agentSidebar">
-            {accounts.map((id) => {
-              const identity = decisions.agents.find(
-                (item) => item.agent === id,
-              )
+            {decisions.agents.map((identity) => {
+              const id = identity.agent
               return (
-                <div className="panel" key={id}>
+                <div className="panel sidebarAgent" key={id}>
                   <b className="figure">{id}</b>
-                  {identity && (
-                    <>
-                      <AgentIdentityLine identity={identity} links={links} />
-                      {identity.source === 'HCS' && identity.topicId && (
-                        <span
-                          className={
-                            identity.verified
-                              ? 'pill pillSale'
-                              : 'pill pillWarn'
-                          }
-                          title="Topic submit key verification"
-                        >
-                          <Icon
-                            name={identity.verified ? 'verified' : 'warning'}
-                          />
-                          {identity.verified ? 'Verified' : 'Unverified'}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  <Link
-                    className="textLink"
-                    href={{ pathname: '/activity', query: { agent: id } }}
-                  >
-                    Decision trail →
-                  </Link>
+
+                  <AgentIdentityLine identity={identity} links={links} />
+                  <div className="sidebarAgentActions">
+                    {identity.source === 'HCS' && identity.topicId && (
+                      <span
+                        className={
+                          identity.verified ? 'pill pillSale' : 'pill pillWarn'
+                        }
+                        title="Topic submit key verification"
+                      >
+                        <Icon
+                          name={identity.verified ? 'verified' : 'warning'}
+                        />
+                        {identity.verified ? 'Verified' : 'Unverified'}
+                      </span>
+                    )}
+
+                    <Link
+                      className="textLink"
+                      href={{ pathname: '/activity', query: { agent: id } }}
+                    >
+                      Decision trail →
+                    </Link>
+                  </div>
                 </div>
               )
             })}

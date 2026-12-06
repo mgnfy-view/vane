@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { isAddress } from 'viem'
+import { isAddress, toHex } from 'viem'
 
 import { pgTrail, readLocalTopics } from '@vane/mcp/shared'
 import {
@@ -14,6 +14,7 @@ import {
 } from '@vane/sdk'
 
 import { type DecisionIdentity, identityFromProfile } from './decisionIdentity'
+import { discoverMarketDelegates } from './marketAgentDiscovery'
 import { webDatabase } from './webDatabase'
 
 export type AgentDecision = Omit<DecisionTrailEntry, 'message'> &
@@ -23,15 +24,40 @@ export type AgentDecision = Omit<DecisionTrailEntry, 'message'> &
     readonly role: Decision['role']
   }
 
-export function featuredAgents(): string[] {
-  return [
-    ...new Set(
-      (process.env.VANE_FEATURED_AGENTS ?? '')
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean),
+function configuredAgents(value: string | undefined) {
+  return (value ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+}
+
+async function selectAgents(sdk: Vane, candidates: string[], hidden: string[]) {
+  const ids = [...new Set([...hidden, ...candidates])]
+  const signal = AbortSignal.timeout(8_000)
+  const keys = new Map(
+    await Promise.all(
+      ids.map(async (id) => {
+        let key = id.toLowerCase()
+        if (sdk.mirror && /^0\.0\.[1-9]\d*$/.test(id)) {
+          const account = await sdk.mirror.accountInfo(id, signal)
+          if (account)
+            key =
+              account.evm_address?.toLowerCase() ??
+              toHex(BigInt(id.slice(4)), { size: 20 })
+        }
+        return [id, key] as const
+      }),
     ),
-  ]
+  )
+  const seen = new Set(hidden.map((id) => keys.get(id)))
+  return candidates
+    .filter((id) => {
+      const key = keys.get(id)
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, 20)
 }
 
 /** Resolve identity independently of how many recent decisions a topic has. */
@@ -85,7 +111,7 @@ export async function readAgentIdentity(
   const { topicId } = topic
   const identity = { ...base, topicId }
   if (!identity.verified) return { identity }
-  const result = await readDecisionProfile(sdk.mirror, { topicId })
+  const result = await readDecisionProfile(sdk.mirror, { topicId, signal })
   if (result.status !== 'ready') return { identity }
   profile = result.profile
   return {
@@ -110,7 +136,8 @@ export async function readAgentDecisions(
     return { ...empty, notice: 'Enter a Hedera account ID or EVM address.' }
   try {
     const local = sdk.client.network === 'local'
-    const configured = featuredAgents()
+    const configured = configuredAgents(process.env.VANE_FEATURED_AGENTS)
+    const hidden = configuredAgents(process.env.VANE_HIDDEN_AGENTS)
     const pool = local ? await webDatabase() : undefined
     if (local && !pool)
       return { ...empty, notice: 'Local trails need Postgres.' }
@@ -119,16 +146,20 @@ export async function readAgentDecisions(
     const topics = pool
       ? await readLocalTopics(pool, { market: sdk.client.deployment.market })
       : []
-    const accounts = [
-      ...new Set([
-        ...configured,
-        ...(agent
-          ? [agent]
-          : configured.length
-            ? []
-            : topics.map((t) => t.agent)),
-      ]),
-    ]
+    let discoveryFailed = false
+    const discovered = agent
+      ? []
+      : local
+        ? topics.map((t) => t.agent)
+        : await discoverMarketDelegates(sdk).catch(() => {
+            discoveryFailed = true
+            return []
+          })
+    const accounts = await selectAgents(
+      sdk,
+      agent ? [agent] : [...configured, ...discovered],
+      hidden,
+    )
     const results = await Promise.allSettled(
       accounts.map(async (account) => {
         const topic = topics.find(
@@ -141,7 +172,7 @@ export async function readAgentDecisions(
         )
         const topicId = identity.topicId
         const decisions =
-          entries && topicId && (!agent || account === agent)
+          entries && topicId
             ? await collect(entries, { ...identity, topicId }, limit, profile)
             : []
         return { identity, decisions }
@@ -156,7 +187,8 @@ export async function readAgentDecisions(
         limit,
       ),
       agents: groups.map((group) => group.identity),
-      ...(results.some((result) => result.status === 'rejected') && {
+      ...((discoveryFailed ||
+        results.some((result) => result.status === 'rejected')) && {
         notice: 'Some decision trails are temporarily unavailable.',
       }),
     }

@@ -40,8 +40,10 @@ export function AgentIdentityLine({
       )}
       {topicId && explorer && (
         <>
-          {(role || agentId !== undefined) && ' · '}
-          <a className="figure" href={explorer.topic(topicId)}>
+          {(role || agentId !== undefined) && (
+            <span className="topicSeparator"> · </span>
+          )}
+          <a className="figure identityTopic" href={explorer.topic(topicId)}>
             Topic {topicId} ↗
           </a>
         </>
