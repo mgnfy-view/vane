@@ -6,6 +6,7 @@ import { decodeMirrorAuditMessage } from '../../utils/decodeMirrorAuditMessage.j
 export type ReadDecisionProfileParameters = {
   /** Native Hedera topic ID. */
   readonly topicId: string
+  readonly signal?: AbortSignal
 }
 
 /** Profile availability on the Mirror Node. */
@@ -33,7 +34,7 @@ export async function readDecisionProfile(
   parameters: ReadDecisionProfileParameters,
 ): Promise<ReadDecisionProfileReturnType> {
   const { topicId } = parameters
-  const entry = await mirror.topicMessage(topicId, 1n)
+  const entry = await mirror.topicMessage(topicId, 1n, parameters.signal)
   if (!entry) return { status: 'settingUp' }
 
   if (entry.topic_id !== topicId || entry.sequence_number !== 1n) {

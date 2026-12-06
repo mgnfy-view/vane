@@ -184,6 +184,11 @@ export {
   readEventSources,
 } from './actions/read/readEventSources.js'
 export {
+  type ReadMarketAgentsParameters,
+  type ReadMarketAgentsReturnType,
+  readMarketAgents,
+} from './actions/read/readMarketAgents.js'
+export {
   type ReadMarketActivityErrorType,
   type ReadMarketActivityParameters,
   type ReadMarketActivityReturnType,
