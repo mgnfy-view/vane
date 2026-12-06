@@ -14,7 +14,8 @@ import { PageBand } from '../../components/PageBand'
 import { RefreshButton } from '../../components/RefreshButton'
 import { ScrollableTable } from '../../components/ScrollableTable'
 import { StateNotice } from '../../components/StateNotice'
-import { readAgentDecisions } from '../../lib/agentDecisions'
+import { refreshActivity } from './refreshActivity'
+import { activityFeedLimit, readAgentDecisions } from '../../lib/agentDecisions'
 import { dateTime, short, usdc } from '../../lib/format'
 import { webRuntime } from '../../lib/webRuntime'
 
@@ -40,7 +41,7 @@ export default async function Activity({
         title="Agent activity"
         subtitle="Every decision goes on the trail before the outcome is known."
       >
-        <RefreshButton />
+        <RefreshButton {...(!agent && { refreshAction: refreshActivity })} />
       </PageBand>
       {runtime.status !== 'ready' ? (
         <StateNotice>{runtime.message}</StateNotice>
@@ -70,7 +71,7 @@ async function ActivityData({
     readMarketActivity(sdk.client, {
       limit: 15,
     }).catch(() => undefined),
-    readAgentDecisions(sdk, agent, 20),
+    readAgentDecisions(sdk, agent, activityFeedLimit),
   ])
 
   const filtered = decisions.entries.filter(

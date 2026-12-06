@@ -21,6 +21,9 @@ export function discoverMarketDelegates(sdk: Vane): Promise<string[]> {
     ),
   ])
   discoveryCache.set(sdk, { expires: Date.now() + 60_000, pending })
+  void pending.catch(() => {
+    if (discoveryCache.get(sdk)?.pending === pending) discoveryCache.delete(sdk)
+  })
   return pending
 }
 

@@ -121,16 +121,63 @@ export async function readAgentIdentity(
   }
 }
 
-/** Read public decisions and sidebar identities even for agents without recent entries. */
-export async function readAgentDecisions(
-  sdk: Vane,
-  agent: string | undefined,
-  limit: number | 'home',
-): Promise<{
+type DecisionFeed = {
   entries: AgentDecision[]
   agents: DecisionIdentity[]
   notice?: string
-}> {
+}
+
+export const activityFeedLimit = 20
+
+const feedCache = new Map<
+  string,
+  { pending: Promise<DecisionFeed>; expires: number }
+>()
+
+function feedKey(sdk: Vane, limit: number | 'home') {
+  return JSON.stringify([
+    sdk.client.network,
+    process.env.VANE_FEATURED_AGENTS ?? '',
+    process.env.VANE_HIDDEN_AGENTS ?? '',
+    limit,
+  ])
+}
+
+/** Refresh the Activity feed while allowing concurrent renders to share a pending read. */
+export function expireActivityFeed(sdk: Vane): void {
+  const key = feedKey(sdk, activityFeedLimit)
+  if (feedCache.get(key)?.expires !== Infinity) feedCache.delete(key)
+}
+
+/** Cache complete default feeds. Direct lookups always read the agent's current topic. */
+export function readAgentDecisions(
+  sdk: Vane,
+  agent: string | undefined,
+  limit: number | 'home',
+): Promise<DecisionFeed> {
+  if (agent) return loadAgentDecisions(sdk, agent, limit)
+  const key = feedKey(sdk, limit)
+  const cached = feedCache.get(key)
+  if (cached && cached.expires > Date.now()) return cached.pending
+
+  const pending = loadAgentDecisions(sdk, undefined, limit)
+  const entry = { pending, expires: Infinity }
+  feedCache.set(key, entry)
+  void pending.then(
+    (feed) => {
+      if (feed.notice) feedCache.delete(key)
+      else entry.expires = Date.now() + 30_000
+    },
+    () => feedCache.delete(key),
+  )
+  return pending
+}
+
+async function loadAgentDecisions(
+  sdk: Vane,
+  agent: string | undefined,
+  limit: number | 'home',
+): Promise<DecisionFeed> {
   const empty = { entries: [], agents: [] }
   if (agent && !isAddress(agent) && !/^0\.0\.[1-9]\d*$/.test(agent))
     return { ...empty, notice: 'Enter a Hedera account ID or EVM address.' }
