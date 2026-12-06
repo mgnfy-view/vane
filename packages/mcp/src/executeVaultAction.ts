@@ -43,20 +43,7 @@ export async function executeVaultAction(
     }
   }
 
-  let receipt: Awaited<ReturnType<Runtime['sdk']['write']['send']>>
-  try {
-    receipt = await sdk.write.send({ call: await build(state) })
-  } catch (error) {
-    const { code } = sdk.explain(error)
-    if (code !== 'confirmationPending')
-      await recordAudit(runtime, {
-        ...decision,
-        kind: 'rejected',
-        data: { code },
-      })
-    throw error
-  }
-
+  const receipt = await sdk.write.send({ call: await build(state) })
   const tx = receipt.transactionHash
   const [audit] = await Promise.all([
     recordAudit(runtime, { ...decision, tx }),

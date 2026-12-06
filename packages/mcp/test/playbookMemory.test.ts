@@ -13,6 +13,7 @@ import { type Runtime } from '../src/createRuntime.js'
 import { readPlaybookMemory } from '../src/playbooks/memory.js'
 import { recordAudit } from '../src/recordAudit.js'
 import { hcsTrail } from '../src/shared/hcsTrail.js'
+import { executeAuditedTrade } from '../src/tradeAudit.js'
 
 const market = '0x1000000000000000000000000000000000000001'
 const factory = '0x1000000000000000000000000000000000000002'
@@ -77,6 +78,25 @@ test('routes verified audit records through the delegate signer and isolates pub
     'setupRequired',
   )
 })
+
+test.each(['buy', 'reprice'] as const)(
+  'keeps only the pre-trade decision when %s fails',
+  async (kind) => {
+    const { runtime, publish } = fixture(true)
+    const decision = { kind, epoch: 7n, summary: 'Selected terms.' }
+    const error = new Error('Transaction reverted')
+    await expect(
+      executeAuditedTrade(runtime, decision, async () => {
+        expect(publish).toHaveBeenCalledWith(topicId, {
+          ...identity,
+          ...decision,
+        })
+        throw error
+      }),
+    ).rejects.toBe(error)
+    expect(publish).toHaveBeenCalledTimes(1)
+  },
+)
 
 function fixture(verified: boolean) {
   let nowSec = 699n

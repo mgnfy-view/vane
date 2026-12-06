@@ -13,7 +13,6 @@ type Trade = Pick<Decision, 'epoch' | 'summary' | 'data'> & {
   requestId?: string | undefined
   kind: 'buy' | 'reprice'
 }
-type Outcome = { tx: Hash } | { errorCode: string }
 
 /** Record the rationale before the wallet write, then link its confirmed outcome. */
 export async function executeAuditedTrade<T extends { transactionHash: Hash }>(
@@ -26,20 +25,15 @@ export async function executeAuditedTrade<T extends { transactionHash: Hash }>(
     ...message,
     ...(requestId && { decisionKey: decisionKey(message.kind, requestId) }),
   })
-  let receipt: T
-  try {
-    receipt = await write()
-  } catch (error) {
-    const { code } = runtime.sdk.explain(error)
-    if (code !== 'confirmationPending')
-      await recordOutcome(runtime, decision, original, { errorCode: code })
-    throw error
-  }
+  const receipt = await write()
   return {
     receipt,
-    audit: await recordOutcome(runtime, decision, original, {
-      tx: receipt.transactionHash,
-    }),
+    audit: await recordOutcome(
+      runtime,
+      decision,
+      original,
+      receipt.transactionHash,
+    ),
   }
 }
 
@@ -49,7 +43,6 @@ export async function reconcileTrade(
   kind: Trade['kind'],
   requestId: string,
   tx: Hash,
-  success: boolean,
 ): Promise<Audit> {
   try {
     const topic = await verifiedTopic(runtime)
@@ -75,7 +68,7 @@ export async function reconcileTrade(
           topicId: topic.topicId,
           sequence: entry.sequence,
         },
-        success ? { tx } : { errorCode: 'reverted' },
+        tx,
       )
     }
   } catch {
@@ -88,7 +81,7 @@ async function recordOutcome(
   runtime: Runtime,
   { kind, epoch }: Pick<Trade, 'kind' | 'epoch'>,
   original: Audit,
-  outcome: Outcome,
+  tx: Hash,
 ): Promise<Audit> {
   if (original.status !== 'recorded') return original
   if (original.sequence === undefined) return { status: 'unconfirmed' }
@@ -98,9 +91,8 @@ async function recordOutcome(
       kind,
       epoch,
       ref: original.sequence.toString(),
-      summary:
-        'tx' in outcome ? 'Transaction confirmed.' : 'Transaction failed.',
-      ...outcome,
+      summary: 'Transaction confirmed.',
+      tx,
     },
     original.topicId,
   )

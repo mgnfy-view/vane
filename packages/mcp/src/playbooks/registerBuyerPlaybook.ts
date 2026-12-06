@@ -111,8 +111,8 @@ export function registerBuyerPlaybook(
             return { status: 'confirmed', tx: receipt.transactionHash, audit }
           },
           guard,
-          async (tx, success) => ({
-            audit: await reconcileTrade(runtime, 'buy', quoteId, tx, success),
+          async (tx) => ({
+            audit: await reconcileTrade(runtime, 'buy', quoteId, tx),
           }),
         )
       } catch (error) {
@@ -146,12 +146,6 @@ export function registerBuyerPlaybook(
         return {
           status: 'rejected',
           reason: reason.code,
-          audit: await recordAudit(runtime, {
-            kind: 'rejected',
-            epoch: order.epoch,
-            summary: rationale,
-            data: { code: reason.code },
-          }),
         }
       }
     },

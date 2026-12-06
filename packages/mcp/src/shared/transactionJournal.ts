@@ -90,8 +90,8 @@ export function transactionJournal(parameters: {
     return {
       status: receipt.status === 'success' ? 'confirmed' : 'reverted',
       tx: existing.hash,
-      ...(reconcile
-        ? await reconcile(existing.hash, receipt.status === 'success')
+      ...(receipt.status === 'success' && reconcile
+        ? await reconcile(existing.hash)
         : {}),
     }
   }

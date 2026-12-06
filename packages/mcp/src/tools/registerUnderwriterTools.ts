@@ -55,13 +55,10 @@ export function registerUnderwriterTools(
     }),
     effect: 'write',
     journalRequest: true,
-    reconcileDecision: async (
-      { epoch, summary, offers, pricingId },
-      success,
-    ) => {
+    reconcileDecision: async ({ epoch, summary, offers, pricingId }) => {
       const offer = offers[0]
       const data =
-        success && offer && pricingId
+        offer && pricingId
           ? await readPriceView(runtime, pricingId, epoch, offer)
           : undefined
       if (data && offer)

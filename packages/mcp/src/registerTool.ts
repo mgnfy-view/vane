@@ -48,7 +48,6 @@ export function registerTool<Schema extends z.ZodObject>(
     run: (input: z.output<Schema>, requestId?: string) => unknown
     reconcileDecision?: (
       input: z.output<Schema>,
-      success: boolean,
     ) =>
       | Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>
       | Promise<Pick<Decision, 'kind' | 'epoch' | 'summary' | 'data'>>
@@ -95,23 +94,16 @@ export function registerTool<Schema extends z.ZodObject>(
             async () => run(parsed, id),
             undefined,
             runtime.decisionTrail && reconcileDecision
-              ? async (tx, success) => {
+              ? async (tx) => {
                   try {
-                    const decision = await reconcileDecision(parsed, success)
+                    const decision = await reconcileDecision(parsed)
                     if (decision.kind === 'reprice')
                       return {
-                        audit: await reconcileTrade(
-                          runtime,
-                          'reprice',
-                          id,
-                          tx,
-                          success,
-                        ),
+                        audit: await reconcileTrade(runtime, 'reprice', id, tx),
                       }
                     return {
                       audit: await recordAudit(runtime, {
                         ...decision,
-                        kind: success ? decision.kind : 'rejected',
                         tx,
                       }),
                     }

@@ -183,15 +183,15 @@ async function refreshQuotes(
                   }),
           ),
         undefined,
-        async (tx, success) => ({
+        async (tx) => ({
           audit:
             kind === 'reprice'
-              ? await reconcileTrade(runtime, kind, actionId, tx, success)
+              ? await reconcileTrade(runtime, kind, actionId, tx)
               : await recordAudit(runtime, {
-                  kind: success ? kind : 'rejected',
+                  kind,
                   epoch,
                   summary: rationale,
-                  ...(success && data ? { data } : {}),
+                  ...(data ? { data } : {}),
                   tx,
                 }),
         }),

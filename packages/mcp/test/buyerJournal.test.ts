@@ -24,14 +24,19 @@ test('blocks rebroadcast at the cutoff and still reconciles the original receipt
       rows: [{ fingerprint, hash, signed_transaction: '0x01', settled: false }],
     }),
   )
-  let confirmed = false
+  let receiptStatus: string | undefined
   const rpc = vi.fn(async ({ method }: { method: string }) => {
     if (method === 'eth_getBlockByNumber')
       return { number: '0x5', timestamp: '0x3e8' }
     if (method === 'eth_getTransactionByHash') return null
     if (method === 'eth_getTransactionReceipt')
-      return confirmed
-        ? { transactionHash: hash, blockNumber: '0x5', status: '0x1', logs: [] }
+      return receiptStatus
+        ? {
+            transactionHash: hash,
+            blockNumber: '0x5',
+            status: receiptStatus,
+            logs: [],
+          }
         : null
     throw new Error(`Unexpected RPC method ${method}`)
   })
@@ -70,7 +75,17 @@ test('blocks rebroadcast at the cutoff and still reconciles the original receipt
   expect(sign).not.toHaveBeenCalled()
   expect(execute).not.toHaveBeenCalled()
 
-  confirmed = true
+  receiptStatus = '0x0'
+  const reconcile = vi.fn(async () => ({}))
+  await expect(
+    run(requestId, name, input, execute, guard, reconcile),
+  ).resolves.toEqual({
+    status: 'reverted',
+    tx: hash,
+  })
+  expect(reconcile).not.toHaveBeenCalled()
+
+  receiptStatus = '0x1'
   await expect(run(requestId, name, input, execute, guard)).resolves.toEqual({
     status: 'confirmed',
     tx: hash,
