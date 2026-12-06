@@ -52,7 +52,10 @@ export type Runtime = {
     input: unknown,
     run: () => Promise<unknown>,
     beforeBroadcast?: () => Promise<void>,
-    reconcile?: (hash: Hash) => Promise<Record<string, unknown>>,
+    reconcile?: (
+      hash: Hash,
+      success: boolean,
+    ) => Promise<Record<string, unknown>>,
   ) => Promise<unknown>
   /** Run a write while preventing competing submissions from this process. */
   readonly write: <T>(action: () => Promise<T>) => Promise<T>

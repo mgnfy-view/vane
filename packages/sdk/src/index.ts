@@ -184,16 +184,16 @@ export {
   readEventSources,
 } from './actions/read/readEventSources.js'
 export {
-  type ReadMarketAgentsParameters,
-  type ReadMarketAgentsReturnType,
-  readMarketAgents,
-} from './actions/read/readMarketAgents.js'
-export {
   type ReadMarketActivityErrorType,
   type ReadMarketActivityParameters,
   type ReadMarketActivityReturnType,
   readMarketActivity,
 } from './actions/read/readMarketActivity.js'
+export {
+  type ReadMarketAgentsParameters,
+  type ReadMarketAgentsReturnType,
+  readMarketAgents,
+} from './actions/read/readMarketAgents.js'
 export {
   type ReadQuoteErrorType,
   type ReadQuoteParameters,
@@ -219,13 +219,13 @@ export {
   readWallet,
 } from './actions/read/readWallet.js'
 export {
+  type ReadVerifiedDecisionTopicErrorType,
+  type ReadVerifiedDecisionTopicParameters,
+  type ReadVerifiedDecisionTopicReturnType,
+  readVerifiedDecisionTopic,
   type VerifyDecisionTopicErrorType,
   type VerifyDecisionTopicParameters,
   type VerifyDecisionTopicReturnType,
-  type ReadVerifiedDecisionTopicParameters,
-  type ReadVerifiedDecisionTopicReturnType,
-  type ReadVerifiedDecisionTopicErrorType,
-  readVerifiedDecisionTopic,
   verifyDecisionTopic,
 } from './actions/read/verifyDecisionTopic.js'
 export {
@@ -341,7 +341,10 @@ export {
   buyerDecisionData,
   sellerDecisionData,
 } from './constants/decisionData.js'
-export { defaultGas, type GasOverrides } from './constants/gasLimits.js'
+export {
+  defaultGas,
+  type GasOverrides,
+} from './constants/gasLimits.js'
 export {
   hederaTestnet,
   type Network,
@@ -394,6 +397,7 @@ export type {
   SetupStep,
   UnsignedCall,
 } from './types.js'
+export { estimateCallGas, fixedGas } from './utils/buildCall.js'
 export { decodeAuditMessage } from './utils/decodeAuditMessage.js'
 export { encodeAuditMessage } from './utils/encodeAuditMessage.js'
 export { verifyDeployment } from './verifyDeployment.js'
@@ -406,5 +410,3 @@ export {
   type WatchEventsReturnType,
   watchEvents,
 } from './watchEvents.js'
-
-export { estimateOwnerSetupGas } from './utils/buildCall.js'

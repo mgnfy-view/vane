@@ -1,7 +1,7 @@
 import { isAddressEqual } from 'viem'
 import { z } from 'zod'
 
-import { VaneError } from '@vane/sdk'
+import { estimateCallGas, VaneError } from '@vane/sdk'
 
 import { type Runtime } from '../createRuntime.js'
 import { buildGasApproval } from '../fundingApprovals.js'
@@ -10,8 +10,8 @@ import { buildApproval } from '../ownerApprovals.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, uint, uint128 } from '../schemas.js'
-import { executeAuditedTrade, reconcileTrade } from '../tradeAudit.js'
 import { type CoverSelection } from '../shared/playbookStore.js'
+import { executeAuditedTrade, reconcileTrade } from '../tradeAudit.js'
 import { analyzeCover, purchaseLimitFit } from './buyerAnalysis.js'
 import { requireBuyerDeadline, requireBuyerWindow } from './clock.js'
 import { readPlaybookMemory } from './memory.js'
@@ -111,8 +111,8 @@ export function registerBuyerPlaybook(
             return { status: 'confirmed', tx: receipt.transactionHash, audit }
           },
           guard,
-          async (tx) => ({
-            audit: await reconcileTrade(runtime, 'buy', quoteId, tx),
+          async (tx, success) => ({
+            audit: await reconcileTrade(runtime, 'buy', quoteId, tx, success),
           }),
         )
       } catch (error) {
@@ -162,7 +162,15 @@ export function registerBuyerPlaybook(
       requireFit(fit, true)
       const call = sdk.build.buyCover({ wallet, orders: quote.orders })
       if (!runtime.owner) throw new Error('The shared connection has no owner.')
-      await sdk.client.publicClient.call({ ...call, account: runtime.owner })
+      const { gas } = await estimateCallGas(sdk.client, {
+        sender: runtime.owner,
+        call,
+      })
+      await sdk.client.publicClient.call({
+        ...call,
+        gas,
+        account: runtime.owner,
+      })
       await requireBuyerWindow(sdk, epoch, quote.expirySec)
       const request = await buildApproval(
         runtime,

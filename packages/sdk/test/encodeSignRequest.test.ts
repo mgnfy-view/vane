@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 
 import { expect, test, vi } from 'vitest'
 
+import { estimateCallGas } from '../src/utils/buildCall.js'
 import { units } from '../src/constants/units.js'
 import { createVane } from '../src/createVane.js'
 import {
@@ -67,7 +68,7 @@ test('sign links round-trip bigint quantities and describe only the correct targ
 test('estimates Testnet gas from the funding owner before encoding the transfer', async () => {
   const estimate = vi
     .spyOn(sdk.client.publicClient, 'estimateGas')
-    .mockResolvedValueOnce(500_001n)
+    .mockResolvedValueOnce(900_001n)
   try {
     const valueWeibar = units.parseHbar('1')
     const call = await sdk.build.transferHbar({
@@ -78,9 +79,10 @@ test('estimates Testnet gas from the funding owner before encoding the transfer'
     expect(estimate).toHaveBeenCalledWith({
       account: owner,
       to: agent,
+      data: '0x',
       value: valueWeibar,
     })
-    expect(call.gas).toBe(600_002n)
+    expect(call.gas).toBe(1_080_002n)
   } finally {
     estimate.mockRestore()
   }
@@ -98,6 +100,11 @@ test('falls back to account-creation gas when the Testnet relay cannot estimate'
     })
     expect(estimate).toHaveBeenCalledOnce()
     expect(call.gas).toBe(800_000n)
+    estimate.mockResolvedValueOnce(21_000n)
+    expect(await estimateCallGas(sdk.client, { sender: owner, call })).toEqual({
+      estimate: 21_000n,
+      gas: 30_000n,
+    })
   } finally {
     estimate.mockRestore()
   }

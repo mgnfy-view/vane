@@ -3,7 +3,7 @@ import { z } from 'zod'
 import {
   type Call,
   encodeSignRequest,
-  estimateOwnerSetupGas,
+  estimateCallGas,
   type SignRequest,
   VaneError,
 } from '@vane/sdk'
@@ -63,11 +63,8 @@ export async function buildApproval(
         { code: 'unrecognizedApproval' },
       )
     summaries.push(description.summary)
-    prepared.push(
-      ownerSetupActions.has(description.action)
-        ? await estimateOwnerSetupGas(sdk.client, { owner, call })
-        : call,
-    )
+    const { gas } = await estimateCallGas(sdk.client, { sender: owner, call })
+    prepared.push({ ...call, gas })
   }
 
   const payload = encodeSignRequest({ ...request, calls: prepared })
@@ -91,20 +88,6 @@ export async function buildApproval(
     url: url.href,
   }
 }
-
-const ownerSetupActions = new Set([
-  'createWallet',
-  'createVault',
-  'setAgent',
-  'setPricer',
-  'setLimits',
-  'setCoverCaps',
-  'clearCoverCaps',
-  'setRiskLimits',
-  'transferUsdc',
-  'registerAgentIdentity',
-  'updateAgentIdentity',
-])
 
 const receipt = z.object({
   approvalId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),

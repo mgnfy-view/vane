@@ -27,7 +27,16 @@ export const defaultGas = {
 } as const
 /** A transaction builder with a gas schedule. */
 export type Action = keyof typeof defaultGas
-/** Replacement limits in EVM gas units by action. */
+/** Testnet allowances used only when the relay cannot estimate the call. */
+export const fallbackGas: Partial<Record<Action, bigint>> = {
+  buyCover: 2_500_000n,
+  settlePosition: 2_000_000n,
+  settleBatch: 2_000_000n,
+  claimPayout: 2_000_000n,
+  transferHbar: 800_000n,
+}
+
+/** Per-action limits in EVM gas units. Testnet enforces the scheduled minimum. */
 export type GasOverrides = Partial<Record<Action, bigint>>
 
 /** Maximum orders per purchase. */

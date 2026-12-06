@@ -1,7 +1,7 @@
 import { custom, encodeFunctionResult, toHex } from 'viem'
 import { expect, test, vi } from 'vitest'
 
-import { abis, agentIdentityRegistry, createVane } from '@vane/sdk'
+import { abis, agentIdentityRegistry, createVane, VaneError } from '@vane/sdk'
 import {
   type AgentProfile,
   type Decision,
@@ -13,7 +13,7 @@ import { type Runtime } from '../src/createRuntime.js'
 import { readPlaybookMemory } from '../src/playbooks/memory.js'
 import { recordAudit } from '../src/recordAudit.js'
 import { hcsTrail } from '../src/shared/hcsTrail.js'
-import { executeAuditedTrade } from '../src/tradeAudit.js'
+import { executeAuditedTrade, reconcileTrade } from '../src/tradeAudit.js'
 
 const market = '0x1000000000000000000000000000000000000001'
 const factory = '0x1000000000000000000000000000000000000002'
@@ -80,11 +80,11 @@ test('routes verified audit records through the delegate signer and isolates pub
 })
 
 test.each(['buy', 'reprice'] as const)(
-  'keeps only the pre-trade decision when %s fails',
+  'links a rejected follow-up to the pre-trade decision when %s fails',
   async (kind) => {
     const { runtime, publish } = fixture(true)
     const decision = { kind, epoch: 7n, summary: 'Selected terms.' }
-    const error = new Error('Transaction reverted')
+    const error = new Error('INSUFFICIENT_PAYER_BALANCE')
     await expect(
       executeAuditedTrade(runtime, decision, async () => {
         expect(publish).toHaveBeenCalledWith(topicId, {
@@ -94,9 +94,59 @@ test.each(['buy', 'reprice'] as const)(
         throw error
       }),
     ).rejects.toBe(error)
-    expect(publish).toHaveBeenCalledTimes(1)
+    expect(publish).toHaveBeenCalledTimes(2)
+    expect(publish).toHaveBeenLastCalledWith(
+      topicId,
+      expect.objectContaining({
+        kind: 'rejected',
+        errorCode: 'INSUFFICIENT_PAYER_BALANCE',
+        ref: '10',
+      }),
+    )
   },
 )
+
+test('reconciles a failed request against its original decision sequence', async () => {
+  const { runtime, publish, messages } = fixture(true)
+  const requestId = 'same-quote'
+  const decision = {
+    kind: 'buy',
+    epoch: 7n,
+    summary: 'Ten units.',
+    requestId,
+  } as const
+  const hash = `0x${'12'.repeat(32)}` as const
+  const pending = new VaneError('Waiting for receipt.', {
+    code: 'confirmationPending',
+    data: { hash },
+  })
+  await expect(
+    executeAuditedTrade(runtime, decision, async () => {
+      throw pending
+    }),
+  ).rejects.toBe(pending)
+  expect(publish).toHaveBeenCalledTimes(1)
+  const original = publish.mock.calls[0]?.[1]
+  expect(original?.decisionKey).toMatch(/^[0-9a-f]{64}$/)
+  if (!original) throw new Error('Expected original decision')
+  messages.push({
+    sequence_number: 10n,
+    consensus_timestamp: '699.1',
+    topic_id: topicId,
+    message: Buffer.from(encodeAuditMessage(original)).toString('base64'),
+  })
+  publish.mockClear()
+  await reconcileTrade(runtime, 'buy', requestId, hash, false)
+  expect(publish).toHaveBeenCalledTimes(1)
+  expect(publish).toHaveBeenCalledWith(
+    topicId,
+    expect.objectContaining({
+      kind: 'rejected',
+      errorCode: 'transactionReverted',
+      ref: '10',
+    }),
+  )
+})
 
 function fixture(verified: boolean) {
   let nowSec = 699n
@@ -186,7 +236,7 @@ function fixture(verified: boolean) {
       },
     },
   }
-  const publish = vi.fn(async () => ({
+  const publish = vi.fn(async (_topic: string, _message: Decision) => ({
     transactionId: '0.0.2000@600.123',
     sequence: 10n,
   }))
@@ -213,6 +263,7 @@ function fixture(verified: boolean) {
   return {
     runtime,
     publish,
+    messages,
     setTime: (value: bigint) => {
       nowSec = value
     },

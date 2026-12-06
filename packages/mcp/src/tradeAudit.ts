@@ -25,15 +25,20 @@ export async function executeAuditedTrade<T extends { transactionHash: Hash }>(
     ...message,
     ...(requestId && { decisionKey: decisionKey(message.kind, requestId) }),
   })
-  const receipt = await write()
+  let receipt: T
+  try {
+    receipt = await write()
+  } catch (error) {
+    const { code } = runtime.sdk.explain(error)
+    if (code !== 'confirmationPending')
+      await recordOutcome(runtime, decision, original, { errorCode: code })
+    throw error
+  }
   return {
     receipt,
-    audit: await recordOutcome(
-      runtime,
-      decision,
-      original,
-      receipt.transactionHash,
-    ),
+    audit: await recordOutcome(runtime, decision, original, {
+      tx: receipt.transactionHash,
+    }),
   }
 }
 
@@ -43,6 +48,7 @@ export async function reconcileTrade(
   kind: Trade['kind'],
   requestId: string,
   tx: Hash,
+  success: boolean,
 ): Promise<Audit> {
   try {
     const topic = await verifiedTopic(runtime)
@@ -68,7 +74,7 @@ export async function reconcileTrade(
           topicId: topic.topicId,
           sequence: entry.sequence,
         },
-        tx,
+        success ? { tx } : { errorCode: 'transactionReverted' },
       )
     }
   } catch {
@@ -81,18 +87,21 @@ async function recordOutcome(
   runtime: Runtime,
   { kind, epoch }: Pick<Trade, 'kind' | 'epoch'>,
   original: Audit,
-  tx: Hash,
+  outcome: { tx: Hash } | { errorCode: string },
 ): Promise<Audit> {
   if (original.status !== 'recorded') return original
   if (original.sequence === undefined) return { status: 'unconfirmed' }
   return recordAudit(
     runtime,
     {
-      kind,
+      kind: 'errorCode' in outcome ? 'rejected' : kind,
       epoch,
       ref: original.sequence.toString(),
-      summary: 'Transaction confirmed.',
-      tx,
+      summary:
+        'errorCode' in outcome
+          ? 'Transaction rejected.'
+          : 'Transaction confirmed.',
+      ...outcome,
     },
     original.topicId,
   )

@@ -4,7 +4,7 @@ import { abis } from '../../constants/abis.js'
 import { units } from '../../constants/units.js'
 import { type VaneClient } from '../../createVaneClient.js'
 import { type UnsignedCall } from '../../types.js'
-import { buildCall } from '../../utils/buildCall.js'
+import { buildCall, estimateCallGas } from '../../utils/buildCall.js'
 
 /** Inputs for buildTransferHbar. */
 export type BuildTransferHbarParameters = {
@@ -46,13 +46,7 @@ export async function buildTransferHbar(
     0n,
     valueWeibar,
   )
-  if (client.network === 'local') return call
-
-  // Funding a new EVM alias also pays for Hedera account creation.
-  const gas = await client.publicClient
-    .estimateGas({ account: sender, to: call.to, value: call.value })
-    .then((estimate) => (estimate * 6n + 4n) / 5n)
-    .catch(() => 800_000n)
+  const { gas } = await estimateCallGas(client, { sender, call })
   return { ...call, gas }
 }
 

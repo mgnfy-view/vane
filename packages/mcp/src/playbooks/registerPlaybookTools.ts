@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import {
   abis,
-  defaultGas,
+  fixedGas,
   readOfferState,
   readPositions,
   readVaultOffers,
@@ -51,8 +51,8 @@ export function registerPlaybookTools(
       const active =
         isAddressEqual(authorized, signer) && expirySec > clock.nowSec
       const gasLimit = buyer
-        ? (sdk.client.gas.buyCover ?? defaultGas.buyCover + 300_000n)
-        : (sdk.client.gas.postPrice ?? defaultGas.postPrice)
+        ? fixedGas(sdk.client, 'buyCover', 300_000n)
+        : fixedGas(sdk.client, 'postPrice')
       const gasCost = gasLimit * gasPrice
       const hasGas = gasBalanceWei >= gasCost && gasBalanceWei > 0n
       const tick =

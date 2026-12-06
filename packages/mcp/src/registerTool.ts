@@ -5,8 +5,8 @@ import { type Decision } from '@vane/sdk/hcs'
 
 import { type Runtime } from './createRuntime.js'
 import { buildGasApproval } from './fundingApprovals.js'
-import { reconcileTrade } from './tradeAudit.js'
 import { recordAudit } from './recordAudit.js'
+import { reconcileTrade } from './tradeAudit.js'
 
 /** Tool registration shared by the standalone and shared MCP SDK versions. */
 export type ToolServer = {
@@ -94,12 +94,30 @@ export function registerTool<Schema extends z.ZodObject>(
             async () => run(parsed, id),
             undefined,
             runtime.decisionTrail && reconcileDecision
-              ? async (tx) => {
+              ? async (tx, success) => {
                   try {
+                    if (!success)
+                      return name === 'post_prices'
+                        ? {
+                            audit: await reconcileTrade(
+                              runtime,
+                              'reprice',
+                              id,
+                              tx,
+                              false,
+                            ),
+                          }
+                        : {}
                     const decision = await reconcileDecision(parsed)
                     if (decision.kind === 'reprice')
                       return {
-                        audit: await reconcileTrade(runtime, 'reprice', id, tx),
+                        audit: await reconcileTrade(
+                          runtime,
+                          'reprice',
+                          id,
+                          tx,
+                          true,
+                        ),
                       }
                     return {
                       audit: await recordAudit(runtime, {

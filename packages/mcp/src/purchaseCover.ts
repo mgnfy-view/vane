@@ -1,6 +1,6 @@
 import { isAddressEqual } from 'viem'
 
-import { type Order, VaneError } from '@vane/sdk'
+import { estimateCallGas, type Order, VaneError } from '@vane/sdk'
 
 import { type Runtime } from './createRuntime.js'
 import { buildBuyerFundingApproval } from './fundingApprovals.js'
@@ -90,7 +90,15 @@ export async function purchaseCover(
     const call = sdk.build.buyCover({ wallet: wallet.wallet, orders })
     // The owner still has the epoch budget, per-model cap, and order slippage limits.
     try {
-      await sdk.client.publicClient.call({ ...call, account: runtime.owner })
+      const { gas } = await estimateCallGas(sdk.client, {
+        sender: runtime.owner,
+        call,
+      })
+      await sdk.client.publicClient.call({
+        ...call,
+        gas,
+        account: runtime.owner,
+      })
     } catch (ownerError) {
       const funding = await buildBuyerFundingApproval(runtime, {
         orders,

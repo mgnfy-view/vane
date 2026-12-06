@@ -81,7 +81,11 @@ export async function submitApproval(parameters: {
   )
     throw new Error('This approval has expired.')
   try {
-    const receipt = await sdk.write.send({ call: transaction, onSubmitted })
+    const receipt = await sdk.write.send({
+      call: transaction,
+      approvedGas: true,
+      onSubmitted,
+    })
     return receipt.transactionHash
   } catch (error) {
     if (error instanceof VaneError) throw new Error(error.shortMessage)

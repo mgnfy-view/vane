@@ -514,6 +514,18 @@ test('proposes owner approval when agent allowance fails simulation without send
           jsonrpc: '2.0',
           result: { number: '0x1', timestamp: toHex(saleEnd - 60n) },
         })
+      if (method === 'eth_estimateGas') {
+        const { from } = z
+          .object({ from: z.string() })
+          .parse(request.params?.[0])
+        return Response.json({
+          id,
+          jsonrpc: '2.0',
+          result: toHex(
+            from.toLowerCase() === owner.toLowerCase() ? 3_000_001n : 800_000n,
+          ),
+        })
+      }
       if (method !== 'eth_call')
         throw new Error(`Unexpected RPC method ${method}`)
 
@@ -577,6 +589,16 @@ test('proposes owner approval when agent allowance fails simulation without send
         reason: { code: 'VaneWallet__AgentAllowanceExceeded' },
       },
     })
+    const published = relay.mock.calls.find(
+      ([, options]) => options?.method === 'PUT',
+    )
+    const signed = z
+      .object({ payload: z.string(), signature: z.string() })
+      .parse(JSON.parse(String(published?.[1]?.body)))
+    expect(
+      verifyApprovalPayload({ ...signed, secret, chainId: 296, signer: owner })
+        .calls[0]?.gas,
+    ).toBe(3_600_002n)
     expect(calls).not.toContain('eth_sendRawTransaction')
   } finally {
     await client.close()

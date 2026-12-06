@@ -64,6 +64,9 @@ export type CoverCap = {
 
 /** Unsigned transaction bound to a Hedera EVM chain. */
 export type UnsignedCall = Call & {
+  /** Builder settings retained when a prepared call is estimated again before signing. */
+  readonly gasPolicy?: { readonly floor: bigint; readonly fallback: bigint }
+
   /** EVM chain ID. */
   readonly chainId: number
 }

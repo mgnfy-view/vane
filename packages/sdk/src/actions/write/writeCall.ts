@@ -10,13 +10,19 @@ import { type VaneClient } from '../../createVaneClient.js'
 import { VaneError, type VaneErrorType } from '../../errors/VaneError.js'
 import { explain } from '../../explain.js'
 import { type UnsignedCall } from '../../types.js'
+import { estimateCallGas } from '../../utils/buildCall.js'
 
 // ==================== Types ====================
 
 /** A prebuilt unsigned transaction or a builder whose failures should be explained. */
 export type WriteCallParameters = (
-  | { readonly call: UnsignedCall; readonly build?: never }
   | {
+      readonly call: UnsignedCall
+      readonly build?: never
+      readonly approvedGas?: true
+    }
+  | {
+      readonly approvedGas?: never
       readonly call?: never
       readonly build: (sender: Address) => UnsignedCall | Promise<UnsignedCall>
     }
@@ -63,11 +69,11 @@ export async function writeCall(
     })
 
   try {
-    const transaction =
+    const built =
       call ??
       (await build(typeof signer === 'string' ? signer : signer.address))
     if (
-      transaction.chainId !== chain.id ||
+      built.chainId !== chain.id ||
       (await (managedSigner
         ? publicClient
         : (walletClient ?? publicClient)
@@ -79,11 +85,19 @@ export async function writeCall(
       )
     }
 
-    const { to, data, value, gas } = transaction
+    const { to, data, value } = built
+    // A verified owner approval already authenticates the exact gas allowance.
+    const { gas } =
+      parameters.approvedGas && !managedSigner
+        ? built
+        : await estimateCallGas(client, {
+            sender: typeof signer === 'string' ? signer : signer.address,
+            call: built,
+          })
     await publicClient.call({ account: signer, to, data, value, gas })
 
     const hash = managedSigner
-      ? await managedSigner.submit(transaction)
+      ? await managedSigner.submit({ ...built, gas })
       : await walletClient?.sendTransaction({
           account: signer,
           chain,

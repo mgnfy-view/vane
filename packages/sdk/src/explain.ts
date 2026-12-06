@@ -22,6 +22,9 @@ const errorAbi = [
 ]
 
 const sentences: Record<string, string> = {
+  INSUFFICIENT_PAYER_BALANCE:
+    'The payer has insufficient HBAR for the transaction value and fee.',
+  CONTRACT_REVERT_EXECUTED: 'The contract reverted without a decoded reason.',
   INSUFFICIENT_GAS: 'The transaction gas limit is too low for this operation.',
   OwnableInvalidOwner: 'Choose a valid owner address.',
   OwnableUnauthorizedAccount: 'Only the owner can do that.',
@@ -134,7 +137,7 @@ export type ExplainContext = {
 
 function decodeRevert(error: unknown) {
   const seen = new Set<object>()
-  let insufficientGas = false
+  let relayStatus: string | undefined
   let current = error
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current)
@@ -151,19 +154,18 @@ function decodeRevert(error: unknown) {
     }
     const details = 'details' in current ? current.details : undefined
     const message = 'message' in current ? current.message : undefined
-    if (
-      [details, message].some(
-        (text) =>
-          typeof text === 'string' &&
-          /\bCONTRACT_REVERT_EXECUTED,\s*INSUFFICIENT_GAS\b/.test(text),
-      )
-    )
-      insufficientGas = true
+    for (const text of [details, message]) {
+      if (typeof text !== 'string') continue
+      const specific = text.match(
+        /\b(INSUFFICIENT_GAS|INSUFFICIENT_PAYER_BALANCE)\b/,
+      )?.[1]
+      if (specific) relayStatus = specific
+      else if (!relayStatus && /\bCONTRACT_REVERT_EXECUTED\b/.test(text))
+        relayStatus = 'CONTRACT_REVERT_EXECUTED'
+    }
     current = 'cause' in current ? current.cause : undefined
   }
-  return insufficientGas
-    ? { errorName: 'INSUFFICIENT_GAS', args: [] }
-    : undefined
+  return relayStatus ? { errorName: relayStatus, args: [] } : undefined
 }
 
 /** Decoded failure code, a plain-language explanation, and ABI arguments. */
@@ -197,7 +199,7 @@ function explainFailure(error: unknown): ExplainReturnType {
     viemError instanceof ContractFunctionRevertedError ? viemError : undefined
   const decoded =
     reverted?.data ??
-    decodeRevert(reverted?.raw ? { data: reverted.raw } : error)
+    decodeRevert(reverted?.raw ? { data: reverted.raw, cause: error } : error)
   const code = decoded?.errorName ?? (reverted ? 'reverted' : 'unknown')
   const args = decoded?.args ?? []
   let sentence =

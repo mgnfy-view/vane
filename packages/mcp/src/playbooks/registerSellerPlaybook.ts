@@ -8,10 +8,10 @@ import { type Runtime } from '../createRuntime.js'
 import { executeVaultAction } from '../executeVaultAction.js'
 import { buildGasApproval } from '../fundingApprovals.js'
 import { readManagedVault } from '../managedContracts.js'
-import { reconcileTrade } from '../tradeAudit.js'
 import { recordAudit } from '../recordAudit.js'
 import { registerTool, type ToolServer } from '../registerTool.js'
 import { address, summary, uint } from '../schemas.js'
+import { reconcileTrade } from '../tradeAudit.js'
 import { readPlaybookClock } from './clock.js'
 import { readPlaybookMemory } from './memory.js'
 import { min } from './scenarios.js'
@@ -183,18 +183,21 @@ async function refreshQuotes(
                   }),
           ),
         undefined,
-        async (tx) => ({
-          audit:
-            kind === 'reprice'
-              ? await reconcileTrade(runtime, kind, actionId, tx)
-              : await recordAudit(runtime, {
-                  kind,
-                  epoch,
-                  summary: rationale,
-                  ...(data ? { data } : {}),
-                  tx,
-                }),
-        }),
+        async (tx, success) =>
+          !success && kind !== 'reprice'
+            ? {}
+            : {
+                audit:
+                  kind === 'reprice'
+                    ? await reconcileTrade(runtime, kind, actionId, tx, success)
+                    : await recordAudit(runtime, {
+                        kind,
+                        epoch,
+                        summary: rationale,
+                        ...(data ? { data } : {}),
+                        tx,
+                      }),
+              },
       )
       rows.push({
         offerId,

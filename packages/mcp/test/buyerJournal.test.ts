@@ -83,7 +83,7 @@ test('blocks rebroadcast at the cutoff and still reconciles the original receipt
     status: 'reverted',
     tx: hash,
   })
-  expect(reconcile).not.toHaveBeenCalled()
+  expect(reconcile).toHaveBeenCalledWith(hash, false)
 
   receiptStatus = '0x1'
   await expect(run(requestId, name, input, execute, guard)).resolves.toEqual({

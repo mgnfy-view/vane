@@ -10,7 +10,7 @@ import {
   type SetupStep,
   type UnsignedCall,
 } from '../../types.js'
-import { buildCall, estimateOwnerSetupGas } from '../../utils/buildCall.js'
+import { buildCall, estimateCallGas } from '../../utils/buildCall.js'
 import { resolveCreation } from '../../utils/resolveCreation.js'
 import { assertCount, toSmallUint } from '../../utils/validateInput.js'
 import { buildTransferHbar, buildTransferUsdc } from './transfers.js'
@@ -82,14 +82,10 @@ export async function buildSetupWallet(
   parameters: BuildSetupWalletParameters,
 ): Promise<BuildSetupWalletReturnType> {
   const { owner, agent, amountUsdc, valueWeibar } = parameters
+  const create = buildCreateWallet(client, parameters)
+  const { gas } = await estimateCallGas(client, { sender: owner, call: create })
   return [
-    {
-      kind: 'call',
-      call: await estimateOwnerSetupGas(client, {
-        owner,
-        call: buildCreateWallet(client, parameters),
-      }),
-    },
+    { kind: 'call', call: { ...create, gas } },
     {
       kind: 'afterCreation',
       action: 'transferUsdc',
