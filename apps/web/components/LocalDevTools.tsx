@@ -6,7 +6,9 @@ import { getAddress, isAddress, zeroAddress } from 'viem'
 import { useConnection } from 'wagmi'
 import { z } from 'zod'
 
-import { vaneLocal } from '@vane/sdk'
+import { units, vaneLocal } from '@vane/sdk'
+
+import { price } from '../lib/format'
 
 // ==================== Types ====================
 
@@ -425,8 +427,11 @@ function PriceControls({
             </select>
           </div>
           <p id="localDevCurrentPrice" className="muted small">
-            Current price <span className="figure">{feed.price}</span> USDC per
-            million tokens
+            Current price{' '}
+            <span className="figure">
+              {price(units.parsePrice(feed.price))}
+            </span>{' '}
+            USDC per million tokens
           </p>
           <div className="field">
             <label htmlFor="localDevPriceValue">USDC per million tokens</label>

@@ -5,7 +5,7 @@ import { isHash } from 'viem'
 import { buyerDecisionData, sellerDecisionData, type Vane } from '@vane/sdk'
 
 import { type AgentDecision } from '../lib/agentDecisions'
-import { dateTime, short, usdc } from '../lib/format'
+import { dateTime, price, short, usdc } from '../lib/format'
 import { AgentIdentityLine } from './AgentIdentityLine'
 import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
@@ -178,7 +178,7 @@ function DecisionCard({
           >
             {seller.data.q.map(([strike, ceiling, premium]) => (
               <li key={`${strike}:${ceiling}:${premium}`}>
-                {usdc(BigInt(strike))} · {usdc(BigInt(ceiling))} ·{' '}
+                {price(BigInt(strike))} · {price(BigInt(ceiling))} ·{' '}
                 {usdc(BigInt(premium))} USDC
               </li>
             ))}
@@ -269,14 +269,14 @@ function Forecast({ rows }: { rows: readonly [string, number][] }) {
     <div>
       <h4>Forecast average price</h4>
       <ul className="forecastList">
-        {rows.map(([price, bps], index) => (
-          <li key={`${price}:${index}`}>
-            <span className="figure">{usdc(BigInt(price))} USDC</span>
+        {rows.map(([priceUsdc, bps], index) => (
+          <li key={`${priceUsdc}:${index}`}>
+            <span className="figure">{price(BigInt(priceUsdc))} USDC</span>
             <meter
               min={0}
               max={10_000}
               value={bps}
-              aria-label={`Probability at ${usdc(BigInt(price))} USDC`}
+              aria-label={`Probability at ${price(BigInt(priceUsdc))} USDC`}
             />
             <span className="figure">{bps / 100}%</span>
           </li>

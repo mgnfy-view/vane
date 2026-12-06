@@ -8,7 +8,7 @@ import {
   type ReadFeedsReturnType,
 } from '@vane/sdk'
 
-import { dateTime, usdc } from '../lib/format'
+import { dateTime, price } from '../lib/format'
 import { PriceChart } from './PriceChart'
 import { StateNotice } from './StateNotice'
 
@@ -50,7 +50,7 @@ export function MarketIndex({
             href={`/market?feed=${feed}#price-index`}
             aria-current={feed === active ? 'true' : undefined}
           >
-            {modelId} <span className="figure">{usdc(currentPrice)}</span>
+            {modelId} <span className="figure">{price(currentPrice)}</span>
           </Link>
         ))}
       </nav>
@@ -66,7 +66,7 @@ export function MarketIndex({
               observations={observations}
               strikes={strikes}
               covered={covered}
-              description={`${model.modelId} price history. Latest price ${usdc(model.currentPrice)} USDC per million output tokens. Quoted strikes: ${strikes.map(usdc).join(', ') || 'none'}. ${covered ? `Selected cover from ${usdc(covered[0])} to ${usdc(covered[1])}.` : ''}`}
+              description={`${model.modelId} price history. Latest price ${price(model.currentPrice)} USDC per million output tokens. Quoted strikes: ${strikes.map(price).join(', ') || 'none'}. ${covered ? `Selected cover from ${price(covered[0])} to ${price(covered[1])}.` : ''}`}
             />
             <div className="chartLabels small muted">
               <span className="figure">
@@ -91,7 +91,7 @@ export function MarketIndex({
                     <li key={`${timestampSec}-${index}`}>
                       <time className="figure">{dateTime(timestampSec)}</time>
                       <span>
-                        <strong className="figure">{usdc(priceUsdc)}</strong>{' '}
+                        <strong className="figure">{price(priceUsdc)}</strong>{' '}
                         USDC
                       </span>
                     </li>
@@ -154,7 +154,7 @@ export function EpochComparisons({
                         value={Number(averagePriceUsdc)}
                         aria-hidden
                       />
-                      <span>{usdc(averagePriceUsdc)} USDC</span>
+                      <span>{price(averagePriceUsdc)} USDC</span>
                     </dd>
                   </div>
                   {strike !== undefined && (
@@ -167,7 +167,7 @@ export function EpochComparisons({
                           value={Number(strike)}
                           aria-hidden
                         />
-                        <span>{usdc(strike)} USDC</span>
+                        <span>{price(strike)} USDC</span>
                       </dd>
                     </div>
                   )}

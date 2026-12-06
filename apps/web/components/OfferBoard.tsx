@@ -4,7 +4,7 @@ import { type Address } from 'viem'
 
 import { type ReadBoardReturnType } from '@vane/sdk'
 
-import { short, usdc } from '../lib/format'
+import { price, short, usdc } from '../lib/format'
 import { ScrollableTable } from './ScrollableTable'
 import { StateNotice } from './StateNotice'
 
@@ -73,12 +73,12 @@ export function OfferBoard({
                       <Link
                         href={`/market?feed=${offer.feed}&strike=${offer.strike}&ceiling=${offer.ceiling}&vault=${offer.vault}#epoch-comparisons`}
                         aria-current={selected === offer ? 'true' : undefined}
-                        aria-label={`Compare strike ${usdc(offer.strike)} USDC with historical averages`}
+                        aria-label={`Compare strike ${price(offer.strike)} USDC with historical averages`}
                       >
-                        {usdc(offer.strike)}
+                        {price(offer.strike)}
                       </Link>
                     </td>
-                    <td className="figure">{usdc(offer.ceiling)}</td>
+                    <td className="figure">{price(offer.ceiling)}</td>
                     <td className="figure">{usdc(offer.premiumPerUnit)}</td>
                     <td>
                       <span className="figure">

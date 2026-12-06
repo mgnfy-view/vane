@@ -7,6 +7,13 @@ export const usdc = (value: bigint): string => {
   return fraction ? `${integer}.${fraction.padEnd(2, '0')}` : integer
 }
 
+/** Round a six-decimal USDC price to cents without converting to floating point. */
+export function price(value: bigint): string {
+  const cents = ((value < 0n ? -value : value) + 5_000n) / 10_000n
+  const sign = value < 0n && cents > 0n ? '−' : ''
+  return `${sign}${(cents / 100n).toLocaleString('en-US')}.${(cents % 100n).toString().padStart(2, '0')}`
+}
+
 /** Compact address for tables. */
 export const short = (address: string): string =>
   `${address.slice(0, 6)}…${address.slice(-4)}`

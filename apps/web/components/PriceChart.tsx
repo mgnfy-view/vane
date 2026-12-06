@@ -8,7 +8,7 @@ type ChartObservation = {
   readonly priceUsdc: bigint
 }
 
-import { usdc } from '../lib/format'
+import { price } from '../lib/format'
 
 type Point = { readonly x: number; readonly y: number }
 type ChartProps = {
@@ -91,7 +91,7 @@ function renderChart(
     drawHorizontal(ctx, left, right, y)
     if (y - previousLabel >= 16) {
       ctx.fillStyle = style.getPropertyValue('--ink-muted')
-      ctx.fillText('strike ' + usdc(strike), left + 4, y - 3)
+      ctx.fillText('strike ' + price(strike), left + 4, y - 3)
       previousLabel = y
     }
   }
