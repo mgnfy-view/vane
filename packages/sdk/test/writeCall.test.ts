@@ -125,3 +125,13 @@ test('simulates the exact agent purchase, stops on guardrail failures, and decod
   assert.equal(event.eventName, 'CoverBought')
   assert.deepEqual(trace, ['simulate', 'simulate', 'send', 'confirm'])
 })
+
+test('explains the Hashio gas-limit status when preflight returns no ABI error', () => {
+  const relay = new Error(
+    '[Request ID: example] execution reverted: CONTRACT_REVERT_EXECUTED, INSUFFICIENT_GAS',
+  )
+  const failure = new Error('Call failed', { cause: relay })
+  assert.equal(explain(failure).code, 'INSUFFICIENT_GAS')
+  assert.match(explain(failure).sentence, /gas limit is too low/)
+  assert.equal(explain(new Error('CONTRACT_REVERT_EXECUTED')).code, 'unknown')
+})

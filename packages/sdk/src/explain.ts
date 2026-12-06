@@ -22,6 +22,7 @@ const errorAbi = [
 ]
 
 const sentences: Record<string, string> = {
+  INSUFFICIENT_GAS: 'The transaction gas limit is too low for this operation.',
   OwnableInvalidOwner: 'Choose a valid owner address.',
   OwnableUnauthorizedAccount: 'Only the owner can do that.',
   ReentrancyGuardReentrantCall: 'A call back into this contract was blocked.',
@@ -133,6 +134,7 @@ export type ExplainContext = {
 
 function decodeRevert(error: unknown) {
   const seen = new Set<object>()
+  let insufficientGas = false
   let current = error
   while (current && typeof current === 'object' && !seen.has(current)) {
     seen.add(current)
@@ -147,9 +149,21 @@ function decodeRevert(error: unknown) {
         // Providers sometimes put unrelated data in an outer error.
       }
     }
+    const details = 'details' in current ? current.details : undefined
+    const message = 'message' in current ? current.message : undefined
+    if (
+      [details, message].some(
+        (text) =>
+          typeof text === 'string' &&
+          /\bCONTRACT_REVERT_EXECUTED,\s*INSUFFICIENT_GAS\b/.test(text),
+      )
+    )
+      insufficientGas = true
     current = 'cause' in current ? current.cause : undefined
   }
-  return undefined
+  return insufficientGas
+    ? { errorName: 'INSUFFICIENT_GAS', args: [] }
+    : undefined
 }
 
 /** Decoded failure code, a plain-language explanation, and ABI arguments. */
