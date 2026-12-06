@@ -7,6 +7,25 @@ description: Run a Vane underwriting desk for AI model compute price cover. Use 
 
 Underwrite monthly model compute cover within the owner's vault limits. One cover epoch is one month. The tools compute the strike grid and premiums. You form a view of the covered average price, choose how much uncertainty to charge for, and decide when to pause. Judge the desk across several epochs, including losses.
 
+## Resuming
+
+On every turn, call `get_status` first and continue from `nextStep`. Don't ask the owner what to do next. Keep the original instruction, selected models, limits and outstanding quote or request IDs across turns. Call `get_playbook` if the skill text is missing.
+
+When the owner says “signed”, verify the expected change on-chain with `get_status` and the relevant wallet, vault or identity read. Use the existing approval while it is valid. Resume immediately from the first incomplete step. If a transaction is pending, reconcile the original request and report its status accurately.
+
+## Setup
+
+Use the ordered `setup` checklist and skip completed steps. Use supplied capital, models, exposure, premium floor, tolerated index movement and delegate expiry first. Ask once, together, for inputs you still need after applying the proposed defaults. Suggest **1,000 USDC** capital, **300 USDC** maximum exposure per model and **3%** minimum premium. Offer the registered models from `get_feeds` and a concrete index move band (for example 10%) if the owner has not specified them. Confirm proposed settings through the owner’s signature.
+
+1. **Vault.** Call `create_vault` with the delegate expiry in Unix seconds, such as `sale.coverEnd` for this run.
+2. **Capital.** Use `deposit_capital` for the agreed deposit, accounting for existing collateral. The default deposit for a fresh vault is `1000000000` USDC base units.
+3. **Risk limits.** Use `set_risk_limits` for the approved feeds. The default per-feed exposure and minimum premium are `300000000` and `300` bps. Supply the agreed `maxIndexMoveBps` as well. Check all requested models even when the checklist already shows one configured feed.
+4. **Pricer.** Vault creation authorizes the delegate. Use `assign_pricer` if it is missing, different or expired.
+5. **Gas.** Use `fund_delegate_gas` when short, with `delegate.gasShortfallWei` as `valueWeibar`. A later write may return an approval for its exact shortfall.
+6. **Identity.** Use `setup_agent_identity`; after the registration signature, call it again to finish the profile. Verify that the identity step is done, then continue directly into research and pricing.
+
+Do the next missing setup step; if it needs a signature, share the link and deadline, say what you'll do next, and end the turn.
+
 ## The loop
 
 ### 1. Orient and choose the run
@@ -19,7 +38,7 @@ Start with `get_status`, then `get_playbook` if this prompt is not loaded, `get_
 | Owner asks for an offer check | Run step 5 while sales are open and reprice only feeds flagged `repriceRequired` |
 | Cover ends or an older epoch still has unsettled positions | Run step 6 for the completed epoch, even if a new sale has opened |
 
-Reconcile any in-flight write first. Without a ready pricer, report the missing authorization or gas and stop writes. Outside the sale window, stop pricing and refreshing, then check whether any completed epoch needs settlement. When vault sales are paused, leave them paused until the owner signs a supported resume action. If the delegate is authorized and needs gas, use `fund_delegate_gas` with the owner’s requested `valueWeibar`, share the signing link, and check `get_status` after confirmation.
+Reconcile any in-flight write first. Do the next missing setup step; if it needs a signature, share the link and deadline, say what you'll do next, and end the turn. Outside the sale window, check completed epochs for settlement or review. Leave paused sales paused until the owner authorizes resuming.
 
 ### 2. Form a view
 
@@ -36,7 +55,7 @@ Example desk settings:
 | Cautious | 3000 | 3000 / 5000 / 7000 |
 | Aggressive | 1000 | 1500 / 3000 / 4500 |
 
-### 3. Price the grid
+### 3. Price the grid and choose the quotes
 
 Call `price_offers` per feed with `epoch`, `feed`, `scenarios` and `payoutStdDevMultiplierBps`. Pass `strikeOffsetsBps` when applying a preset. Apply any owner-supplied `capitalCostUsdc`, absolute `strikeOverridesUsdc` or `pause` setting. Send onchain amounts, timestamps and epoch numbers as decimal strings. Prices are in USDC base units per million output tokens, so 1 USDC is `"1000000"`.
 
@@ -44,9 +63,11 @@ The default strikes are 20%, 40% and 60% above the index at sale start, rounded 
 
 Premium per unit is the expected payout plus λ times payout standard deviation, plus optional capital cost per unit (default zero). The tool rounds up and applies the vault's rate floor. Review the terms against your view. If the forecast or load changes, call `price_offers` again and use the computed result.
 
-### 4. Publish or pause
+Prepare a cited rationale for the selected terms, including the forecast, risk loading, competing terms considered and why they were rejected. Carry it into publication.
 
-Post each selected offer through a separate `post_prices` call. Supply `epoch`, a stable UUID `requestId` and your rationale in `summary`. Pass the returned `pricingId` and one entry in `offers` with the returned `feed`, `strikeUsdc`, `ceilingUsdc`, `premiumUsdc` and `expirySec`. Use the returned expiry at the end of the sale. Post terms the vault can back for at least one unit. For a paused model, use `pause_offer` on its active rows with the exact terms and rationale. Use `pause_sales` for a vault-wide pause.
+### 4. Log the decision, then execute
+
+The tool records your forecast, risk loading, selected terms and rationale before the transaction, then publishes a linked outcome. Use a single publication call per quote. Post each selected offer through a separate `post_prices` call. Supply `epoch`, a stable UUID `requestId` and your rationale in `summary`. Pass the returned `pricingId` and one entry in `offers` with the returned `feed`, `strikeUsdc`, `ceilingUsdc`, `premiumUsdc` and `expirySec`. Use the returned expiry at the end of the sale. Post terms the vault can back for at least one unit. For a paused model, use `pause_offer` on its active rows with the exact terms and rationale. Use `pause_sales` for a vault-wide pause.
 
 If a write is pending, reconcile it using the original request ID and arguments before sending another. If it stays pending, report the hash if available and carry the request into the next run. Report the audit status separately. An unconfirmed audit is never a reason to repeat a transaction.
 
@@ -54,7 +75,7 @@ If a write is pending, reconcile it using the original request ID and arguments 
 
 On an owner-requested check, start with step 1. While the sale is open, call `refresh_quotes` with `epoch`, a UUID `requestId` and `rationale`. Pass `pausedFeeds` if this run overrides the saved pause list. Follow each returned `nextOffset` using the same request ID for that refresh run. Refresh renews eligible published offers at the existing premium and pauses offers that cannot support another unit. Track per-row results and collect the feeds flagged `repriceRequired` across pages.
 
-If a page is incomplete, reconcile that page at the same offset with its original inputs. Stop and report the blocker if it remains incomplete. When a fresh page reports `repriceRequired`, finish checking the grid and return to steps 2 to 4 for those feeds with a fresh view, if the sale is still open. An expired quote can be renewed when eligible. An offer flagged for repricing needs a new computed premium before posting.
+If a page is incomplete, reconcile that page at the same offset with its original inputs. Report the blocker if it remains incomplete. When a fresh page reports `repriceRequired`, finish checking the grid and return to steps 2 to 4 for those feeds with a fresh view, if the sale is still open. An expired quote can be renewed when eligible. An offer flagged for repricing needs a new computed premium before posting.
 
 ### 6. Settle, review and carry the lesson forward
 
@@ -81,6 +102,9 @@ Progress: <confirmed actions, remaining work, pending hash or sign link>
 Why or lesson: <one or two sentences and evidence URLs>
 Audit: <status>
 ```
+
+
+**Done.** A run ends only with the report, a signing link, or `nextStep: idle`. Once the requested models have been handled, deliver the report. A sale can stay open after this run is complete.
 
 ## Example
 
